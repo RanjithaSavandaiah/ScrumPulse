@@ -42,6 +42,19 @@ describe('errorInterceptor', () => {
     );
   });
 
+  it('should say what to do when the session has ended', () => {
+    spyOn(console, 'error');
+    let message = '';
+    const send = (url: string) => {
+      httpClient.get(url).subscribe({ error: (error: Error) => (message = error.message) });
+      httpTestingController.expectOne(url).flush(null, { status: 401, statusText: '' });
+      return message;
+    };
+
+    expect(send('/api/workitems')).toContain('join your squad again');
+    expect(send('/api/auth/verify-pin')).withContext('a wrong PIN is something else').not.toContain('join your squad again');
+  });
+
   it('should handle network connection failure status 0', (done) => {
     spyOn(console, 'error');
     httpClient.get('/api/network-offline').subscribe({

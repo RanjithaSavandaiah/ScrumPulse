@@ -108,7 +108,7 @@ The counter `scrumpulse.ai.answers` says for each feature and provider how many 
 
 ## Frontend
 
-Standalone components without zone.js: a component redraws when a signal it reads changes, so anything set after a response or a timer has to be a signal. Shared data lives in NgRx, behind `ScrumStateService`; screen-specific state uses signals. Forms are signal forms: a model, and next to it the rules with their messages, most of them from `core/forms/rules.ts`. What is sent to the API is typed in `core/models/requests.ts`. Public pages are at the root, and the app itself is under `/app`. The open tab is built again when the squad changes, so a screen that loads its own figures never shows those of the squad before.
+Standalone components without zone.js: a component redraws when a signal it reads changes, so anything set after a response or a timer has to be a signal. Shared data lives in NgRx, behind `ScrumStateService`; screen-specific state uses signals. Forms are signal forms: a model, and next to it the rules with their messages, most of them from `core/forms/rules.ts`. What is sent to the API is typed in `core/models/requests.ts`. Public pages are at the root, and the app itself is under `/app`. Scripts can't read the session cookie, so `loadSquad()` asks the server whether somebody is signed in before anything is loaded. A page that loads data of its own waits for `isSignedIn`, and shows `app-join-squad` otherwise. The open tab is built again when the squad changes, so a screen that loads its own figures never shows those of the squad before.
 
 ## Database
 

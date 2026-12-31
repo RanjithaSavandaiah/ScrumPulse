@@ -33,6 +33,7 @@ describe('DashboardComponent', () => {
 
     fixture = TestBed.createComponent(DashboardComponent);
     component = fixture.componentInstance;
+    TestBed.inject(ScrumStateService).isSignedIn.set(true);
     fixture.detectChanges();
   });
 
@@ -68,6 +69,25 @@ describe('DashboardComponent', () => {
     }
 
     expect(navigate).toHaveBeenCalledTimes(14);
+  });
+
+  it('should offer to join a squad instead of empty tabs when nobody is signed in', () => {
+    const find = (selector: string) => fixture.nativeElement.querySelector(selector);
+    const state = TestBed.inject(ScrumStateService);
+
+    state.isSignedIn.set(null);
+    fixture.detectChanges();
+    expect([find('.tabs-bar'), find('app-join-squad')]).toEqual([null, null]);
+
+    state.isSignedIn.set(false);
+    fixture.detectChanges();
+    expect(find('.tabs-bar')).toBeNull();
+    find('app-join-squad button').click();
+    fixture.detectChanges();
+    expect(find('app-squad-modal')).not.toBeNull();
+    find('app-squad-modal .btn-close').click();
+    fixture.detectChanges();
+    expect(find('app-squad-modal')).toBeNull();
   });
 
   it('should build the open tab again for another squad, so it does not show the figures of the one before', () => {

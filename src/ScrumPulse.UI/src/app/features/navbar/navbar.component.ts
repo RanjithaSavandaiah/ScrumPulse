@@ -77,8 +77,7 @@ export class NavbarComponent {
 
   onPinAuthenticated(): void {
     this.showPinModal.set(false);
-    this.state.loadTeams();
-    this.state.refreshAllData();
+    this.state.loadSquad();
   }
 
   onPinCancelled(): void {

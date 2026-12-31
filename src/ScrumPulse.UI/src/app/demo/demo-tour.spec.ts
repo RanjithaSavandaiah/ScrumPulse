@@ -67,6 +67,7 @@ describe('Demo screens', () => {
     beforeEach(() => {
       TestBed.inject(DemoModeService).open(DEMO);
       TestBed.tick();
+      squad.http.match('/api/auth/session');
       squad.asScrumMaster();
       squad.state.teams.set(TEAMS as never);
       squad.state.currentTeam.set(TEAMS[0] as never);

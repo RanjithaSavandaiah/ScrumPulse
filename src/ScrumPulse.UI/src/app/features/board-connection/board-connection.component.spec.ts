@@ -82,7 +82,7 @@ describe('BoardConnectionComponent', () => {
     await TestBed.configureTestingModule({
       imports: [BoardConnectionComponent],
       providers: [provideHttpClient(withInterceptors(apiInterceptors)), provideHttpClientTesting(), provideRouter([]),
-        { provide: ScrumStateService, useValue: { squadMembers: signal([]), sprints: signal([]), loadRosterAndSprints } }]
+        { provide: ScrumStateService, useValue: { squadMembers: signal([]), sprints: signal([]), loadRosterAndSprints, isSignedIn: signal(true) } }]
     }).compileComponents();
 
     httpTesting = TestBed.inject(HttpTestingController);

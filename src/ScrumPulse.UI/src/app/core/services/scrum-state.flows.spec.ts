@@ -296,25 +296,57 @@ describe('Saving and loading through the store', () => {
     expect(service.capacity()).toBeNull();
   });
 
+  it('asks for nothing but the session when nobody is signed in', () => {
+    service.isSmAuthenticated.set(true);
+    service.loadSquad();
+    http.expectOne('/api/auth/session').flush({ isAuthenticated: false });
+    TestBed.tick();
+
+    http.verify();
+    expect([service.isSignedIn(), service.isSmAuthenticated(), service.currentTeam()]).toEqual([false, false, null]);
+    expect([service.workItems().length, service.members().length, service.teams().length]).toEqual([0, 0, 0]);
+  });
+
+  it('is signed in after joining, even when an earlier answer says otherwise', () => {
+    service.loadSquad();
+    const early = http.expectOne('/api/auth/session');
+    service.joinTeam({ joinCode: 'CODE' } as never).subscribe();
+    http.expectOne('/api/auth/join').flush({ teamId: 'B' });
+    http.expectOne('/api/teams').flush([{ id: 'B' }]);
+    store.answerAll(request => request.flush([]));
+
+    expect([early.cancelled, service.isSignedIn(), service.currentTeam()?.id]).toEqual([true, true, 'B']);
+  });
+
+  it('tries to load when the session cannot be read, so the screens say what is wrong', () => {
+    spyOn(console, 'error');
+    service.loadSquad();
+    http.expectOne('/api/auth/session').flush(null, { status: 503, statusText: 'Unavailable' });
+    http.expectOne('/api/teams').flush([]);
+
+    expect(service.isSignedIn()).toBeTrue();
+    store.answerAll(request => request.flush([]));
+  });
+
   it('swaps the squad for the sample squads in the demo, and back', () => {
     const demo = TestBed.inject(DemoModeService);
-    const answer = (teams: object[], session: object, member: string) => {
+    const answer = (session: object, teams: object[], member: string) => {
       TestBed.tick();
+      http.expectOne('/api/auth/session').flush(session);
       http.expectOne('/api/teams').flush(teams);
-      http.match('/api/auth/session').forEach(request => request.flush(session));
       TestBed.tick();
       http.match('/api/feedback').forEach(request => request.flush([]));
       store.answerAll(request => request.flush(request.request.url.includes('teammembers') ? [{ id: member }] : []));
     };
 
     demo.open(DEMO);
-    answer([{ id: 'sample', name: 'Checkout Squad' }], { isAuthenticated: true, teamId: 'sample', role: 'ScrumMaster' }, 'tony');
-    expect([service.currentTeam()?.id, service.isScrumMaster(), ids(service.members())]).toEqual(['sample', true, ['tony']]);
+    answer({ isAuthenticated: true, teamId: 'sample', role: 'ScrumMaster' }, [{ id: 'sample', name: 'Checkout Squad' }], 'sample-member');
+    expect([service.currentTeam()?.id, service.isScrumMaster(), ids(service.members())]).toEqual(['sample', true, ['sample-member']]);
 
     demo.end();
     http.expectOne('/api/demo').flush(null);
-    answer([], {}, 'm1');
-    expect([service.currentTeam(), service.isScrumMaster(), ids(service.members())]).toEqual([null, false, ['m1']]);
+    answer({ isAuthenticated: true, teamId: 'A', role: 'Developer' }, [{ id: 'A' }], 'm1');
+    expect([service.currentTeam()?.id, service.isScrumMaster(), ids(service.members())]).toEqual(['A', false, ['m1']]);
   });
 
   it('summarises delivery, waiting time and blockers for the executive page', () => {

@@ -34,6 +34,10 @@ function describe(failure: HttpErrorResponse): string {
     return explanation;
   }
 
+  if (failure.status === 401 && !failure.url?.includes('/api/auth/')) {
+    return 'You are not signed in any more. Reload the page and join your squad again.';
+  }
+
   return failure.status === 0
     ? 'The server cannot be reached. Please check your connection.'
     : `HTTP ${failure.status}: ${failure.statusText}`;

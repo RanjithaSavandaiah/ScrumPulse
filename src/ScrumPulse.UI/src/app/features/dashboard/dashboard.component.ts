@@ -2,6 +2,7 @@ import { Component, ElementRef, afterRenderEffect, inject, linkedSignal, signal,
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { NavbarComponent } from '../navbar/navbar.component';
+import { JoinSquadComponent } from '../navbar/components/join-squad/join-squad.component';
 import { IconComponent } from '../../core/components/icon/icon.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
 import { WorkItemsComponent } from '../work-items/work-items.component';
@@ -43,6 +44,7 @@ import { FIELD_STATUS_CLASSES } from '../../core/forms/field-status';
     TechHubComponent,
     ExecutiveComponent,
     TeamPerformanceComponent,
+    JoinSquadComponent,
     OverviewComponent,
     DeveloperReportComponent,
     FooterComponent
@@ -75,6 +77,7 @@ export class DashboardComponent implements OnInit {
     // A link or the tour can open a tab that is outside of the bar, which scrolls sideways.
     afterRenderEffect(() => {
       this.activeTab();
+      this.state.isSignedIn();
       const tab = bar.querySelector<HTMLElement>('.active-tab');
       const tabs = tab?.parentElement;
       if (!tab || !tabs) return;
@@ -98,7 +101,6 @@ export class DashboardComponent implements OnInit {
         this.activeTab.set(fragment);
       }
     });
-    this.state.loadTeams();
-    this.state.refreshAllData();
+    this.state.loadSquad();
   }
 }

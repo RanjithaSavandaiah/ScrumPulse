@@ -30,7 +30,9 @@
       </p>
     </section>
 
-    @if (isLoading()) {
+    @if (state.isSignedIn() === false) {
+      <app-join-squad />
+    } @else if (isLoading()) {
       <p class="board-loading" role="status">Loading the squad's board connection…</p>
     } @else {
       <section class="glass-panel status-panel" data-testid="connection-status">

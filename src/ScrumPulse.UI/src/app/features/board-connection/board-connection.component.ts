@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormField, FormRoot, SchemaPath, form, maxLength, minLength, validate } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
@@ -21,6 +21,7 @@ import {
 } from '../../core/services/board-connection.service';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
 import { FIELD_STATUS_CLASSES } from '../../core/forms/field-status';
+import { JoinSquadComponent } from '../navbar/components/join-squad/join-squad.component';
 
 interface StateMappingRow {
   boardState: string;
@@ -74,6 +75,7 @@ function httpsUrl(path: SchemaPath<string>): void {
     IconComponent,
     FieldErrorComponent,
     ImportColumnsComponent,
+    JoinSquadComponent,
     MaskedUploadComponent
   ],
   templateUrl: './board-connection.component.html',
@@ -82,6 +84,7 @@ function httpsUrl(path: SchemaPath<string>): void {
 export class BoardConnectionComponent {
   private readonly boardConnections = inject(BoardConnectionService);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly state = inject(ScrumStateService);
 
   protected readonly settings = signal(NEW_CONNECTION);
 
@@ -167,9 +170,17 @@ export class BoardConnectionComponent {
   );
 
   constructor() {
-    // Masking recognises people and sprints by these, and this page can be opened on its own.
-    inject(ScrumStateService).loadRosterAndSprints();
-    this.loadConnection();
+    // This page can be opened on its own.
+    if (this.state.isSignedIn() === null) this.state.checkSession();
+
+    effect(() => {
+      if (!this.state.isSignedIn()) return;
+      untracked(() => {
+        // Masking recognises people and sprints by these.
+        this.state.loadRosterAndSprints();
+        this.loadConnection();
+      });
+    });
   }
 
   protected save(): void {

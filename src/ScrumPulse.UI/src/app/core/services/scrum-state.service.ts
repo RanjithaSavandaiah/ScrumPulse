@@ -86,6 +86,10 @@ export class ScrumStateService {
   readonly teams = signal<Team[]>([]);
   readonly currentTeam = signal<Team | null>(null);
   private teamsRequest?: Subscription;
+  private sessionRequest?: Subscription;
+
+  /** Unknown until the server has answered, because scripts cannot read the session cookie. */
+  readonly isSignedIn = signal<boolean | null>(null);
 
   /** Goes up whenever everything is loaded again, for screens that load something of their own. */
   readonly dataVersion = signal(0);
@@ -158,10 +162,41 @@ export class ScrumStateService {
         this.teams.set([]);
         this.currentTeam.set(null);
         this.isSmAuthenticated.set(false);
+        this.isSignedIn.set(null);
         this.store.dispatch(TeamMemberActions.setCurrentRole({ role: readRole() ?? 'Developer' }));
-        this.loadTeams();
-        this.refreshAllData();
+        this.loadSquad();
       });
+    });
+  }
+
+  /** Loads everything, if somebody is signed in. */
+  loadSquad(): void {
+    this.checkSession(session => {
+      this.loadTeams(session);
+      this.refreshAllData();
+    });
+  }
+
+  /** Without a session the server refuses every request for data, so ask this first. */
+  checkSession(whenSignedIn: (session?: SessionState) => void = () => undefined): void {
+    this.sessionRequest?.unsubscribe();
+    this.sessionRequest = this.memberSession.getSession().subscribe({
+      next: session => {
+        this.isSignedIn.set(session.isAuthenticated);
+        if (session.isAuthenticated) {
+          whenSignedIn(session);
+          return;
+        }
+        this.clearAllData();
+        this.teams.set([]);
+        this.currentTeam.set(null);
+        this.isSmAuthenticated.set(false);
+      },
+      error: () => {
+        // The screens say what is wrong when they cannot load either.
+        this.isSignedIn.set(true);
+        whenSignedIn();
+      }
     });
   }
 
@@ -409,8 +444,11 @@ export class ScrumStateService {
 
   // Squads
 
-  /** Loads the squads and selects the one of the session. */
-  loadTeams(): void {
+  /**
+   * Loads the squads and selects the one of the session.
+   * @param known The session, when it has just been read.
+   */
+  loadTeams(known?: SessionState): void {
     // An older answer must not replace a newer one.
     this.teamsRequest?.unsubscribe();
     this.teamsRequest = this.http.get<Team[]>(`${this.apiUrl}/teams`).pipe(
@@ -429,7 +467,8 @@ export class ScrumStateService {
         if (savedId === '' || list.length === 0) return;
 
         // The session decides, not what was on screen last.
-        this.memberSession.getSession().pipe(catchError(() => of(null))).subscribe(session => {
+        const session$ = known ? of(known) : this.memberSession.getSession().pipe(catchError(() => of(null)));
+        session$.subscribe(session => {
           // The user has chosen another squad in the meantime.
           if (this.currentTeam()?.id !== shownId) return;
 
@@ -481,7 +520,10 @@ export class ScrumStateService {
   joinTeam(request: JoinTeamRequest): Observable<Team> {
     // The new session is an ordinary one, so Scrum Master access ends.
     return this.http.post<SessionState>(`${this.apiUrl}/auth/join`, request).pipe(
-      tap(() => this.lockSmSession()),
+      tap(() => {
+        this.sessionRequest?.unsubscribe();
+        this.lockSmSession();
+      }),
       // Empty until somebody has joined a squad.
       switchMap(session => this.http.get<Team[]>(`${this.apiUrl}/teams`).pipe(
         map(teams => {
@@ -491,6 +533,7 @@ export class ScrumStateService {
       )),
       map(team => {
         this.selectTeam(team);
+        this.isSignedIn.set(true);
         return team;
       })
     );
