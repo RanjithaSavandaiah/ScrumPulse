@@ -13,7 +13,8 @@ describe('AiInsightsCardComponent', () => {
     keyFindings: ['High review speed', 'Active collaboration'],
     actionableRecommendations: ['Increase automated unit test coverage', 'Decompose large user stories'],
     riskLevel: 'Low',
-    generatedAtUtc: '2026-09-05T10:00:00Z'
+    generatedAtUtc: '2026-09-05T10:00:00Z',
+    wasModelGenerated: true
   };
 
   beforeEach(async () => {
@@ -23,14 +24,32 @@ describe('AiInsightsCardComponent', () => {
 
     fixture = TestBed.createComponent(AiInsightsCardComponent);
     component = fixture.componentInstance;
-    component.aiData = mockAiData;
+    fixture.componentRef.setInput('aiData', mockAiData);
     fixture.detectChanges();
   });
 
   it('should create and accept input signals', () => {
     expect(component).toBeTruthy();
-    expect(component.aiTier).toBe('individual');
-    expect(component.aiData?.actionableRecommendations.length).toBe(2);
+    expect(component.aiTier()).toBe('individual');
+    expect(component.aiData()?.actionableRecommendations.length).toBe(2);
+  });
+
+  it('should tell the user whether AI or rules produced the analysis', () => {
+    const source = () => fixture.nativeElement.querySelector('[data-testid="insight-source"]').textContent.trim();
+    expect(source()).toBe('AI-generated');
+
+    fixture.componentRef.setInput('aiData', { ...mockAiData, wasModelGenerated: false });
+    fixture.detectChanges();
+    expect(source()).toBe('Rule-based analysis');
+  });
+
+  it('should offer individual coaching only to users allowed to see it', () => {
+    const button = () => fixture.nativeElement.querySelector('[data-testid="tier-individual"]');
+    expect(button()).toBeNull();
+
+    fixture.componentRef.setInput('canViewIndividual', true);
+    fixture.detectChanges();
+    expect(button()).not.toBeNull();
   });
 
   it('should emit tierChange, memberChange, and sprintChange', () => {

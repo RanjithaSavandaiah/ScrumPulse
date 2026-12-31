@@ -34,14 +34,11 @@ public class IdempotencyStoreTests
         var store = new MemoryIdempotencyStore();
         var key = "ttl-key";
 
-        // Save with very short TTL
         await store.SaveResponseAsync(key, "temporary-value", TimeSpan.FromMilliseconds(50));
 
-        // Immediately available
         var immediate = await store.GetResponseAsync<string>(key);
         Assert.NotNull(immediate);
 
-        // Wait for expiry
         await Task.Delay(100);
 
         var expired = await store.GetResponseAsync<string>(key);

@@ -4,70 +4,65 @@
     [class.shake-anim]="isShaking()"
     (click)="$event.stopPropagation()"
   >
-    <!-- Header -->
     <div class="pin-header">
       <div class="lock-icon-glow">
-        <app-icon name="shield-check" [size]="28" color="var(--accent-warning)"></app-icon>
+        <app-icon name="shield-check" [size]="28" color="var(--warning-text)" />
       </div>
-      <h3 class="pin-title">Scrum Master Security PIN</h3>
+      <h3 class="pin-title">Scrum Master PIN</h3>
       <p class="pin-subtitle">
-        Enter 4-digit master PIN to unlock squad management, quality gates, and delete permissions.
+        Needed to manage the squad and to delete things.
       </p>
     </div>
 
-    <!-- Hidden Input for keyboard capture -->
     <input
       #pinInput
       id="smPinInput"
       name="smPinInput"
-      aria-label="Scrum Master Security PIN"
+      aria-label="Scrum Master PIN"
       type="password"
       inputmode="numeric"
       maxlength="4"
-      [(ngModel)]="pin"
-      (ngModelChange)="pin = $event.slice(0, 4); errorMessage.set(''); pin.length === 4 && submitPin()"
+      [value]="pin()"
+      (input)="onTyped(pinInput.value)"
       class="hidden-pin-field"
       autocomplete="off"
       [disabled]="isVerifying()"
     />
 
-    <!-- 4-Digit Display Boxes -->
     <div class="pin-display-row" (click)="focusInput()">
-      <div class="pin-slot" [class.filled]="pin.length >= 1" [class.active]="pin.length === 0">
-        @if (pin.length >= 1) {
-          <span>{{ showDigits() ? pin[0] : '●' }}</span>
+      <div class="pin-slot" [class.filled]="pin().length >= 1" [class.active]="pin().length === 0">
+        @if (pin().length >= 1) {
+          <span>{{ showDigits() ? pin()[0] : '●' }}</span>
         }
       </div>
-      <div class="pin-slot" [class.filled]="pin.length >= 2" [class.active]="pin.length === 1">
-        @if (pin.length >= 2) {
-          <span>{{ showDigits() ? pin[1] : '●' }}</span>
+      <div class="pin-slot" [class.filled]="pin().length >= 2" [class.active]="pin().length === 1">
+        @if (pin().length >= 2) {
+          <span>{{ showDigits() ? pin()[1] : '●' }}</span>
         }
       </div>
-      <div class="pin-slot" [class.filled]="pin.length >= 3" [class.active]="pin.length === 2">
-        @if (pin.length >= 3) {
-          <span>{{ showDigits() ? pin[2] : '●' }}</span>
+      <div class="pin-slot" [class.filled]="pin().length >= 3" [class.active]="pin().length === 2">
+        @if (pin().length >= 3) {
+          <span>{{ showDigits() ? pin()[2] : '●' }}</span>
         }
       </div>
-      <div class="pin-slot" [class.filled]="pin.length >= 4" [class.active]="pin.length === 3">
-        @if (pin.length >= 4) {
-          <span>{{ showDigits() ? pin[3] : '●' }}</span>
+      <div class="pin-slot" [class.filled]="pin().length >= 4" [class.active]="pin().length === 3">
+        @if (pin().length >= 4) {
+          <span>{{ showDigits() ? pin()[3] : '●' }}</span>
         }
       </div>
     </div>
 
-    <!-- Error Alert -->
     @if (errorMessage()) {
       <div class="pin-error-alert animate-fade-in">
-        <app-icon name="alert-triangle" [size]="14" color="var(--accent-danger)"></app-icon>
+        <app-icon name="alert-triangle" [size]="14" color="var(--danger-text)" />
         <span>{{ errorMessage() }}</span>
       </div>
     }
 
-    <!-- Numeric Keypad -->
     <div class="keypad-grid">
-      @for (d of digits; track d) {
-        <button type="button" (click)="appendDigit(d)" [disabled]="isVerifying()" class="key-btn">
-          {{ d }}
+      @for (digit of digits; track digit) {
+        <button type="button" (click)="appendDigit(digit)" [disabled]="isVerifying()" class="key-btn">
+          {{ digit }}
         </button>
       }
       <button type="button" (click)="clear()" [disabled]="isVerifying()" class="key-btn key-action" title="Clear all digits">
@@ -77,32 +72,30 @@
         0
       </button>
       <button type="button" (click)="backspace()" [disabled]="isVerifying()" class="key-btn key-action" title="Backspace">
-        <app-icon name="x" [size]="16"></app-icon>
+        <app-icon name="x" [size]="16" />
       </button>
     </div>
 
-    <!-- Visibility Toggle -->
     <div class="pin-helpers-row">
       <button type="button" (click)="showDigits.set(!showDigits())" class="btn-text-action">
-        <app-icon [name]="showDigits() ? 'eye-off' : 'eye'" [size]="14"></app-icon>
+        <app-icon [name]="showDigits() ? 'eye-off' : 'eye'" [size]="14" />
         {{ showDigits() ? 'Hide Digits' : 'Show Digits' }}
       </button>
       <span class="security-note">
-        <app-icon name="shield" [size]="12"></app-icon>
-        Admin restricted
+        <app-icon name="shield" [size]="12" />
+        Four digits
       </span>
     </div>
 
-    <!-- Footer Controls -->
     <div class="pin-footer">
       <button type="button" (click)="onCancel()" [disabled]="isVerifying()" class="btn-secondary">
         Cancel (Stay as Developer)
       </button>
-      <button type="button" (click)="submitPin()" [disabled]="pin.length < 4 || isVerifying()" class="btn-primary">
+      <button type="button" (click)="submitPin()" [disabled]="pin().length < 4 || isVerifying()" class="btn-primary">
         @if (isVerifying()) {
-          <app-icon name="loader" [size]="16" class="spin-icon"></app-icon> Verifying...
+          <app-icon name="loader" [size]="16" class="spin-icon" /> Verifying...
         } @else {
-          <app-icon name="check" [size]="16"></app-icon> Unlock SM Access
+          <app-icon name="check" [size]="16" /> Unlock SM Access
         }
       </button>
     </div>

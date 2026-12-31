@@ -29,30 +29,34 @@ public class TeamsControllerTests
     [Fact]
     public async Task GetAll_ReturnsOnlyActiveTeams()
     {
-        using var db = CreateInMemoryDbContext();
-        db.Teams.AddRange(
+        using var dbContext = CreateInMemoryDbContext();
+        dbContext.Teams.AddRange(
             new Team { Name = "Squad Alpha", Slug = "squad-alpha", JoinCode = "ALPHA1", IsActive = true },
             new Team { Name = "Squad Beta", Slug = "squad-beta", JoinCode = "BETA22", IsActive = true },
             new Team { Name = "Archived Squad", Slug = "archived-squad", JoinCode = "ARCH99", IsActive = false }
         );
-        await db.SaveChangesAsync();
+        await dbContext.SaveChangesAsync();
 
-        var controller = new TeamsController(db);
+        var session = new System.Security.Claims.ClaimsIdentity([new(ScrumPulse.Application.Common.Security.ScrumPulseClaimTypes.TeamId, Guid.NewGuid().ToString())], "Test");
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore())
+        {
+            ControllerContext = new() { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext { User = new(session) } }
+        };
         var actionResult = await controller.GetAll();
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
         var teams = Assert.IsAssignableFrom<IEnumerable<TeamDto>>(okResult.Value).ToList();
 
         Assert.Equal(2, teams.Count);
-        Assert.Contains(teams, t => t.Name == "Squad Alpha");
-        Assert.Contains(teams, t => t.Name == "Squad Beta");
-        Assert.DoesNotContain(teams, t => t.Name == "Archived Squad");
+        Assert.Contains(teams, team => team.Name == "Squad Alpha");
+        Assert.Contains(teams, team => team.Name == "Squad Beta");
+        Assert.DoesNotContain(teams, team => team.Name == "Archived Squad");
     }
 
     [Fact]
     public async Task Create_GeneratesSlugAndJoinCode()
     {
-        using var db = CreateInMemoryDbContext();
-        var controller = new TeamsController(db);
+        using var dbContext = CreateInMemoryDbContext();
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
 
         var request = new CreateTeamRequest("Phoenix Squad", "Platform engineering and core checkout squad");
         var actionResult = await controller.Create(request);
@@ -62,10 +66,10 @@ public class TeamsControllerTests
 
         Assert.Equal("Phoenix Squad", team.Name);
         Assert.Equal("phoenix-squad", team.Slug);
-        Assert.Equal(6, team.JoinCode.Length);
+        Assert.Equal(8, team.JoinCode.Length);
         Assert.True(team.IsActive);
 
-        var inDb = await db.Teams.FirstOrDefaultAsync(t => t.Id == team.Id);
+        var inDb = await dbContext.Teams.FirstOrDefaultAsync(candidate => candidate.Id == team.Id);
         Assert.NotNull(inDb);
         Assert.Equal(team.JoinCode, inDb.JoinCode);
     }
@@ -73,7 +77,7 @@ public class TeamsControllerTests
     [Fact]
     public async Task Join_WithValidCode_ReturnsTeam()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var team = new Team
         {
             Name = "Apollo Squad",
@@ -81,10 +85,10 @@ public class TeamsControllerTests
             JoinCode = "APOLL7",
             IsActive = true
         };
-        db.Teams.Add(team);
-        await db.SaveChangesAsync();
+        dbContext.Teams.Add(team);
+        await dbContext.SaveChangesAsync();
 
-        var controller = new TeamsController(db);
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
         var actionResult = await controller.Join(new JoinTeamRequest("apoll7")); // test case insensitivity
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
         var result = Assert.IsType<TeamDto>(okResult.Value);
@@ -94,10 +98,30 @@ public class TeamsControllerTests
     }
 
     [Fact]
+    public async Task ChangeJoinCode_StopsTheOldCodeAndLetsTheNewOneIn()
+    {
+        using var dbContext = CreateInMemoryDbContext();
+        var team = new Team { Name = "Apollo Squad", Slug = "apollo-squad", JoinCode = "APOLL7", IsActive = true };
+        var other = new Team { Name = "Other", Slug = "other", JoinCode = "OTHER1", IsActive = true };
+        dbContext.Teams.AddRange(team, other);
+        await dbContext.SaveChangesAsync();
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
+
+        var changed = Assert.IsType<TeamDto>(Assert.IsType<OkObjectResult>((await controller.ChangeJoinCode(team.Id)).Result).Value);
+
+        Assert.Equal(8, changed.JoinCode.Length);
+        Assert.NotEqual("APOLL7", changed.JoinCode);
+        Assert.IsType<NotFoundObjectResult>((await controller.Join(new JoinTeamRequest("APOLL7"))).Result);
+        Assert.IsType<OkObjectResult>((await controller.Join(new JoinTeamRequest(changed.JoinCode))).Result);
+        Assert.Equal("OTHER1", other.JoinCode);
+        Assert.IsType<NotFoundResult>((await controller.ChangeJoinCode(Guid.NewGuid())).Result);
+    }
+
+    [Fact]
     public async Task Join_WithInvalidCode_ReturnsNotFound()
     {
-        using var db = CreateInMemoryDbContext();
-        var controller = new TeamsController(db);
+        using var dbContext = CreateInMemoryDbContext();
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
 
         var actionResult = await controller.Join(new JoinTeamRequest("NONEXIST"));
         Assert.IsType<NotFoundObjectResult>(actionResult.Result);
@@ -106,16 +130,17 @@ public class TeamsControllerTests
     [Fact]
     public void Create_WhenUserIsDeveloper_ReturnsForbidden()
     {
-        // Test the RequireScrumMaster filter directly (proper unit test isolation)
         var filter = new RequireScrumMasterAttribute();
-        var httpContext = new DefaultHttpContext();
-        httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [
-                new Claim(ScrumPulseClaimTypes.TeamId, Guid.NewGuid().ToString()),
-                new Claim(ScrumPulseClaimTypes.TeamRole, RoleType.Developer.ToString()),
-                new Claim(ScrumPulseClaimTypes.DisplayName, "Test Member")
-            ],
-            authenticationType: "TestSession"));
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim(ScrumPulseClaimTypes.TeamId, Guid.NewGuid().ToString()),
+                    new Claim(ScrumPulseClaimTypes.TeamRole, RoleType.Developer.ToString()),
+                    new Claim(ScrumPulseClaimTypes.DisplayName, "Test Member")
+                ],
+                authenticationType: "TestSession"))
+        };
 
         var actionContext = new ActionContext(httpContext, new RouteData(), new ActionDescriptor());
         var filterContext = new AuthorizationFilterContext(actionContext, []);
@@ -129,41 +154,37 @@ public class TeamsControllerTests
     [Fact]
     public async Task Create_WhenDuplicateSquadNameExists_ReturnsConflict()
     {
-        using var db = CreateInMemoryDbContext();
-        var controller = new TeamsController(db);
+        using var dbContext = CreateInMemoryDbContext();
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
 
         var firstRequest = new CreateTeamRequest("Titan Squad", "First squad description");
         var firstResult = await controller.Create(firstRequest);
         Assert.IsType<CreatedAtActionResult>(firstResult.Result);
 
-        // Attempt duplicate squad name (with leading/trailing spaces and different casing)
         var duplicateRequest = new CreateTeamRequest("  titan squad  ", "Duplicate squad attempt");
         var duplicateResult = await controller.Create(duplicateRequest);
 
         var conflictResult = Assert.IsType<ConflictObjectResult>(duplicateResult.Result);
         Assert.Equal(Microsoft.AspNetCore.Http.StatusCodes.Status409Conflict, conflictResult.StatusCode);
 
-        // Ensure database only contains 1 team
-        var teamsCount = await db.Teams.CountAsync(t => t.IsActive);
+        var teamsCount = await dbContext.Teams.CountAsync(team => team.IsActive);
         Assert.Equal(1, teamsCount);
     }
 
     [Fact]
     public async Task Create_WithIdempotencyKey_ReturnsCachedResponseOnRepeat()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var store = new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore();
-        var controller = new TeamsController(db, store);
+        var controller = new TeamsController(TestMediator.For(dbContext), store);
 
         var request = new CreateTeamRequest("Nexus Squad", "Core platform squad");
         const string idempotencyKey = "key-nexus-123";
 
-        // First call creates team
         var firstResult = await controller.Create(request, idempotencyKey);
         var createdResult = Assert.IsType<CreatedAtActionResult>(firstResult.Result);
         var createdTeam = Assert.IsType<TeamDto>(createdResult.Value);
 
-        // Second call with same idempotency key returns cached response immediately
         var repeatResult = await controller.Create(request, idempotencyKey);
         var okResult = Assert.IsType<OkObjectResult>(repeatResult.Result);
         var cachedTeam = Assert.IsType<TeamDto>(okResult.Value);
@@ -171,23 +192,24 @@ public class TeamsControllerTests
         Assert.Equal(createdTeam.Id, cachedTeam.Id);
         Assert.Equal("Nexus Squad", cachedTeam.Name);
 
-        // Ensure only one squad was created in database
-        var totalSquads = await db.Teams.CountAsync(t => t.IsActive);
+        var totalSquads = await dbContext.Teams.CountAsync(team => team.IsActive);
         Assert.Equal(1, totalSquads);
     }
 
     [Fact]
     public async Task ConfigureQualityGates_Success_UpdatesTeamCriteria()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var team = new Team { Name = "Titan Squad", Slug = "titan-squad", JoinCode = "TITAN1", IsActive = true };
-        db.Teams.Add(team);
-        await db.SaveChangesAsync();
+        dbContext.Teams.Add(team);
+        await dbContext.SaveChangesAsync();
 
-        var controller = new TeamsController(db);
-        controller.ControllerContext = new ControllerContext
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore())
         {
-            HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            }
         };
         controller.ControllerContext.HttpContext.Request.Headers["X-User-Role"] = "ScrumMaster";
 
@@ -216,8 +238,7 @@ public class TeamsControllerTests
         Assert.Equal(2, updatedTeam.DodCriteria.Count);
         Assert.Equal("Automated tests passing", updatedTeam.DodCriteria[0].Label);
 
-        // Verify persisted in DB
-        var inDb = await db.Teams.FindAsync(team.Id);
+        var inDb = await dbContext.Teams.FindAsync(team.Id);
         Assert.NotNull(inDb?.DorChecklistJson);
         Assert.NotNull(inDb?.DodChecklistJson);
     }
@@ -225,16 +246,17 @@ public class TeamsControllerTests
     [Fact]
     public void ConfigureQualityGates_Forbidden_WhenNotScrumMaster()
     {
-        // Test the RequireScrumMaster filter directly (proper unit test isolation)
         var filter = new RequireScrumMasterAttribute();
-        var httpContext = new DefaultHttpContext();
-        httpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
-            [
-                new Claim(ScrumPulseClaimTypes.TeamId, Guid.NewGuid().ToString()),
-                new Claim(ScrumPulseClaimTypes.TeamRole, RoleType.Developer.ToString()),
-                new Claim(ScrumPulseClaimTypes.DisplayName, "Test Member")
-            ],
-            authenticationType: "TestSession"));
+        var httpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [
+                    new Claim(ScrumPulseClaimTypes.TeamId, Guid.NewGuid().ToString()),
+                    new Claim(ScrumPulseClaimTypes.TeamRole, RoleType.Developer.ToString()),
+                    new Claim(ScrumPulseClaimTypes.DisplayName, "Test Member")
+                ],
+                authenticationType: "TestSession"))
+        };
 
         var actionContext = new ActionContext(httpContext, new RouteData(), new ActionDescriptor());
         var filterContext = new AuthorizationFilterContext(actionContext, []);
@@ -248,12 +270,12 @@ public class TeamsControllerTests
     [Fact]
     public async Task GetQualityGates_ReturnsDefaults_WhenNoneConfigured()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var team = new Team { Name = "Vega Squad", Slug = "vega-squad", JoinCode = "VEGA99", IsActive = true };
-        db.Teams.Add(team);
-        await db.SaveChangesAsync();
+        dbContext.Teams.Add(team);
+        await dbContext.SaveChangesAsync();
 
-        var controller = new TeamsController(db);
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
         var actionResult = await controller.GetQualityGates(team.Id);
 
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);
@@ -261,34 +283,36 @@ public class TeamsControllerTests
 
         Assert.NotEmpty(gates.DorCriteria);
         Assert.NotEmpty(gates.DodCriteria);
-        Assert.Contains(gates.DorCriteria, c => c.Label.Contains("Acceptance Criteria"));
-        Assert.Contains(gates.DodCriteria, c => c.Label.Contains("Automated unit"));
+        Assert.Contains(gates.DorCriteria, criterion => criterion.Id == "dor-ac");
+        Assert.Contains(gates.DodCriteria, criterion => criterion.Id == "dod-tests");
     }
 
     [Fact]
     public async Task ConfigureQualityGates_NotFound_WhenTeamDoesNotExist()
     {
-        using var db = CreateInMemoryDbContext();
-        var controller = new TeamsController(db);
-        controller.ControllerContext = new ControllerContext
+        using var dbContext = CreateInMemoryDbContext();
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore())
         {
-            HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            }
         };
         controller.ControllerContext.HttpContext.Request.Headers["X-User-Role"] = "ScrumMaster";
 
         var request = new ConfigureTeamGatesRequest(
-            new List<QualityGateCriterionDto> { new("dor-1", "Test", null, true) },
-            new List<QualityGateCriterionDto> { new("dod-1", "Test", null, true) }
+            [new("dor-1", "Test", null, true)],
+            [new("dod-1", "Test", null, true)]
         );
 
         var actionResult = await controller.ConfigureQualityGates(Guid.NewGuid(), request);
-        Assert.IsType<NotFoundResult>(actionResult.Result);
+        Assert.IsType<NotFoundObjectResult>(actionResult.Result);
     }
 
     [Fact]
     public async Task ConfigureQualityGates_EmptyCriteria_ReturnsBadRequest()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var team = new Team
         {
             Name = "Phoenix Squad",
@@ -297,18 +321,19 @@ public class TeamsControllerTests
             IsActive = true,
             DorChecklistJson = "[{\"id\":\"custom-1\",\"label\":\"Custom Gate\",\"isRequired\":true}]"
         };
-        db.Teams.Add(team);
-        await db.SaveChangesAsync();
+        dbContext.Teams.Add(team);
+        await dbContext.SaveChangesAsync();
 
-        var controller = new TeamsController(db);
-        controller.ControllerContext = new ControllerContext
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore())
         {
-            HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext()
+            }
         };
         controller.ControllerContext.HttpContext.Request.Headers["X-User-Role"] = "ScrumMaster";
 
-        // Pass empty lists - validation should reject with BadRequest
-        var request = new ConfigureTeamGatesRequest(new List<QualityGateCriterionDto>(), new List<QualityGateCriterionDto>());
+        var request = new ConfigureTeamGatesRequest([], []);
         var actionResult = await controller.ConfigureQualityGates(team.Id, request);
 
         var badRequest = Assert.IsType<BadRequestObjectResult>(actionResult.Result);
@@ -318,7 +343,7 @@ public class TeamsControllerTests
     [Fact]
     public async Task GetQualityGates_ReturnsConfiguredCriteria_WhenTeamHasCustomGates()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var team = new Team
         {
             Name = "Nova Squad",
@@ -328,10 +353,10 @@ public class TeamsControllerTests
             DorChecklistJson = "[{\"id\":\"dor-nova\",\"label\":\"Nova DoR Check\",\"isRequired\":true}]",
             DodChecklistJson = "[{\"id\":\"dod-nova\",\"label\":\"Nova DoD Check\",\"isRequired\":false}]"
         };
-        db.Teams.Add(team);
-        await db.SaveChangesAsync();
+        dbContext.Teams.Add(team);
+        await dbContext.SaveChangesAsync();
 
-        var controller = new TeamsController(db);
+        var controller = new TeamsController(TestMediator.For(dbContext), new ScrumPulse.Infrastructure.Services.MemoryIdempotencyStore());
         var actionResult = await controller.GetQualityGates(team.Id);
 
         var okResult = Assert.IsType<OkObjectResult>(actionResult.Result);

@@ -11,7 +11,7 @@
 }
 
 .modal-box {
-  background: rgba(15, 23, 42, 0.92);
+  background: var(--bg-secondary);
   width: 100%;
   max-width: 580px;
   max-height: 90vh;
@@ -28,7 +28,7 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
   padding-bottom: 1rem;
 }
 
@@ -76,16 +76,16 @@
 }
 
 .required-star {
-  color: var(--accent-danger);
+  color: var(--danger-text);
 }
 
 .interactive-input,
 .interactive-textarea {
-  background: rgba(15, 23, 42, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--bg-secondary);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
   border-radius: 0.6rem;
   padding: 0.65rem 0.85rem;
-  color: #fff;
+  color: var(--text-primary);
   font-size: 0.88rem;
   font-family: inherit;
   transition: all 0.2s ease;
@@ -96,8 +96,8 @@ select.interactive-input {
 }
 
 select.interactive-input option {
-  background-color: #1e293b !important;
-  color: #f8fafc !important;
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
   padding: 8px 10px;
 }
 
@@ -111,7 +111,7 @@ select.interactive-input option {
 .interactive-textarea:focus {
   outline: none;
   border-color: var(--accent-warning);
-  background: rgba(15, 23, 42, 0.9);
+  background: var(--bg-secondary);
   box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.25);
 }
 
@@ -123,5 +123,5 @@ select.interactive-input option {
 .modal-footer {
   margin-top: 0.5rem;
   padding-top: 1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }

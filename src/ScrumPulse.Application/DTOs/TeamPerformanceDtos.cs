@@ -1,9 +1,5 @@
 namespace ScrumPulse.Application.DTOs;
 
-/// <summary>
-/// Complete team performance summary designed for client facing presentations
-/// in service based delivery organizations.
-/// </summary>
 public record TeamPerformanceSummaryDto(
     string TeamName,
     string PerformanceGrade,
@@ -14,10 +10,17 @@ public record TeamPerformanceSummaryDto(
     IReadOnlyList<GrowthMetricDto> Metrics,
     IReadOnlyList<SprintGrowthSnapshotDto> SprintSnapshots,
     IReadOnlyList<TeamHighlightDto> Highlights,
-    TeamEngagementDto Engagement
+    TeamEngagementDto Engagement,
+    IReadOnlyList<GradePartDto> GradeParts,
+    string? GradeLimit
 );
 
-/// <summary>Single KPI metric with trend and client friendly labeling.</summary>
+/// <param name="Limit">Why the grade is lower than its parts would give, or null.</param>
+public record SquadGradeDto(string Grade, int Score, IReadOnlyList<GradePartDto> Parts, string? Limit);
+
+/// <param name="Score">0 to 100, or null when there is no data. Such a part does not count.</param>
+public record GradePartDto(string Name, int Weight, int? Score, string Explanation);
+
 public record GrowthMetricDto(
     string MetricName,
     string Category,
@@ -30,7 +33,8 @@ public record GrowthMetricDto(
     string Icon
 );
 
-/// <summary>Per sprint performance data point for trend visualization.</summary>
+/// <param name="AvgPrReviewHours">0 when nothing was reviewed.</param>
+/// <param name="TeamMoodAvg">0 when nobody recorded a mood.</param>
 public record SprintGrowthSnapshotDto(
     Guid SprintId,
     string SprintName,
@@ -43,10 +47,14 @@ public record SprintGrowthSnapshotDto(
     double AvgPrReviewHours,
     int BlockersRaised,
     int BlockersResolved,
-    double TeamMoodAvg
+    double TeamMoodAvg,
+    bool HasCommitment,
+    int FinishedItems,
+    int BlockersInTime,
+    int BlockersLate,
+    bool IsRunning
 );
 
-/// <summary>Auto generated client ready highlight statement.</summary>
 public record TeamHighlightDto(
     string Icon,
     string Category,
@@ -54,7 +62,6 @@ public record TeamHighlightDto(
     string Sentiment
 );
 
-/// <summary>Team engagement and culture metrics.</summary>
 public record TeamEngagementDto(
     double AvgMoodScore,
     int TotalKudosGiven,

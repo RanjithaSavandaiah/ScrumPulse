@@ -1,35 +1,35 @@
 import { Component, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { NotificationService } from '../../core/services/notification.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { BlockerActions } from '../../core/state';
 import { IconComponent } from '../../core/components/icon/icon.component';
 import { BlockerCardComponent } from './components/blocker-card/blocker-card.component';
 import { AddBlockerModalComponent } from './components/add-blocker-modal/add-blocker-modal.component';
 import { ResolveBlockerModalComponent } from './components/resolve-blocker-modal/resolve-blocker-modal.component';
 import { ConfirmModalComponent } from '../../core/components/confirm-modal/confirm-modal.component';
+import { BlockerRequest } from '../../core/models/requests';
 import { Blocker } from '../../core/models/scrum.models';
 
 @Component({
   selector: 'app-blockers',
-  standalone: true,
   imports: [
-    CommonModule,
     IconComponent,
     BlockerCardComponent,
     AddBlockerModalComponent,
     ResolveBlockerModalComponent,
     ConfirmModalComponent
-  ],
+],
   templateUrl: './blockers.component.html',
   styleUrl: './blockers.component.css'
 })
 export class BlockersComponent {
   state = inject(ScrumStateService);
-  notification = inject(NotificationService);
-  showNewBlockerModal = signal(false);
-  selectedBlockerForEdit = signal<Blocker | null>(null);
-  selectedBlockerForResolution = signal<Blocker | null>(null);
-  blockerToDelete = signal<Blocker | null>(null);
+  private readonly saves = inject(DialogSaves);
+  readonly showNewBlockerModal = signal(false);
+  readonly selectedBlockerForEdit = signal<Blocker | null>(null);
+  readonly selectedBlockerForResolution = signal<Blocker | null>(null);
+  readonly blockerToDelete = signal<Blocker | null>(null);
 
   onOpenCreateModal(): void {
     this.selectedBlockerForEdit.set(null);
@@ -46,27 +46,23 @@ export class BlockersComponent {
     this.showNewBlockerModal.set(false);
   }
 
-  onSaveBlocker(blockerData: { title: string; description: string; category: number; slaHoursLimit: number; blockedHours?: number }): void {
+  onSaveBlocker(blockerData: BlockerRequest): void {
     const editItem = this.selectedBlockerForEdit();
     if (editItem) {
-      this.state.updateBlocker(editItem.id, {
+      const changes = {
         ...blockerData,
-        blockedHours: blockerData.blockedHours || 0,
         sprintId: editItem.sprintId || this.state.activeSprint()?.id,
         raisedById: editItem.raisedById || this.state.squadMembers()[0]?.id
-      });
-      this.notification.showSuccess('Blocker Updated', `Blocker "${blockerData.title}" updated successfully.`, 'shield-alert');
+      };
+      this.saves.closeWhenSaved(BlockerActions.updateBlockerSuccess, () => this.state.updateBlocker(editItem.id, changes), () => this.onCloseBlockerModal());
     } else {
-      this.state.createBlocker({
+      const blocker = {
         ...blockerData,
-        blockedHours: blockerData.blockedHours || 0,
         sprintId: this.state.activeSprint()?.id,
         raisedById: this.state.squadMembers()[0]?.id
-      });
-      this.notification.showSuccess('Blocker Logged', `Blocker "${blockerData.title}" added successfully.`, 'shield-alert');
+      };
+      this.saves.closeWhenSaved(BlockerActions.createBlockerSuccess, () => this.state.createBlocker(blocker), () => this.onCloseBlockerModal());
     }
-
-    this.onCloseBlockerModal();
   }
 
   onOpenResolveModal(blocker: Blocker): void {
@@ -74,11 +70,11 @@ export class BlockersComponent {
   }
 
   onConfirmResolve(event: { id: string; notes: string; blockedHours?: number }): void {
-    const target = this.selectedBlockerForResolution();
-    const title = target?.title || 'Item';
-    this.state.resolveBlocker(event.id, event.notes, event.blockedHours);
-    this.notification.showSuccess('Blocker Resolved', `Blocker "${title}" resolved successfully.`, 'check-circle');
-    this.selectedBlockerForResolution.set(null);
+    this.saves.closeWhenSaved(
+      BlockerActions.resolveBlockerSuccess,
+      () => this.state.resolveBlocker(event.id, event.notes, event.blockedHours),
+      () => this.selectedBlockerForResolution.set(null)
+    );
   }
 
   onPromptDeleteBlocker(blocker: Blocker): void {
@@ -89,14 +85,12 @@ export class BlockersComponent {
     const target = this.blockerToDelete();
     if (target?.id) {
       this.state.deleteBlocker(target.id);
-      this.notification.showSuccess('Blocker Deleted', `"${target.title}" removed from radar.`, 'trash-2');
       this.blockerToDelete.set(null);
     }
   }
 
   onDeleteFromModal(id: string): void {
     this.state.deleteBlocker(id);
-    this.notification.showSuccess('Blocker Deleted', 'Blocker removed from radar.', 'trash-2');
     this.onCloseBlockerModal();
   }
 }

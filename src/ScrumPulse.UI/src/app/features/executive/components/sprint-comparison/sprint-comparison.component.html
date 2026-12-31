@@ -1,0 +1,77 @@
+<div class="glass-panel comparison-studio-card animate-slide-up">
+  <div class="comparison-header">
+    <div class="comparison-title-wrap">
+      <app-icon name="bar-chart" [size]="20" color="var(--secondary-text)" />
+      <div>
+        <h4 class="comparison-title">Compare two sprints</h4>
+        <p class="comparison-subtitle">Velocity, cycle time and quality side by side</p>
+      </div>
+    </div>
+    <button (click)="closed.emit()" class="btn-close">&times;</button>
+  </div>
+
+  <div class="comparison-selectors">
+    <div class="compare-select-wrap">
+      <label class="compare-label">Sprint A:</label>
+      <select [formField]="fields.sprintA" (change)="compare()" class="control-select">
+        @for (sprint of state.sprints(); track sprint.id) {
+          <option [value]="sprint.id">{{ sprint.name }}</option>
+        }
+      </select>
+    </div>
+
+    <div class="compare-vs-badge">VS</div>
+
+    <div class="compare-select-wrap">
+      <label class="compare-label">Sprint B:</label>
+      <select [formField]="fields.sprintB" (change)="compare()" class="control-select">
+        @for (sprint of state.sprints(); track sprint.id) {
+          <option [value]="sprint.id">{{ sprint.name }}</option>
+        }
+      </select>
+    </div>
+
+    <button (click)="compare()" class="btn-primary btn-compare-action">
+      <app-icon name="refresh-cw" [size]="14" /> Recalculate
+    </button>
+  </div>
+
+  @if (error()) {
+    <div class="error-banner">
+      <app-icon name="alert-circle" [size]="14" color="var(--danger-text)" />
+      <span>{{ error() }}</span>
+    </div>
+  }
+
+  @if (comparison(); as comp) {
+    <div class="comparison-summary-banner">
+      <app-icon name="check-circle" [size]="16" color="var(--success-text)" />
+      <span>{{ comp.comparisonSummary }}</span>
+    </div>
+
+    <div class="comparison-metrics-grid">
+      @for (metric of comp.metrics; track metric.metricName) {
+        <div class="compare-metric-card">
+          <span class="compare-metric-name">{{ metric.metricName }}</span>
+          <div class="compare-values-row">
+            <div class="compare-val-box">
+              <span class="compare-val-label">{{ comp.sprintAName }}</span>
+              <span class="compare-val-num">{{ metric.valueSprintA }} {{ metric.unit }}</span>
+            </div>
+            <div class="compare-arrow">&rarr;</div>
+            <div class="compare-val-box">
+              <span class="compare-val-label">{{ comp.sprintBName }}</span>
+              <span class="compare-val-num">{{ metric.valueSprintB }} {{ metric.unit }}</span>
+            </div>
+          </div>
+          <div class="compare-delta-row">
+            <span class="delta-badge" [class.improvement]="metric.isImprovement" [class.regression]="!metric.isImprovement">
+              {{ metric.delta > 0 ? '+' : '' }}{{ metric.delta }} {{ metric.unit }}
+              ({{ metric.isImprovement ? 'Improved' : 'Needs Focus' }})
+            </span>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

@@ -56,7 +56,7 @@ public class WorkItemDomainTests
     }
 
     [Fact]
-    public void WorkItem_PartialLatencies_HandledGracefullyWhenTimestampsMissing()
+    public void WorkItem_PartialLatencies_StayEmptyWithoutTimestamps()
     {
         var baseTime = new DateTime(2026, 8, 3, 9, 0, 0, DateTimeKind.Utc);
         var item = new WorkItem

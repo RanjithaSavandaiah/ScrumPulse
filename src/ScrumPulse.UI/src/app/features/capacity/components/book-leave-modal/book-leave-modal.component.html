@@ -3,10 +3,10 @@
     <div class="modal-header">
       <div>
         <h3 class="modal-title">
-          <app-icon [name]="isEditMode ? 'edit-3' : 'palmtree'" [size]="22" color="var(--accent-secondary)"></app-icon>
-          {{ isEditMode ? 'Edit Planned Leave / PTO' : 'Schedule Planned Leave / PTO' }}
+          <app-icon [name]="isEditMode ? 'edit-3' : 'palmtree'" [size]="22" color="var(--secondary-text)" />
+          {{ isEditMode ? 'Edit leave' : 'Book leave' }}
         </h3>
-        <p class="modal-subtitle">Automatically adjusts sprint velocity commitment & focus hours</p>
+        <p class="modal-subtitle">Lowers the capacity of the sprint</p>
       </div>
       <button (click)="close.emit()" class="close-btn">&times;</button>
     </div>
@@ -14,15 +14,14 @@
     <div class="modal-body">
       @if (validationError()) {
         <div class="validation-alert-banner animate-fade-in">
-          <app-icon name="alert-circle" [size]="16" color="#f87171"></app-icon>
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
           <span>{{ validationError() }}</span>
         </div>
       }
 
-      <!-- Member Selection with Dropdown & Quick Chips -->
       <div class="form-group">
         <label for="leaveMemberSelect" class="input-label">Select Team Member</label>
-        <select id="leaveMemberSelect" name="leaveMemberSelect" [(ngModel)]="leave.teamMemberId" class="interactive-input member-select">
+        <select id="leaveMemberSelect" [formField]="fields.teamMemberId" class="interactive-input member-select">
           <option value="" disabled>-- Choose Team Member --</option>
           @for (member of teamMembers; track member.id) {
             <option [value]="member.id">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
@@ -33,8 +32,8 @@
           @for (member of teamMembers; track member.id) {
             <button
               type="button"
-              (click)="leave.teamMemberId = member.id"
-              [class.selected]="leave.teamMemberId === member.id"
+              (click)="fields.teamMemberId().value.set(member.id)"
+              [class.selected]="leave().teamMemberId === member.id"
               class="member-chip"
             >
               <span class="chip-avatar">{{ member.name | initials }}</span>
@@ -44,55 +43,51 @@
         </div>
       </div>
 
-      <!-- Leave Category Cards -->
       <div class="form-group">
         <label class="input-label">Leave Category</label>
         <div class="type-cards-grid">
-          @for (t of leaveTypes; track t.value) {
+          @for (leaveType of leaveTypes; track leaveType.value) {
             <button
               type="button"
-              (click)="leave.leaveType = t.value"
-              [class.selected]="leave.leaveType === t.value"
+              (click)="fields.leaveType().value.set(leaveType.value)"
+              [class.selected]="leave().leaveType === leaveType.value"
               class="type-card"
             >
-              <app-icon [name]="t.icon" [size]="20"></app-icon>
-              <span class="type-label">{{ t.label }}</span>
-              <span class="type-desc">{{ t.desc }}</span>
+              <app-icon [name]="leaveType.icon" [size]="20" />
+              <span class="type-label">{{ leaveType.label }}</span>
+              <span class="type-desc">{{ leaveType.description }}</span>
             </button>
           }
         </div>
       </div>
 
-      <!-- Half Day / Full Day Slot Selector -->
       <div class="form-group">
-        <label class="input-label">Leave Day Duration & Slot</label>
+        <label class="input-label">Part of day</label>
         <div class="slot-cards-grid">
           @for (slot of slotOptions; track slot.value) {
             <button
               type="button"
               (click)="onSelectSlot(slot.value)"
-              [class.selected]="leave.leaveSlot === slot.value"
+              [class.selected]="leave().leaveSlot === slot.value"
               class="slot-card"
             >
               <span class="slot-badge">{{ slot.duration }}</span>
               <span class="slot-title">{{ slot.label }}</span>
-              <span class="slot-desc" [innerHTML]="slot.desc"></span>
+              <span class="slot-desc">{{ slot.description }}</span>
             </button>
           }
         </div>
       </div>
 
-      <!-- Dates & Quick Duration Chips -->
       <div class="form-group">
         <div class="split-controls">
           <div class="control-col">
             <label for="leaveStartDateInput" class="input-label">Start Date</label>
             <input
               id="leaveStartDateInput"
-              name="leaveStartDateInput"
               type="date"
-              [(ngModel)]="leave.startDate" required
-              (ngModelChange)="onStartDateChange()"
+              [formField]="fields.startDate"
+              (input)="onStartDateChange()"
               class="interactive-input date-input"
             />
           </div>
@@ -100,11 +95,8 @@
             <label for="leaveEndDateInput" class="input-label">End Date</label>
             <input
               id="leaveEndDateInput"
-              name="leaveEndDateInput"
               type="date"
-              [(ngModel)]="leave.endDate" required
-              [min]="leave.startDate"
-              [disabled]="leave.leaveSlot !== 'FullDay'"
+              [formField]="fields.endDate"
               class="interactive-input date-input"
               [class.input-error]="isInvalidDateRange"
             />
@@ -113,42 +105,41 @@
 
         @if (isInvalidDateRange) {
           <div class="date-validation-alert animate-fade-in">
-            <app-icon name="alert-triangle" [size]="14" color="var(--accent-danger)"></app-icon>
-            <span>End date ({{ leave.endDate }}) cannot be earlier than Start date ({{ leave.startDate }}).</span>
+            <app-icon name="alert-triangle" [size]="14" color="var(--danger-text)" />
+            <span>End date ({{ leave().endDate }}) cannot be earlier than Start date ({{ leave().startDate }}).</span>
           </div>
         }
 
         <div class="duration-chips">
-          <span class="duration-label">Quick Presets:</span>
-          <button type="button" (click)="applyHalfDay('FirstHalf')" [class.active-chip]="leave.leaveSlot === 'FirstHalf'" class="duration-chip">
+          <span class="duration-label">Suggestions:</span>
+          <button type="button" (click)="applyHalfDay('FirstHalf')" [class.active-chip]="leave().leaveSlot === 'FirstHalf'" class="duration-chip">
             ½ Day (1st Half)
           </button>
-          <button type="button" (click)="applyHalfDay('SecondHalf')" [class.active-chip]="leave.leaveSlot === 'SecondHalf'" class="duration-chip">
+          <button type="button" (click)="applyHalfDay('SecondHalf')" [class.active-chip]="leave().leaveSlot === 'SecondHalf'" class="duration-chip">
             ½ Day (2nd Half)
           </button>
-          <button type="button" (click)="applyDuration(1)" [class.active-chip]="leave.leaveSlot === 'FullDay' && selectedDurationDays === 1" class="duration-chip">
+          <button type="button" (click)="applyDuration(1)" [class.active-chip]="leave().leaveSlot === 'FullDay' && selectedDurationDays === 1" class="duration-chip">
             1 Full Day
           </button>
-          <button type="button" (click)="applyDuration(2)" [class.active-chip]="leave.leaveSlot === 'FullDay' && selectedDurationDays === 2" class="duration-chip">
+          <button type="button" (click)="applyDuration(2)" [class.active-chip]="leave().leaveSlot === 'FullDay' && selectedDurationDays === 2" class="duration-chip">
             2 Days
           </button>
-          <button type="button" (click)="applyDuration(3)" [class.active-chip]="leave.leaveSlot === 'FullDay' && selectedDurationDays === 3" class="duration-chip">
+          <button type="button" (click)="applyDuration(3)" [class.active-chip]="leave().leaveSlot === 'FullDay' && selectedDurationDays === 3" class="duration-chip">
             3 Days
           </button>
-          <button type="button" (click)="applyDuration(5)" [class.active-chip]="leave.leaveSlot === 'FullDay' && selectedDurationDays === 5" class="duration-chip">
+          <button type="button" (click)="applyDuration(5)" [class.active-chip]="leave().leaveSlot === 'FullDay' && selectedDurationDays === 5" class="duration-chip">
             1 Week (5d)
           </button>
         </div>
 
         <div class="capacity-impact-preview">
-          <app-icon name="calendar" [size]="14" color="var(--accent-secondary)"></app-icon>
+          <app-icon name="calendar" [size]="14" color="var(--secondary-text)" />
           <span>Capacity Impact: <strong>{{ selectedDurationDays }} day(s)</strong> = <strong>-{{ Math.round(selectedDurationDays * sprintDailyHours * 100) / 100 }}h</strong> deducted from sprint capacity (@ {{ sprintDailyHours }}h/day)</span>
         </div>
       </div>
 
-      <!-- Reason Presets & Description -->
       <div class="form-group">
-        <label class="input-label">Context / Reason</label>
+        <label class="input-label">Reason</label>
         <div class="preset-chips">
           @for (preset of reasonPresets; track preset) {
             <button type="button" (click)="setReason(preset)" class="preset-chip">
@@ -158,8 +149,7 @@
         </div>
         <input
           id="leaveReasonInput"
-          name="leaveReasonInput"
-          [(ngModel)]="leave.reason" required
+          [formField]="fields.reason"
           placeholder="e.g. Doctor appointment / Personal errand..."
           class="interactive-input"
         />
@@ -170,15 +160,15 @@
       <div class="footer-left">
         @if (isEditMode) {
           <button (click)="onDelete()" type="button" class="btn-danger">
-            <app-icon name="trash-2" [size]="15"></app-icon> Delete Leave
+            <app-icon name="trash-2" [size]="15" /> Delete Leave
           </button>
         }
       </div>
       <div class="footer-right">
         <button (click)="close.emit()" [disabled]="isSubmitting()" type="button" class="btn-secondary">Cancel</button>
         <button (click)="onConfirmSubmit()" type="button" [disabled]="isInvalidDateRange || isSubmitting()" class="btn-primary btn-save">
-          <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16"></app-icon>
-          {{ isSubmitting() ? 'Saving...' : (isEditMode ? 'Save Changes' : 'Confirm & Recalculate Capacity') }}
+          <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" />
+          {{ isSubmitting() ? 'Saving...' : (isEditMode ? 'Save Changes' : 'Save leave') }}
         </button>
       </div>
     </div>

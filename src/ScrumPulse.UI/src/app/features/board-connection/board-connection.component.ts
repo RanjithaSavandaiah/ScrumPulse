@@ -1,17 +1,13 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import {
-  AbstractControl,
-  FormBuilder,
-  ReactiveFormsModule,
-  ValidationErrors,
-  Validators
-} from '@angular/forms';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormField, FormRoot, SchemaPath, form, maxLength, minLength, validate } from '@angular/forms/signals';
 import { RouterLink } from '@angular/router';
 import { FieldErrorComponent } from '../../core/components/field-error/field-error.component';
 import { IconComponent } from '../../core/components/icon/icon.component';
-import { PersistSelectionDirective } from '../../core/directives/persist-selection.directive';
+import { MaskedUploadComponent } from '../../core/components/masked-upload/masked-upload.component';
+import { mandatory } from '../../core/forms/rules';
+import { ApiError } from '../../core/interceptors/error.interceptor';
 import {
   BoardAssigneeFilter,
   BoardConnection,
@@ -22,98 +18,80 @@ import {
   SaveBoardConnectionRequest,
   WorkItemStatus
 } from '../../core/services/board-connection.service';
+import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { FIELD_STATUS_CLASSES } from '../../core/forms/field-status';
 
 interface StateMappingRow {
   boardState: string;
   status: WorkItemStatus;
 }
 
-/** Tracked so only the button pressed shows a spinner. */
 type PendingAction = 'save' | 'test' | 'sync' | 'resync' | 'import' | 'delete' | null;
 
-/**
- * Duplicates the server's HTTPS check to explain the mistake while the user is still looking
- * at the field. The server stays the authority and also restricts the host.
- */
-function httpsUrl(control: AbstractControl): ValidationErrors | null {
-  const value = (control.value as string | null)?.trim();
+const NEW_CONNECTION = {
+  organizationUrl: '',
+  projectName: '',
+  teamOrAreaPath: '',
+  personalAccessToken: '',
+  assigneeFilter: 'RosterMembersOnly' as BoardAssigneeFilter,
+  contentPolicy: 'MetricsOnly' as ContentSensitivityPolicy,
+  isEnabled: true
+};
 
-  if (!value) {
-    return null;
-  }
+/** Same limits as the server. */
+function limitLength(path: SchemaPath<string>, label: string, limit: number): void {
+  maxLength(path, limit, { message: `${label} must be ${limit} characters or fewer.` });
+}
 
-  let parsed: URL;
+/** The server checks this too, and also the host. */
+function httpsUrl(path: SchemaPath<string>): void {
+  validate(path, ({ value }) => {
+    const url = value().trim();
 
-  try {
-    parsed = new URL(value);
-  } catch {
-    return { message: 'Enter a full URL, for example https://dev.azure.com/contoso.' };
-  }
-
-  return parsed.protocol === 'https:'
-    ? null
-    : { message: 'The URL must start with https:// so the token is never sent in clear text.' };
+    if (!url) return undefined;
+    if (!URL.canParse(url)) {
+      return { kind: 'url', message: 'Enter a full URL, for example https://dev.azure.com/contoso.' };
+    }
+    return new URL(url).protocol === 'https:'
+      ? undefined
+      : { kind: 'https', message: 'The URL must start with https:// so the token is never sent in clear text.' };
+  });
 }
 
 /**
- * Configures the squad's Azure DevOps board link and runs imports against it: a token for
- * automatic sync, a CSV export for squads who will never be issued one, and a manual state
- * mapping for bespoke process templates.
- *
- * The credential is write-only. There is no stored value to render, so the token field stays
- * blank on edit, and blank is how the user says "keep the one you have".
+ * Azure DevOps connection, file import and state mapping. The token cannot be shown, so an empty field keeps
+ * the stored one.
  */
 @Component({
   selector: 'app-board-connection',
-  standalone: true,
+  providers: [FIELD_STATUS_CLASSES],
   imports: [
     DatePipe,
-    ReactiveFormsModule,
+    FormField,
+    FormRoot,
     RouterLink,
     IconComponent,
     FieldErrorComponent,
-    PersistSelectionDirective
+    MaskedUploadComponent
   ],
   templateUrl: './board-connection.component.html',
-  styleUrl: './board-connection.component.css',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  styleUrls: ['./board-connection.component.css', './board-connection.form.css']
 })
 export class BoardConnectionComponent {
   private readonly boardConnections = inject(BoardConnectionService);
-  private readonly formBuilder = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Server limits, mirrored to catch over-length values before the round trip. */
-  private static readonly MaxOrganizationUrlLength = 300;
-  private static readonly MaxProjectNameLength = 200;
-  private static readonly MaxAreaPathLength = 400;
-  private static readonly MinTokenLength = 8;
-  private static readonly MaxTokenLength = 500;
+  protected readonly settings = signal(NEW_CONNECTION);
 
-  protected readonly form = this.formBuilder.nonNullable.group({
-    organizationUrl: [
-      '',
-      [
-        Validators.required,
-        Validators.maxLength(BoardConnectionComponent.MaxOrganizationUrlLength),
-        httpsUrl
-      ]
-    ],
-    projectName: [
-      '',
-      [Validators.required, Validators.maxLength(BoardConnectionComponent.MaxProjectNameLength)]
-    ],
-    teamOrAreaPath: ['', [Validators.maxLength(BoardConnectionComponent.MaxAreaPathLength)]],
-    personalAccessToken: [
-      '',
-      [
-        Validators.minLength(BoardConnectionComponent.MinTokenLength),
-        Validators.maxLength(BoardConnectionComponent.MaxTokenLength)
-      ]
-    ],
-    assigneeFilter: ['RosterMembersOnly'],
-    contentPolicy: ['MetricsOnly'],
-    isEnabled: [true]
+  protected readonly fields = form(this.settings, path => {
+    mandatory(path.organizationUrl, 'Organisation URL is required.');
+    limitLength(path.organizationUrl, 'Organisation URL', 300);
+    httpsUrl(path.organizationUrl);
+    mandatory(path.projectName, 'Project name is required.');
+    limitLength(path.projectName, 'Project name', 200);
+    limitLength(path.teamOrAreaPath, 'Area path', 400);
+    minLength(path.personalAccessToken, 8, { message: 'Personal access token must be at least 8 characters.' });
+    limitLength(path.personalAccessToken, 'Personal access token', 500);
   });
 
   protected readonly connection = signal<BoardConnection | null>(null);
@@ -125,13 +103,12 @@ export class BoardConnectionComponent {
   protected readonly pendingAction = signal<PendingAction>(null);
   protected readonly isLoading = signal(true);
   protected readonly isConfirmingDelete = signal(false);
+  protected readonly chosenFile = signal<File | null>(null);
 
-  /** Reveals every error after a rejected submit, rather than one per field touched. */
   protected readonly hasAttemptedSubmit = signal(false);
 
   protected readonly isConnected = computed(() => this.connection()?.hasStoredCredential === true);
 
-  /** Configured but switched off, which reads differently to never connected. */
   protected readonly isSyncingPaused = computed(() => this.connection()?.isEnabled === false);
 
   protected readonly assigneeFilters = [
@@ -175,28 +152,21 @@ export class BoardConnectionComponent {
     { value: 'Done', label: 'Done' }
   ] as const;
 
-  /** Backs the hint that follows the dropdown instead of listing every option beneath it. */
-  private readonly assigneeFilterValue = toSignal(this.form.controls.assigneeFilter.valueChanges, {
-    initialValue: this.form.controls.assigneeFilter.value
-  });
-
-  private readonly contentPolicyValue = toSignal(this.form.controls.contentPolicy.valueChanges, {
-    initialValue: this.form.controls.contentPolicy.value
-  });
-
   protected readonly selectedAssigneeFilterHint = computed(
     () =>
-      this.assigneeFilters.find((option) => option.value === this.assigneeFilterValue())
+      this.assigneeFilters.find((option) => option.value === this.settings().assigneeFilter)
         ?.hint ?? ''
   );
 
   protected readonly selectedContentPolicyHint = computed(
     () =>
-      this.contentPolicies.find((option) => option.value === this.contentPolicyValue())
+      this.contentPolicies.find((option) => option.value === this.settings().contentPolicy)
         ?.hint ?? ''
   );
 
   constructor() {
+    // Masking recognises people and sprints by these, and this page can be opened on its own.
+    inject(ScrumStateService).loadRosterAndSprints();
     this.loadConnection();
   }
 
@@ -204,17 +174,15 @@ export class BoardConnectionComponent {
     this.hasAttemptedSubmit.set(true);
     this.clearOutcomes();
 
-    if (this.form.invalid) {
-      // Each field carries its own message; the banner alone would not say which.
-      this.form.markAllAsTouched();
+    if (this.fields().invalid()) {
+      this.fields().markAsTouched();
       this.errorMessage.set('Fix the highlighted fields, then save again.');
       return;
     }
 
-    if (!this.isConnected() && !this.form.controls.personalAccessToken.value.trim()) {
-      // Legitimate on edit, meaningless on a first save: the failure would surface later as
-      // an unexplained 401 from Azure DevOps.
-      this.form.controls.personalAccessToken.markAsTouched();
+    if (!this.isConnected() && !this.settings().personalAccessToken.trim()) {
+      // A new connection needs a token.
+      this.fields.personalAccessToken().markAsTouched();
       this.errorMessage.set(
         'A personal access token is needed the first time, so the sync has something to authenticate with.'
       );
@@ -232,7 +200,7 @@ export class BoardConnectionComponent {
           this.pendingAction.set(null);
           this.statusMessage.set('Connection saved.');
         },
-        error: (error: unknown) => this.reportFailure(error, 'The connection could not be saved.')
+        error: (error: ApiError) => this.reportFailure(error, 'The connection could not be saved.')
       });
   }
 
@@ -255,7 +223,7 @@ export class BoardConnectionComponent {
                 : 'Azure DevOps rejected the stored token.')
           });
         },
-        error: (error: unknown) => this.reportFailure(error, 'The connection could not be tested.')
+        error: (error: ApiError) => this.reportFailure(error, 'The connection could not be tested.')
       });
   }
 
@@ -272,17 +240,19 @@ export class BoardConnectionComponent {
           this.syncResult.set(result);
           this.loadConnection();
         },
-        error: (error: unknown) => this.reportFailure(error, 'The sync did not complete.')
+        error: (error: ApiError) => this.reportFailure(error, 'The sync did not complete.')
       });
   }
 
-  protected importFile(event: Event): void {
+  protected chooseFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
 
     if (!file) {
       return;
     }
+
+    this.chosenFile.set(null);
 
     if (!file.name.toLowerCase().endsWith('.csv')) {
       this.clearOutcomes();
@@ -306,6 +276,14 @@ export class BoardConnectionComponent {
     }
 
     this.clearOutcomes();
+    this.chosenFile.set(file);
+
+    // Choosing the same file again must raise an event.
+    input.value = '';
+  }
+
+  protected importFile(file: File): void {
+    this.clearOutcomes();
     this.pendingAction.set('import');
 
     this.boardConnections
@@ -314,14 +292,12 @@ export class BoardConnectionComponent {
       .subscribe({
         next: (result) => {
           this.pendingAction.set(null);
+          this.chosenFile.set(null);
           this.syncResult.set(result);
           this.loadConnection();
         },
-        error: (error: unknown) => this.reportFailure(error, 'The file could not be imported.')
+        error: (error: ApiError) => this.reportFailure(error, 'The file could not be imported.')
       });
-
-    // Otherwise re-picking the same corrected file raises no change event.
-    input.value = '';
   }
 
   protected requestDelete(): void {
@@ -344,20 +320,12 @@ export class BoardConnectionComponent {
         next: () => {
           this.pendingAction.set(null);
           this.connection.set(null);
-          this.form.reset({
-            organizationUrl: '',
-            projectName: '',
-            teamOrAreaPath: '',
-            personalAccessToken: '',
-            assigneeFilter: 'RosterMembersOnly',
-            contentPolicy: 'MetricsOnly',
-            isEnabled: true
-          });
+          this.fields().reset(NEW_CONNECTION);
           this.hasAttemptedSubmit.set(false);
           this.loadStateMappingDefaults();
           this.statusMessage.set('Connection removed and the stored token destroyed.');
         },
-        error: (error: unknown) => this.reportFailure(error, 'The connection could not be removed.')
+        error: (error: ApiError) => this.reportFailure(error, 'The connection could not be removed.')
       });
   }
 
@@ -369,7 +337,6 @@ export class BoardConnectionComponent {
     );
   }
 
-  /** The token field is blank on edit, which is how the user keeps the stored one. */
   protected get tokenPlaceholder(): string {
     return this.isConnected()
       ? 'Leave blank to keep the stored token'
@@ -391,7 +358,7 @@ export class BoardConnectionComponent {
 
           this.loadStateMappingDefaults();
         },
-        error: (error: unknown) => {
+        error: (error: ApiError) => {
           this.isLoading.set(false);
           this.reportFailure(error, 'The board connection could not be loaded.');
         }
@@ -405,8 +372,7 @@ export class BoardConnectionComponent {
       .subscribe({
         next: (defaults) => this.setStateMappingRows(defaults.azureDevOpsDefaults),
 
-        // The form still works without the grid, and the server applies the same defaults
-        // for an empty mapping, so an error here would wrongly suggest the save failed.
+        // The server uses the same defaults, so this is no reason for an error.
         error: () => this.stateMappingRows.set([])
       });
   }
@@ -416,18 +382,17 @@ export class BoardConnectionComponent {
     const hasStoredCredential = connection.hasStoredCredential || (previous?.hasStoredCredential ?? false);
     this.connection.set({ ...connection, hasStoredCredential });
 
-    this.form.patchValue({
+    this.settings.set({
       organizationUrl: connection.organizationUrl,
       projectName: connection.projectName,
       teamOrAreaPath: connection.teamOrAreaPath ?? '',
       assigneeFilter: connection.assigneeFilter,
       contentPolicy: connection.contentPolicy,
-      isEnabled: connection.isEnabled
+      isEnabled: connection.isEnabled,
+      // Always empty. Dots could be saved by accident.
+      personalAccessToken: ''
     });
-
-    // Never patched. A placeholder or row of dots is a value the user could submit by
-    // accident, overwriting a working credential with decoration.
-    this.form.controls.personalAccessToken.reset('');
+    this.fields.personalAccessToken().reset();
 
     const mapping = connection.stateMapping ?? {};
 
@@ -446,7 +411,7 @@ export class BoardConnectionComponent {
   }
 
   private buildSaveRequest(): SaveBoardConnectionRequest {
-    const value = this.form.getRawValue();
+    const value = this.settings();
     const token = value.personalAccessToken.trim();
     const areaPath = value.teamOrAreaPath.trim();
 
@@ -454,15 +419,13 @@ export class BoardConnectionComponent {
       organizationUrl: value.organizationUrl.trim(),
       projectName: value.projectName.trim(),
       teamOrAreaPath: areaPath.length > 0 ? areaPath : null,
-      // No numeric conversion: the API speaks enum names and a select already yields one.
-      assigneeFilter: value.assigneeFilter as BoardAssigneeFilter,
-      contentPolicy: value.contentPolicy as ContentSensitivityPolicy,
+      assigneeFilter: value.assigneeFilter,
+      contentPolicy: value.contentPolicy,
       isEnabled: value.isEnabled,
       stateMapping: this.buildStateMapping()
     };
 
-    // Absent rather than null. Both mean "keep the stored one", but omitting it keeps the
-    // field out of proxy logs entirely.
+    // Leaving it out keeps the stored token.
     return token.length > 0 ? { ...request, personalAccessToken: token } : request;
   }
 
@@ -480,24 +443,16 @@ export class BoardConnectionComponent {
     this.syncResult.set(null);
   }
 
-  /**
-   * Prefers the server's own explanation. A rejected token or a CSV from the wrong query is
-   * actionable; a generic apology is not.
-   */
-  private reportFailure(error: unknown, fallback: string): void {
+  private reportFailure(error: ApiError, fallback: string): void {
     this.pendingAction.set(null);
 
-    const httpError = error as { status?: number; error?: { detail?: string; title?: string } } | null;
-    if (httpError?.status === 403) {
+    if (error.status === 403) {
       this.errorMessage.set(
         'Scrum Master role required. Switch your role to Scrum Master in the top navigation and enter your PIN to manage Azure DevOps board connection and data sync.'
       );
       return;
     }
 
-    const detail = httpError?.error;
-    const serverMessage = detail?.detail ?? detail?.title;
-
-    this.errorMessage.set(serverMessage?.trim() || fallback);
+    this.errorMessage.set(error.error ? error.message : fallback);
   }
 }

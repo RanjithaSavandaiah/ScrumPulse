@@ -1,0 +1,67 @@
+<section class="report-section animate-fade-in">
+  <div class="glass-panel report-toolbar">
+    <div class="report-intro">
+      <h2>Developer report</h2>
+      <p>What each developer finished, with the context to read it fairly. The version for management and clients has no names.</p>
+    </div>
+
+    @if (sprints().length > 0) {
+      <div class="report-controls">
+        <div class="field">
+          <label for="reportFromSprint">From</label>
+          <select id="reportFromSprint" [formField]="fromField">
+            @for (sprint of sprints(); track sprint.id) {
+              <option [value]="sprint.id">{{ sprint.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="reportToSprint">To</label>
+          <select id="reportToSprint" [formField]="toField">
+            @for (sprint of sprints(); track sprint.id) {
+              <option [value]="sprint.id">{{ sprint.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="field">
+          <label for="reportAudience">For</label>
+          <select id="reportAudience" [formField]="audienceField">
+            <option value="scrum-master">Scrum Master</option>
+            <option value="management">Management and clients</option>
+          </select>
+        </div>
+        <button type="button" class="btn-secondary" [disabled]="!page()" (click)="print()">
+          <app-icon name="file-text" [size]="16" /> Print
+        </button>
+        <button type="button" class="btn-secondary" [disabled]="!page()" (click)="saveExcel()">
+          <app-icon name="bar-chart" [size]="16" /> Excel
+        </button>
+        <button type="button" class="btn-primary" [disabled]="!page()" (click)="savePage()">
+          <app-icon name="download" [size]="16" /> Save report
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (sprints().length === 0) {
+    <div class="glass-panel report-message">No sprint has started yet. The report appears with the first one.</div>
+  } @else if (report.error()) {
+    <div class="glass-panel report-message" role="alert">
+      The report could not be loaded.
+      <button type="button" class="btn-secondary" (click)="report.reload()">Try again</button>
+    </div>
+  } @else if (page(); as content) {
+    <!-- eslint-disable local/no-raw-html -- every text in it is escaped, and the frame cannot run scripts -->
+    <iframe
+      #frame
+      class="report-page"
+      title="Developer report"
+      sandbox="allow-same-origin allow-modals"
+      [srcdoc]="content"
+      (load)="showWholePage()"
+    ></iframe>
+    <!-- eslint-enable local/no-raw-html -->
+  } @else {
+    <div class="glass-panel report-message">Loading...</div>
+  }
+</section>

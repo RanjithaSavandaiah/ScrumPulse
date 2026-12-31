@@ -1,7 +1,12 @@
-import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, computed, DestroyRef, effect, inject, signal, OnDestroy } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { StandupActions } from '../../core/state';
 import { NotificationService } from '../../core/services/notification.service';
+import { MeetingAudioCaptureService } from '../../core/services/meeting-audio-capture.service';
+import { StandupRequest } from '../../core/models/requests';
 import { DailyStandup } from '../../core/models/scrum.models';
 import { StandupFeedComponent } from './components/standup-feed/standup-feed.component';
 import { StandupTimerComponent } from './components/standup-timer/standup-timer.component';
@@ -14,55 +19,62 @@ export const TIMER_TICK_INTERVAL_MS = 1000;
 
 @Component({
   selector: 'app-standup',
-  standalone: true,
   imports: [
-    CommonModule,
     StandupFeedComponent,
     StandupTimerComponent,
     LogStandupModalComponent,
     StandupScribeModalComponent
-  ],
+],
   templateUrl: './standup.component.html',
   styleUrl: './standup.component.css'
 })
 export class StandupComponent implements OnDestroy {
   state = inject(ScrumStateService);
+  private readonly saves = inject(DialogSaves);
   notification = inject(NotificationService);
+  private readonly audioCapture = inject(MeetingAudioCaptureService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  showStandupModal = signal(false);
-  selectedEditStandup = signal<DailyStandup | null>(null);
+  readonly showStandupModal = signal(false);
+  readonly selectedEditStandup = signal<DailyStandup | null>(null);
 
-  /** Controls the voice scribe dialog that captures the call and logs updates. */
-  showScribeModal = signal(false);
+  readonly showScribeModal = signal(false);
 
-  timerSeconds = signal<number>(DEFAULT_STANDUP_SPEAKER_SECONDS);
-  timerRunning = signal<boolean>(false);
-  currentSpeakerIndex = signal<number>(0);
-  private timerInterval: any = null;
+  readonly scribeAvailable = signal(false);
 
-  contributingMembers = computed(() => {
+  readonly timerSeconds = signal<number>(DEFAULT_STANDUP_SPEAKER_SECONDS);
+  readonly timerRunning = signal<boolean>(false);
+  readonly currentSpeakerIndex = signal<number>(0);
+  private timerInterval: ReturnType<typeof setInterval> | null = null;
+
+  readonly contributingMembers = computed(() => {
     return this.state.squadMembers().filter(member => isDeliveryRole(member.role));
   });
+
+  constructor() {
+    effect(() => {
+      if (!this.state.isScrumMaster()) {
+        return;
+      }
+
+      this.audioCapture.getScribeStatus().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: status => this.scribeAvailable.set(status.draftingAvailable === true),
+        error: () => this.scribeAvailable.set(false)
+      });
+    });
+  }
 
   openCreateStandup(): void {
     this.selectedEditStandup.set(null);
     this.showStandupModal.set(true);
   }
 
-  /** Opens the voice scribe, which captures the call and writes the updates itself. */
   openVoiceScribe(): void {
     this.showScribeModal.set(true);
   }
 
-  /**
-   * Refreshes the feed after the scribe has written standups straight to the database.
-   *
-   * The scribe bypasses this component's own save path, so without an explicit reload the
-   * new entries would not appear until the user navigated away and back.
-   */
+  /** The server has saved the updates, so load them. The dialog stays open to show who is missing. */
   onScribeLogged(savedCount: number): void {
-    this.showScribeModal.set(false);
-
     if (savedCount > 0) {
       this.state.refreshAllData();
       this.notification.showSuccess(
@@ -124,32 +136,25 @@ export class StandupComponent implements OnDestroy {
     this.resetTimer();
   }
 
-  onSaveStandup(standupData: { teamMemberId: string; yesterdaySummary: string; todayPlan: string; blockersText: string; moodScore: number }): void {
-    const member = this.state.squadMembers().find(m => m.id === standupData.teamMemberId);
-    const memberName = member ? member.name : 'Team member';
-
+  onSaveStandup(standupData: StandupRequest): void {
     const editItem = this.selectedEditStandup();
     if (editItem) {
-      this.state.updateStandup(editItem.id, {
-        ...standupData,
-        sprintId: editItem.sprintId || this.state.activeSprint()?.id
-      });
-      this.notification.showSuccess('Standup Updated', `Daily standup for ${memberName} updated successfully.`, 'zap');
+      const changes = { ...standupData, sprintId: editItem.sprintId || this.state.activeSprint()?.id };
+      this.saves.closeWhenSaved(StandupActions.updateStandupSuccess, () => this.state.updateStandup(editItem.id, changes), () => this.closeStandupModal());
     } else {
-      this.state.submitStandup({
-        ...standupData,
-        sprintId: this.state.activeSprint()?.id
-      });
-      this.notification.showSuccess('Standup Logged', `Daily standup for ${memberName} added successfully.`, 'zap');
+      const standup = { ...standupData, sprintId: this.state.activeSprint()?.id };
+      this.saves.closeWhenSaved(StandupActions.submitStandupSuccess, () => this.state.submitStandup(standup), () => this.closeStandupModal());
     }
+  }
+
+  closeStandupModal(): void {
     this.showStandupModal.set(false);
     this.selectedEditStandup.set(null);
   }
 
   onDeleteStandup(id: string): void {
     this.state.deleteStandup(id);
-    this.showStandupModal.set(false);
-    this.selectedEditStandup.set(null);
+    this.closeStandupModal();
   }
 
   ngOnDestroy(): void {

@@ -10,57 +10,34 @@ import {
   input
 } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { NgControl } from '@angular/forms';
 
 /**
- * Remembers a dropdown's selected value across page reloads.
- *
- * Every filter and selector in the application reset on refresh, which meant a Scrum Master
- * who picked a squad, a sprint and a member, then reloaded, had to pick all three again. The
- * selection is a user preference rather than application state, so it belongs in local
- * storage rather than in the store.
- *
- * Applied with a single attribute so a dropdown opts in without bespoke wiring:
- *
- *   <select [(ngModel)]="selectedSprintId" persistSelection="workitems.sprint">
- *   <select (change)="onFilter($event)" persistSelection="blockers.statusFilter">
- *
- * Works with or without ngModel. Where a form control is present the value is written through
- * it so Angular's own state stays in step; otherwise the value is set on the element and a
- * change event dispatched, which is what a plain (change) handler is listening for.
- *
- * Keys are namespaced by caller (for example "workitems.sprint") so two screens with a
- * "status" filter do not overwrite each other.
+ * Remembers the choice of a dropdown across reloads:
+ * <select [formField]="sprintField" persistSelection="workitems.sprint">
  */
 @Directive({
-  selector: 'select[persistSelection]',
-  standalone: true
+  selector: 'select[persistSelection]'
 })
 export class PersistSelectionDirective implements AfterViewInit, AfterViewChecked {
-  /** Storage key for this dropdown. Namespace it by screen, e.g. "capacity.member". */
+  /** Key in local storage, for example "capacity.member". */
   readonly persistSelection = input.required<string>();
 
-  /** Prefix keeping these preferences distinct from other local storage entries. */
   private static readonly KeyPrefix = 'scrumpulse.selection.';
 
   private readonly selectElement = inject<ElementRef<HTMLSelectElement>>(ElementRef).nativeElement;
-  private readonly formControl = inject(NgControl, { optional: true, self: true });
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Stops the observer re-applying a stored value after the user has chosen something. */
   private hasRestored = false;
   private optionObserver?: MutationObserver;
 
   constructor() {
-    // Persist on every change, including programmatic ones made through the form control.
     this.selectElement.addEventListener('change', this.onSelectionChanged);
     this.destroyRef.onDestroy(() => {
       this.selectElement.removeEventListener('change', this.onSelectionChanged);
     });
 
-    // A form control may receive its value after the element is created, so the stored value
-    // is re-applied whenever the control's value settles to empty.
+    // Another key means another list.
     effect(() => {
       this.persistSelection();
       this.hasRestored = false;
@@ -82,10 +59,7 @@ export class PersistSelectionDirective implements AfterViewInit, AfterViewChecke
       return;
     }
 
-    // Options are usually populated from an HTTP response that has not arrived yet, so the
-    // stored value matches nothing on the first pass. Watching for options to appear is more
-    // reliable than guessing a delay, and the observer disconnects as soon as it succeeds so
-    // it cannot keep overriding a choice the user makes later.
+    // The options often arrive later than the dropdown, so wait for them.
     this.optionObserver = new MutationObserver(() => {
       if (this.tryApply(storedValue)) {
         this.optionObserver?.disconnect();
@@ -108,13 +82,7 @@ export class PersistSelectionDirective implements AfterViewInit, AfterViewChecke
     }
   }
 
-  /**
-   * Applies the stored value if the dropdown now contains a matching option.
-   *
-   * Returns false when it does not, so the caller keeps waiting rather than selecting
-   * nothing: assigning an absent value to a select silently blanks it, which would look like
-   * the bug this directive exists to fix.
-   */
+  /** Returns false while the option is not there yet. Setting an unknown value would empty the dropdown. */
   private tryApply(storedValue: string): boolean {
     if (this.hasRestored) {
       return true;
@@ -131,12 +99,9 @@ export class PersistSelectionDirective implements AfterViewInit, AfterViewChecke
     this.hasRestored = true;
 
     this.selectElement.value = storedValue;
-    if (this.formControl?.control) {
-      this.formControl.control.setValue(storedValue);
-    }
 
-    // Dispatched either way so components listening on (change) react, and so any derived
-    // state recomputes exactly as it would after a real selection.
+    // The events of a real choice, for form fields and (change).
+    this.selectElement.dispatchEvent(new Event('input', { bubbles: true }));
     this.selectElement.dispatchEvent(new Event('change', { bubbles: true }));
 
     return true;
@@ -147,8 +112,6 @@ export class PersistSelectionDirective implements AfterViewInit, AfterViewChecke
       return;
     }
 
-    // A restore dispatches its own change event; writing it back is harmless but pointless,
-    // and marking it restored here stops the observer firing again.
     this.hasRestored = true;
 
     try {
@@ -156,9 +119,7 @@ export class PersistSelectionDirective implements AfterViewInit, AfterViewChecke
         localStorage.setItem(this.storageKey(), this.selectElement.value);
       }
     } catch {
-      // Private browsing and some enterprise policies make writes throw. The dropdown still
-      // works for this session; only remembering it is lost, which is not worth interrupting
-      // the user over.
+      // Storage is blocked, the dropdown still works.
     }
   };
 

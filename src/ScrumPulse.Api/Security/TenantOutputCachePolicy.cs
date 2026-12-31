@@ -5,60 +5,51 @@ using Microsoft.Extensions.Primitives;
 using ScrumPulse.Application.Common.Security;
 
 /// <summary>
-/// Output cache policy that keys every cached response by the team of the requesting session.
+/// Caches per squad and privilege. The cache runs before the role filters, so without the privilege a developer
+/// could get a Scrum Master's response. Anonymous requests are not cached.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Cache keys previously varied on the <c>X-Team-Id</c> request header. Once tenancy moved
-/// into the session cookie nothing sends that header any more, so every squad would have
-/// collapsed onto a single cache entry and the first squad to request a report would have
-/// served it to the next. Varying on the team claim restores per-squad isolation.
-/// </para>
-/// <para>
-/// Responses for anonymous callers are not cached at all. They contain no squad data, and
-/// caching them risks an entry being reused once a session appears.
-/// </para>
-/// </remarks>
-public sealed class TenantOutputCachePolicy : IOutputCachePolicy
+public sealed class TenantOutputCachePolicy(TimeSpan duration) : IOutputCachePolicy
 {
-    /// <summary>Default lifetime, used by the base policy applied to every endpoint.</summary>
     private static readonly TimeSpan DefaultDuration = TimeSpan.FromSeconds(15);
 
-    private readonly TimeSpan _duration;
+    /// <summary>Responses that differ between members of one squad, or that must reflect a change at once.</summary>
+    private static readonly PathString[] UncachedPaths = ["/api/teams", "/api/auth", "/api/my"];
 
-    /// <summary>
-    /// Creates the policy with the default lifetime.
-    /// </summary>
-    /// <remarks>
-    /// Required by <c>AddPolicy&lt;T&gt;()</c>, which activates the policy type and so needs a
-    /// parameterless constructor. Named policies use the overload below instead.
-    /// </remarks>
+    /// <summary>For <c>AddPolicy&lt;T&gt;()</c>, which needs a constructor without parameters.</summary>
     public TenantOutputCachePolicy() : this(DefaultDuration)
     {
     }
 
-    public TenantOutputCachePolicy(TimeSpan duration) => _duration = duration;
+    public static string TagFor(Guid teamId) => $"squad:{teamId}";
 
     public ValueTask CacheRequestAsync(OutputCacheContext context, CancellationToken cancellationToken)
     {
         var session = context.HttpContext.User.GetTeamSession();
 
-        if (session is null || context.HttpContext.Request.Path.StartsWithSegments("/api/teams"))
+        var path = context.HttpContext.Request.Path;
+
+        if (session is null || UncachedPaths.Any(uncached => path.StartsWithSegments(uncached)))
         {
             context.EnableOutputCaching = false;
             return ValueTask.CompletedTask;
         }
 
         context.EnableOutputCaching = true;
-        context.ResponseExpirationTimeSpan = _duration;
+        context.ResponseExpirationTimeSpan = duration;
 
-        // Only successful GET and HEAD responses are safe to reuse.
         context.AllowCacheLookup = HttpMethods.IsGet(context.HttpContext.Request.Method)
             || HttpMethods.IsHead(context.HttpContext.Request.Method);
         context.AllowCacheStorage = context.AllowCacheLookup;
-        context.AllowLocking = true;
+        // With locking, identical requests wait for the first one and fail with it when that one is cancelled.
+        context.AllowLocking = false;
 
-        context.CacheVaryByRules.CacheKeyPrefix = $"team:{session.Value.TeamId}";
+        context.CacheVaryByRules.CacheKeyPrefix = 
+            $"team:{session.Value.TeamId}:privileged:{session.Value.IsPrivileged}";
+
+        context.Tags.Add(TagFor(session.Value.TeamId));
+
+        // The query string is not in the key by default.
+        context.CacheVaryByRules.QueryKeys = "*";
 
         return ValueTask.CompletedTask;
     }
@@ -68,8 +59,7 @@ public sealed class TenantOutputCachePolicy : IOutputCachePolicy
 
     public ValueTask ServeResponseAsync(OutputCacheContext context, CancellationToken cancellationToken)
     {
-        // Never store a response that carries a Set-Cookie header: it would hand one
-        // caller's freshly issued session token to the next caller of the same endpoint.
+        // A cached Set-Cookie would hand somebody else's session out.
         if (!StringValues.IsNullOrEmpty(context.HttpContext.Response.Headers.SetCookie))
         {
             context.AllowCacheStorage = false;

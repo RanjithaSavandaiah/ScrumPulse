@@ -1,27 +1,18 @@
-# ==============================================================================
-# ScrumPulse Git Ignore
-# ==============================================================================
-
-# ── .NET & Build Outputs ──────────────────────────────────────────────────────
+# Build output
 [Bb]in/
 [Oo]bj/
 [Dd]ist/
 [Oo]ut/
 [Pp]ublish/
-Generated_Code/
 
-# ── Frontend Build Artifacts in the API's wwwroot ─────────────────────────────
-# The Angular bundle is produced by `npm run build` and copied into wwwroot by the
-# Dockerfile and CI, so it is build output and does not belong in version control.
-#
-# The genuinely static files copied through from src/ScrumPulse.UI/public stay tracked.
+# Built UI, except for the static files that are kept in the repository
 src/ScrumPulse.Api/wwwroot/*
 !src/ScrumPulse.Api/wwwroot/ads.txt
 !src/ScrumPulse.Api/wwwroot/favicon.ico
 !src/ScrumPulse.Api/wwwroot/robots.txt
 !src/ScrumPulse.Api/wwwroot/sitemap.xml
 
-# ── Node & Angular ────────────────────────────────────────────────────────────
+# Node
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -31,7 +22,7 @@ pnpm-debug.log*
 .npm/
 .yarn/
 
-# ── Testing, Coverage & Reports ───────────────────────────────────────────────
+# Test results
 [Tt]est[Rr]esults/
 test-results/
 coverage/
@@ -40,7 +31,7 @@ coverage/
 *.coverage
 *.coveragexml
 
-# ── IDEs, Editors & OS ────────────────────────────────────────────────────────
+# Editors
 .vs/
 **/.vscode/
 .idea/
@@ -55,7 +46,7 @@ ehthumbs.db
 [Dd]esktop.ini
 $RECYCLE.BIN/
 
-# ── Databases, Backups & Dumps ────────────────────────────────────────────────
+# Databases
 *.db
 *.db-shm
 *.db-wal
@@ -66,11 +57,11 @@ $RECYCLE.BIN/
 *.dump
 *.crash
 
-# ── Logs ──────────────────────────────────────────────────────────────────────
+# Logs
 *.log
 logs/
 
-# ── Secrets, Certificates & Local Environments ───────────────────────────────
+# Secrets
 appsettings.Development.json
 appsettings.Local.json
 appsettings*.local.json
@@ -84,9 +75,8 @@ secrets.json
 *.cer
 *.crt
 
-# ── Temporary & Scratch Files ─────────────────────────────────────────────────
+# Temporary files
 *.tmp
 *.temp
 *~
 *.swp
-.system_generated/

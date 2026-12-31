@@ -1,31 +1,34 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, inject, signal, input, output } from '@angular/core';
+
+import { FormField, form, required } from '@angular/forms/signals';
 import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
+import { firstError, numberBetween, text } from '../../../../core/forms/rules';
+import { ReviewRequest } from '../../../../core/models/requests';
 import { MonthlyFeedback, TeamMember } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
+import { RoleLabelPipe } from '../../../../core/pipes';
 import { VoiceInputDirective } from '../../../../core/directives/voice-input.directive';
 
 @Component({
   selector: 'app-record-feedback-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, VoiceInputDirective],
+  imports: [FormField, IconComponent, VoiceInputDirective, RoleLabelPipe],
   templateUrl: './record-feedback-modal.component.html',
   styleUrl: './record-feedback-modal.component.css'
 })
 export class RecordFeedbackModalComponent implements OnInit {
   state = inject(ScrumStateService);
 
-  @Input() members: TeamMember[] = [];
-  @Input() editFeedback: MonthlyFeedback | null = null;
-  @Output() close = new EventEmitter<void>();
-  @Output() save = new EventEmitter<any>();
-  @Output() delete = new EventEmitter<string>();
+  readonly members = input<TeamMember[]>([]);
+  readonly editFeedback = input<MonthlyFeedback | null>(null);
+  readonly close = output<void>();
+  readonly save = output<ReviewRequest>();
+  readonly delete = output<string>();
 
-  isSubmitting = signal(false);
-  validationError = signal<string | null>(null);
+  readonly isSubmitting = injectSaving();
+  readonly validationError = signal<string | null>(null);
 
-  feedback = {
+  readonly feedback = signal<ReviewRequest>({
     teamMemberId: '',
     monthYear: new Date().toISOString().slice(0, 7),
     scrumMasterFeedback: '',
@@ -34,96 +37,60 @@ export class RecordFeedbackModalComponent implements OnInit {
     selfReflection: '',
     smRating: 5,
     happinessIndex: 5,
-    actionItems: 'Maintain focus on DoD quality checks and architectural mentoring',
-    nextMonthGoals: 'Lead architectural spike for distributed cloud streaming'
-  };
+    actionItems: '',
+    nextMonthGoals: ''
+  });
+
+  readonly fields = form(this.feedback, path => {
+    required(path.teamMemberId, { message: 'Please select a team member' });
+    required(path.monthYear, { message: 'Month/Year is mandatory' });
+    text(path.scrumMasterFeedback, 'Scrum Master feedback', { max: 4000, mandatory: true });
+    text(path.cdlFeedback, 'CDL feedback', { max: 4000 });
+    text(path.clientFeedback, 'Client feedback', { max: 4000 });
+    text(path.selfReflection, 'Self reflection', { max: 4000 });
+    text(path.actionItems, 'Agreed actions and goals', { max: 2000 });
+    text(path.nextMonthGoals, 'Agreed actions and goals', { max: 2000 });
+    numberBetween(path.smRating, 1, 5, 'Rating must be between 1 and 5');
+  });
 
   get teamMembers(): TeamMember[] {
-    return this.members.length > 0 ? this.members : this.state.squadMembers();
-  }
-
-  getRoleLabel(role: string): string {
-    switch (role) {
-      case 'ScrumMaster': return 'Scrum Master';
-      case 'Developer': return 'Developer';
-      case 'QaEngineer': return 'QA Engineer';
-      case 'Cdl': return 'CDL';
-      case 'ProductOwner':
-      case 'ClientStakeholder': return 'Product Owner';
-      case 'AgileCoach': return 'Agile Coach';
-      default: return role;
-    }
+    return this.members().length > 0 ? this.members() : this.state.squadMembers();
   }
 
   ngOnInit(): void {
-    if (this.editFeedback) {
-      this.feedback = {
-        teamMemberId: this.editFeedback.teamMemberId || '',
-        monthYear: this.editFeedback.monthYear || new Date().toISOString().slice(0, 7),
-        scrumMasterFeedback: this.editFeedback.scrumMasterFeedback || '',
-        cdlFeedback: this.editFeedback.cdlFeedback || '',
-        clientFeedback: this.editFeedback.clientFeedback || '',
-        selfReflection: this.editFeedback.selfReflection || '',
-        smRating: this.editFeedback.smRating || 5,
-        happinessIndex: this.editFeedback.happinessIndex || 5,
-        actionItems: this.editFeedback.actionItems || 'Maintain focus on DoD quality checks and architectural mentoring',
-        nextMonthGoals: this.editFeedback.nextMonthGoals || 'Lead architectural spike for distributed cloud streaming'
-      };
-    } else if (!this.feedback.teamMemberId && this.teamMembers.length > 0) {
-      this.feedback.teamMemberId = this.teamMembers[0].id;
+    const editFeedback = this.editFeedback();
+    if (editFeedback) {
+      this.feedback.set({
+        teamMemberId: editFeedback.teamMemberId || '',
+        monthYear: editFeedback.monthYear || new Date().toISOString().slice(0, 7),
+        scrumMasterFeedback: editFeedback.scrumMasterFeedback || '',
+        cdlFeedback: editFeedback.cdlFeedback || '',
+        clientFeedback: editFeedback.clientFeedback || '',
+        selfReflection: editFeedback.selfReflection || '',
+        smRating: editFeedback.smRating || 5,
+        happinessIndex: editFeedback.happinessIndex || 5,
+        actionItems: editFeedback.actionItems || '',
+        nextMonthGoals: editFeedback.nextMonthGoals || ''
+      });
+    } else if (!this.feedback().teamMemberId && this.teamMembers.length > 0) {
+      this.fields.teamMemberId().value.set(this.teamMembers[0].id);
     }
   }
 
   onSubmit(): void {
     if (this.isSubmitting()) return;
 
-    if (!this.feedback.teamMemberId) {
-      this.validationError.set('Please select a team member');
-      return;
-    }
-    if (!this.feedback.monthYear) {
-      this.validationError.set('Month/Year is mandatory');
-      return;
-    }
-    const smFeedback = this.feedback.scrumMasterFeedback?.trim() || '';
-    if (!smFeedback) {
-      this.validationError.set('Scrum Master feedback is mandatory');
-      return;
-    }
-    if (smFeedback.length > 4000) {
-      this.validationError.set('Scrum Master feedback cannot exceed 4000 characters');
-      return;
-    }
-    if (this.feedback.cdlFeedback && this.feedback.cdlFeedback.trim().length > 4000) {
-      this.validationError.set('CDL feedback cannot exceed 4000 characters');
-      return;
-    }
-    if (this.feedback.clientFeedback && this.feedback.clientFeedback.trim().length > 4000) {
-      this.validationError.set('Client feedback cannot exceed 4000 characters');
-      return;
-    }
-    if (this.feedback.selfReflection && this.feedback.selfReflection.trim().length > 4000) {
-      this.validationError.set('Self reflection cannot exceed 4000 characters');
-      return;
-    }
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
 
-    const rating = Number(this.feedback.smRating);
-    if (isNaN(rating) || rating < 1 || rating > 5) {
-      this.validationError.set('Rating must be between 1 and 5');
-      return;
-    }
-
-    this.validationError.set(null);
-    this.isSubmitting.set(true);
-    this.save.emit({
-      ...this.feedback,
-      scrumMasterFeedback: smFeedback
-    });
+    this.save.emit({ ...this.feedback(), scrumMasterFeedback: this.feedback().scrumMasterFeedback.trim() });
   }
 
   onDelete(): void {
-    if (this.editFeedback?.id) {
-      this.delete.emit(this.editFeedback.id);
+    const editFeedback = this.editFeedback();
+    if (editFeedback?.id) {
+      this.delete.emit(editFeedback.id);
     }
   }
 
@@ -136,31 +103,31 @@ export class RecordFeedbackModalComponent implements OnInit {
   ];
 
   smPresets = [
-    'Outstanding sprint cadence with zero escaped bugs',
-    'Swift PR review turnaround and active pair programming',
-    'Demonstrated strong DoD rigor and clear standup updates'
+    'Reliable, and no bugs in production',
+    'Quick with reviews, pairs often',
+    'Clear standup updates'
   ];
 
   cdlPresets = [
-    'Ready for Senior Developer promotion track',
-    'Great leadership during tech talks and knowledge sharing',
-    'Strong cross-squad alignment and architectural vision'
+    'Ready for a senior role',
+    'Good tech talks',
+    'Works well with other squads'
   ];
 
   clientPresets = [
-    'High confidence in offshore sprint delivery and demos',
-    'Appreciates proactive communication during overlap hours',
-    'Clear requirement walkthroughs and fast resolution of questions'
+    'Client trusts the demos',
+    'Client likes the early updates',
+    'Questions are answered quickly'
   ];
 
   selfPresets = [
-    'Achieved 100% of my committed story points',
-    'Improved test coverage and resolved complex edge cases',
-    'Collaborated closely with onshore team on API contracts'
+    'I finished everything I planned',
+    'I improved the tests',
+    'I worked with the onshore team on the API'
   ];
 
-  setSmFeedback(preset: string): void { this.feedback.scrumMasterFeedback = preset; }
-  setCdlFeedback(preset: string): void { this.feedback.cdlFeedback = preset; }
-  setClientFeedback(preset: string): void { this.feedback.clientFeedback = preset; }
-  setSelfReflection(preset: string): void { this.feedback.selfReflection = preset; }
+  setSmFeedback(preset: string): void { this.fields.scrumMasterFeedback().value.set(preset); }
+  setCdlFeedback(preset: string): void { this.fields.cdlFeedback().value.set(preset); }
+  setClientFeedback(preset: string): void { this.fields.clientFeedback().value.set(preset); }
+  setSelfReflection(preset: string): void { this.fields.selfReflection().value.set(preset); }
 }

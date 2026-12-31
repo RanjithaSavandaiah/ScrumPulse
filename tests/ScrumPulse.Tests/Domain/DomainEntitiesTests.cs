@@ -153,11 +153,9 @@ public class DomainEntitiesTests
             RaisedAtUtc = DateTime.UtcNow.AddHours(-10) // 10 hours ago
         };
 
-        // Open blocker should detect breach dynamically
         Assert.True(blocker.IsSlaBreached);
         Assert.False(blocker.IsResolved);
 
-        // Resolve the blocker (persisting breach state)
         blocker.WasSlaBreachedOnResolution = blocker.HoursWaiting > blocker.SlaHoursLimit;
         blocker.ResolvedAtUtc = DateTime.UtcNow;
 

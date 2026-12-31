@@ -9,7 +9,7 @@ public record DraftStandupsFromTranscriptRequest(
     string? Transcript,
     Guid? SprintId);
 
-// MoodScore is inferred, and stamped as AI-drafted so it is never read as self-reported.
+// MoodScore is a guess of the model.
 public record DraftedStandupDto(
     Guid? TeamMemberId,
     string TeamMemberName,
@@ -19,7 +19,7 @@ public record DraftedStandupDto(
     double Confidence,
     int MoodScore);
 
-/// <summary>The drafting result. Nothing here has been saved.</summary>
+/// <summary>Not saved yet.</summary>
 public record StandupDraftResponse(
     List<DraftedStandupDto> Drafts,
     List<string> UnmatchedSpeakers,
@@ -28,7 +28,9 @@ public record StandupDraftResponse(
 /// <param name="Text">Empty when the chunk held only silence, which is not a failure.</param>
 public record AudioChunkTranscriptResponse(string Text);
 
-// Skipped speakers are reported: an unsaved update is the one failure the facilitator must see.
+public record StandupScribeStatusResponse(bool TranscriptionAvailable, bool DraftingAvailable);
+
+// Skipped speakers are listed, because their update is missing.
 public record AutoLoggedStandupsResponse(
     int SavedCount,
     List<string> SavedMemberNames,

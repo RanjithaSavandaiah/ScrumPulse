@@ -17,9 +17,9 @@ describe('ConfirmModalComponent', () => {
 
   it('should create the component with default inputs', () => {
     expect(component).toBeTruthy();
-    expect(component.title).toBe('Confirm Action');
-    expect(component.confirmVariant).toBe('danger');
-    expect(component.icon).toBe('trash-2');
+    expect(component.title()).toBe('Confirm Action');
+    expect(component.confirmVariant()).toBe('danger');
+    expect(component.icon()).toBe('trash-2');
   });
 
   it('should emit confirm event when onConfirm is called', () => {

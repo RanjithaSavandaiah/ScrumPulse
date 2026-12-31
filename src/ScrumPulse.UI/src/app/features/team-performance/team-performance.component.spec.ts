@@ -6,13 +6,13 @@ import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { TeamPerformanceComponent } from './team-performance.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { InsightsService } from '../../core/services/insights.service';
 import { appReducers } from '../../core/state';
 import { TeamPerformanceSummary } from '../../core/models/scrum.models';
 
 describe('TeamPerformanceComponent', () => {
   let component: TeamPerformanceComponent;
   let fixture: ComponentFixture<TeamPerformanceComponent>;
-  let stateService: ScrumStateService;
 
   const mockSummary: TeamPerformanceSummary = {
     teamName: 'Alpha Squad',
@@ -47,7 +47,8 @@ describe('TeamPerformanceComponent', () => {
         avgPrReviewHours: 3.5,
         blockersRaised: 1,
         blockersResolved: 1,
-        teamMoodAvg: 4.5
+        teamMoodAvg: 4.5,
+        isRunning: false
       }
     ],
     highlights: [
@@ -66,7 +67,12 @@ describe('TeamPerformanceComponent', () => {
       kudosPerSprint: 4,
       techTalksPerSprint: 0.7,
       engagementGrade: 'A'
-    }
+    },
+    gradeParts: [
+      { name: 'Delivery', weight: 40, score: 45, explanation: '45% of the committed points were delivered' },
+      { name: 'Mood', weight: 10, score: null, explanation: 'Nobody recorded a mood in the standups' }
+    ],
+    gradeLimit: 'Less than half of the commitment was delivered, so the grade cannot be better than C.'
   };
 
   beforeEach(async () => {
@@ -83,11 +89,10 @@ describe('TeamPerformanceComponent', () => {
 
     fixture = TestBed.createComponent(TeamPerformanceComponent);
     component = fixture.componentInstance;
-    stateService = TestBed.inject(ScrumStateService);
   });
 
   it('should create and load performance summary successfully', () => {
-    spyOn(stateService, 'getTeamPerformanceSummary').and.returnValue(of(mockSummary));
+    spyOn(TestBed.inject(InsightsService), 'getTeamPerformanceSummary').and.returnValue(of(mockSummary));
 
     fixture.detectChanges();
 
@@ -97,9 +102,22 @@ describe('TeamPerformanceComponent', () => {
     expect(component.hasDataToAnalyze()).toBeTrue();
   });
 
+  it('should explain how the grade is calculated', () => {
+    const running = { ...mockSummary.sprintSnapshots[0], sprintId: 's2', isRunning: true };
+    spyOn(TestBed.inject(InsightsService), 'getTeamPerformanceSummary')
+      .and.returnValue(of({ ...mockSummary, sprintSnapshots: [...mockSummary.sprintSnapshots, running] }));
+
+    fixture.detectChanges();
+
+    const text = (selector: string) => [...fixture.nativeElement.querySelectorAll(selector)].map(element => element.textContent.trim());
+    expect(text('.grade-parts li b')).toEqual(['45', '–']);
+    expect(text('.grade-limit')[0]).toContain('cannot be better than C');
+    expect(text('.trend-saydo-badge')).toEqual(['93.3%', 'running']);
+  });
+
   it('should handle API error gracefully', () => {
     spyOn(console, 'error');
-    spyOn(stateService, 'getTeamPerformanceSummary').and.returnValue(throwError(() => new Error('Server unavailable')));
+    spyOn(TestBed.inject(InsightsService), 'getTeamPerformanceSummary').and.returnValue(throwError(() => new Error('Server unavailable')));
 
     fixture.detectChanges();
 
@@ -116,6 +134,7 @@ describe('TeamPerformanceComponent', () => {
     expect(component.getGradeClass('B')).toBe('grade-b');
     expect(component.getGradeClass('N/A')).toBe('grade-na');
     expect(component.getGradeClass('C')).toBe('grade-c');
+    expect(component.getGradeClass('D')).toBe('grade-d');
   });
 
   it('should resolve trend icons and classes', () => {

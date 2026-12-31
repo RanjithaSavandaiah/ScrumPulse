@@ -28,16 +28,16 @@ describe('TechTalkModalComponent', () => {
 
   it('should create and have duration options', () => {
     expect(component).toBeTruthy();
-    expect(component.durationMinutes).toBe(30);
+    expect(component.talk().durationMinutes).toBe('30');
     expect(component.durations.length).toBe(4);
   });
 
   it('should emit save on valid submission', () => {
     spyOn(component.save, 'emit');
 
-    component.topic = 'Angular 22 Signals & Zoneless';
-    component.presenterId = 'm-1';
-    component.durationMinutes = 45;
+    component.fields.topic().value.set('Angular 22 Signals & Zoneless');
+    component.fields.presenterId().value.set('m-1');
+    component.fields.durationMinutes().value.set('45');
 
     component.onSubmit();
     expect(component.save.emit).toHaveBeenCalledWith(jasmine.objectContaining({
@@ -50,8 +50,8 @@ describe('TechTalkModalComponent', () => {
   it('should not emit save when topic or presenterId is blank and show validation error', () => {
     spyOn(component.save, 'emit');
 
-    component.topic = '   ';
-    component.presenterId = '';
+    component.fields.topic().value.set('   ');
+    component.fields.presenterId().value.set('');
     component.onSubmit();
 
     expect(component.save.emit).not.toHaveBeenCalled();

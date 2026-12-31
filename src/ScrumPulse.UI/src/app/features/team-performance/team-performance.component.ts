@@ -1,7 +1,8 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { RouterLink } from '@angular/router';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { InsightsService } from '../../core/services/insights.service';
 import { IconComponent, IconName } from '../../core/components/icon/icon.component';
 import { TeamPerformanceSummary } from '../../core/models/scrum.models';
 
@@ -10,18 +11,18 @@ export const MIN_CHART_SCALE_BASELINE = 1;
 
 @Component({
   selector: 'app-team-performance',
-  standalone: true,
-  imports: [CommonModule, RouterLink, IconComponent],
+  imports: [RouterLink, IconComponent],
   templateUrl: './team-performance.component.html',
-  styleUrl: './team-performance.component.css'
+  styleUrls: ['./team-performance.component.css', './team-performance.metrics.css', './team-performance.highlights.css']
 })
 export class TeamPerformanceComponent implements OnInit {
   protected readonly Math = Math;
   state = inject(ScrumStateService);
+  private readonly insights = inject(InsightsService);
 
-  summary = signal<TeamPerformanceSummary | null>(null);
-  loading = signal<boolean>(true);
-  error = signal<string | null>(null);
+  readonly summary = signal<TeamPerformanceSummary | null>(null);
+  readonly loading = signal<boolean>(true);
+  readonly error = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadPerformance();
@@ -30,14 +31,14 @@ export class TeamPerformanceComponent implements OnInit {
   loadPerformance(): void {
     this.loading.set(true);
     this.error.set(null);
-    this.state.getTeamPerformanceSummary(DEFAULT_PERFORMANCE_SPRINT_COUNT).subscribe({
+    this.insights.getTeamPerformanceSummary().subscribe({
       next: (data) => {
         this.summary.set(data);
         this.loading.set(false);
       },
-      error: (err) => {
-        console.error('[TeamPerformanceComponent] Failed to load performance summary:', err);
-        this.error.set(err?.message || 'Unable to load team performance data.');
+      error: (error) => {
+        console.error('[TeamPerformanceComponent] Failed to load performance summary:', error);
+        this.error.set(error.message);
         this.loading.set(false);
       }
     });
@@ -56,6 +57,7 @@ export class TeamPerformanceComponent implements OnInit {
       case 'B': return 'grade-b';
       case 'N/A':
       case '--': return 'grade-na';
+      case 'D': return 'grade-d';
       default: return 'grade-c';
     }
   }

@@ -1,7 +1,4 @@
-/**
- * Core Agile & Capacity Planning Constants for ScrumPulse.
- * Single source of truth for fallback benchmarks and configurable thresholds.
- */
+/** Defaults for squads that have not set their own. */
 export const DEFAULT_DAILY_WORKING_HOURS = 8.5;
 export const HOURS_PER_STORY_POINT_BENCHMARK = 6.5;
 export const HOURS_PER_POINT_RATIO = 8.0;

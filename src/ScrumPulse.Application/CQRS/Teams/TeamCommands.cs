@@ -12,15 +12,15 @@ using ScrumPulse.Domain.Entities;
 
 public record GetTeamsQuery : IQuery<IEnumerable<TeamDto>>;
 
-public class GetTeamsQueryHandler(IAppDbContext db) : IQueryHandler<GetTeamsQuery, IEnumerable<TeamDto>>
+public class GetTeamsQueryHandler(IAppDbContext dbContext) : IQueryHandler<GetTeamsQuery, IEnumerable<TeamDto>>
 {
-    public async Task<IEnumerable<TeamDto>> HandleAsync(GetTeamsQuery query, CancellationToken ct = default)
+    public async Task<IEnumerable<TeamDto>> HandleAsync(GetTeamsQuery query, CancellationToken cancellationToken = default)
     {
-        var teams = await db.Teams
+        var teams = await dbContext.Teams
             .Where(team => team.IsActive)
             .OrderBy(team => team.Name)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return teams.ToDtos();
     }
@@ -28,60 +28,56 @@ public class GetTeamsQueryHandler(IAppDbContext db) : IQueryHandler<GetTeamsQuer
 
 public record GetTeamByIdQuery(Guid Id) : IQuery<TeamDto?>;
 
-public class GetTeamByIdQueryHandler(IAppDbContext db) : IQueryHandler<GetTeamByIdQuery, TeamDto?>
+public class GetTeamByIdQueryHandler(IAppDbContext dbContext) : IQueryHandler<GetTeamByIdQuery, TeamDto?>
 {
-    public async Task<TeamDto?> HandleAsync(GetTeamByIdQuery query, CancellationToken ct = default)
+    public async Task<TeamDto?> HandleAsync(GetTeamByIdQuery query, CancellationToken cancellationToken = default)
     {
-        var team = await db.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == query.Id, ct);
+        var team = await dbContext.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == query.Id, cancellationToken);
         return team?.ToDto();
     }
 }
 
 public record GetQualityGatesQuery(Guid TeamId) : IQuery<ConfigureTeamGatesRequest?>;
 
-public class GetQualityGatesQueryHandler(IAppDbContext db) : IQueryHandler<GetQualityGatesQuery, ConfigureTeamGatesRequest?>
+public class GetQualityGatesQueryHandler(IAppDbContext dbContext) : IQueryHandler<GetQualityGatesQuery, ConfigureTeamGatesRequest?>
 {
-    public async Task<ConfigureTeamGatesRequest?> HandleAsync(GetQualityGatesQuery query, CancellationToken ct = default)
+    public async Task<ConfigureTeamGatesRequest?> HandleAsync(GetQualityGatesQuery query, CancellationToken cancellationToken = default)
     {
-        var team = await db.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == query.TeamId, ct);
+        var team = await dbContext.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == query.TeamId, cancellationToken);
         if (team == null) return null;
 
-        return new ConfigureTeamGatesRequest(
-            MappingExtensions.GetTeamDorCriteria(team),
-            MappingExtensions.GetTeamDodCriteria(team)
-        );
+        return new ConfigureTeamGatesRequest(team.DorCriteria, team.DodCriteria);
     }
 }
 
 public record CreateTeamCommand(CreateTeamRequest Request) : ICommand<Result<TeamDto>>;
 
-public class CreateTeamCommandHandler(IAppDbContext db) : ICommandHandler<CreateTeamCommand, Result<TeamDto>>
+public class CreateTeamCommandHandler(IAppDbContext dbContext) : ICommandHandler<CreateTeamCommand, Result<TeamDto>>
 {
     private const int MinSlugRandomSuffix = 100;
     private const int MaxSlugRandomSuffix = 1000;
     private const int MinFallbackSlugRandom = 1000;
     private const int MaxFallbackSlugRandom = 10000;
-    private const int JoinCodeLength = 6;
 
-    public async Task<Result<TeamDto>> HandleAsync(CreateTeamCommand command, CancellationToken ct = default)
+    public async Task<Result<TeamDto>> HandleAsync(CreateTeamCommand command, CancellationToken cancellationToken = default)
     {
         var request = command.Request;
         var trimmedName = request.Name.Trim();
-        var existingActiveTeam = await db.Teams
-            .FirstOrDefaultAsync(team => team.IsActive && team.Name.ToLower() == trimmedName.ToLower(), ct);
+        var existingActiveTeam = await dbContext.Teams
+            .FirstOrDefaultAsync(team => team.IsActive && team.Name.ToLower() == trimmedName.ToLower(), cancellationToken);
         if (existingActiveTeam != null)
         {
-            return Result<TeamDto>.Failure($"A squad named '{trimmedName}' already exists.", "CONFLICT");
+            return new AlreadyExists($"A squad named '{trimmedName}' already exists.");
         }
 
         var slug = GenerateSlug(string.IsNullOrWhiteSpace(request.Slug) ? request.Name : request.Slug);
-        var existingSlug = await db.Teams.AnyAsync(team => team.Slug == slug, ct);
+        var existingSlug = await dbContext.Teams.AnyAsync(team => team.Slug == slug, cancellationToken);
         if (existingSlug)
         {
             slug = $"{slug}-{RandomNumberGenerator.GetInt32(MinSlugRandomSuffix, MaxSlugRandomSuffix)}";
         }
 
-        var joinCode = GenerateJoinCode();
+        var joinCode = await SquadJoinCode.GenerateUnusedAsync(dbContext, cancellationToken);
 
         var team = new Team
         {
@@ -92,10 +88,10 @@ public class CreateTeamCommandHandler(IAppDbContext db) : ICommandHandler<Create
             IsActive = true
         };
 
-        db.Teams.Add(team);
-        await db.SaveChangesAsync(ct);
+        dbContext.Teams.Add(team);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        return Result<TeamDto>.Success(team.ToDto());
+        return team.ToDto();
     }
 
     private static string GenerateSlug(string input)
@@ -105,87 +101,110 @@ public class CreateTeamCommandHandler(IAppDbContext db) : ICommandHandler<Create
         slug = Regex.Replace(slug, @"\s+", "-").Trim('-');
         return string.IsNullOrWhiteSpace(slug) ? $"team-{RandomNumberGenerator.GetInt32(MinFallbackSlugRandom, MaxFallbackSlugRandom)}" : slug;
     }
+}
 
-    private static string GenerateJoinCode()
+public static class SquadJoinCode
+{
+    private const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    private const int Length = 8;
+
+    public static async Task<string> GenerateUnusedAsync(IAppDbContext dbContext, CancellationToken cancellationToken)
     {
-        const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        var bytes = RandomNumberGenerator.GetBytes(JoinCodeLength);
-        var result = new char[JoinCodeLength];
-        for (int characterIndex = 0; characterIndex < JoinCodeLength; characterIndex++)
+        string code;
+
+        do
         {
-            result[characterIndex] = chars[bytes[characterIndex] % chars.Length];
+            code = RandomNumberGenerator.GetString(Alphabet, Length);
         }
-        return new string(result);
+        while (await dbContext.Teams.AnyAsync(team => team.JoinCode == code, cancellationToken));
+
+        return code;
+    }
+}
+
+/// <summary>Replaces a squad's join code, so the old one no longer lets anyone in.</summary>
+public record ChangeJoinCodeCommand(Guid Id) : ICommand<TeamDto?>;
+
+public class ChangeJoinCodeCommandHandler(IAppDbContext dbContext) : ICommandHandler<ChangeJoinCodeCommand, TeamDto?>
+{
+    public async Task<TeamDto?> HandleAsync(ChangeJoinCodeCommand command, CancellationToken cancellationToken = default)
+    {
+        var team = await dbContext.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == command.Id && teamEntity.IsActive, cancellationToken);
+        if (team == null) return null;
+
+        team.JoinCode = await SquadJoinCode.GenerateUnusedAsync(dbContext, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return team.ToDto();
     }
 }
 
 public record JoinTeamCommand(JoinTeamRequest Request) : ICommand<Result<TeamDto>>;
 
-public class JoinTeamCommandHandler(IAppDbContext db) : ICommandHandler<JoinTeamCommand, Result<TeamDto>>
+public class JoinTeamCommandHandler(IAppDbContext dbContext) : ICommandHandler<JoinTeamCommand, Result<TeamDto>>
 {
-    public async Task<Result<TeamDto>> HandleAsync(JoinTeamCommand command, CancellationToken ct = default)
+    public async Task<Result<TeamDto>> HandleAsync(JoinTeamCommand command, CancellationToken cancellationToken = default)
     {
         var code = command.Request.JoinCode.Trim().ToUpperInvariant();
-        var team = await db.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.JoinCode == code && teamEntity.IsActive, ct);
+        var team = await dbContext.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.JoinCode == code && teamEntity.IsActive, cancellationToken);
         if (team == null)
         {
-            return Result<TeamDto>.Failure("No active team found with the specified join code.", "NOT_FOUND");
+            return new Missing("No active team found with the specified join code.");
         }
 
-        return Result<TeamDto>.Success(team.ToDto());
+        return team.ToDto();
     }
 }
 
 public record UpdateTeamCommand(Guid Id, CreateTeamRequest Request) : ICommand<TeamDto?>;
 
-public class UpdateTeamCommandHandler(IAppDbContext db) : ICommandHandler<UpdateTeamCommand, TeamDto?>
+public class UpdateTeamCommandHandler(IAppDbContext dbContext) : ICommandHandler<UpdateTeamCommand, TeamDto?>
 {
-    public async Task<TeamDto?> HandleAsync(UpdateTeamCommand command, CancellationToken ct = default)
+    public async Task<TeamDto?> HandleAsync(UpdateTeamCommand command, CancellationToken cancellationToken = default)
     {
-        var team = await db.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == command.Id, ct);
+        var team = await dbContext.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == command.Id, cancellationToken);
         if (team == null) return null;
 
         team.Name = command.Request.Name.Trim();
         if (!string.IsNullOrWhiteSpace(command.Request.Description))
             team.Description = command.Request.Description.Trim();
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return team.ToDto();
     }
 }
 
 public record ConfigureQualityGatesCommand(Guid Id, ConfigureTeamGatesRequest Request) : ICommand<Result<TeamDto>>;
 
-public class ConfigureQualityGatesCommandHandler(IAppDbContext db) : ICommandHandler<ConfigureQualityGatesCommand, Result<TeamDto>>
+public class ConfigureQualityGatesCommandHandler(IAppDbContext dbContext) : ICommandHandler<ConfigureQualityGatesCommand, Result<TeamDto>>
 {
-    public async Task<Result<TeamDto>> HandleAsync(ConfigureQualityGatesCommand command, CancellationToken ct = default)
+    public async Task<Result<TeamDto>> HandleAsync(ConfigureQualityGatesCommand command, CancellationToken cancellationToken = default)
     {
         var request = command.Request;
         if (request.DorCriteria == null || request.DorCriteria.Count == 0)
         {
-            return Result<TeamDto>.Failure("At least one Definition of Ready (DoR) criterion is required.", "BAD_REQUEST");
+            return new Invalid("At least one Definition of Ready (DoR) criterion is required.");
         }
 
         if (request.DodCriteria == null || request.DodCriteria.Count == 0)
         {
-            return Result<TeamDto>.Failure("At least one Definition of Done (DoD) criterion is required.", "BAD_REQUEST");
+            return new Invalid("At least one Definition of Done (DoD) criterion is required.");
         }
 
-        var team = await db.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == command.Id, ct);
+        var team = await dbContext.Teams.FirstOrDefaultAsync(teamEntity => teamEntity.Id == command.Id, cancellationToken);
         if (team == null)
         {
-            return Result<TeamDto>.Failure("Team not found", "NOT_FOUND");
+            return new Missing("Team not found");
         }
 
-        var sanitizedDor = request.DorCriteria.Select(c =>
-            c with { Id = string.IsNullOrWhiteSpace(c.Id) ? $"dor-{Guid.NewGuid():N}" : c.Id.Trim(), Label = c.Label.Trim() }).ToList();
-        var sanitizedDod = request.DodCriteria.Select(c =>
-            c with { Id = string.IsNullOrWhiteSpace(c.Id) ? $"dod-{Guid.NewGuid():N}" : c.Id.Trim(), Label = c.Label.Trim() }).ToList();
+        var sanitizedDor = request.DorCriteria.Select(criterion =>
+            criterion with { Id = string.IsNullOrWhiteSpace(criterion.Id) ? $"dor-{Guid.NewGuid():N}" : criterion.Id.Trim(), Label = criterion.Label.Trim() }).ToList();
+        var sanitizedDod = request.DodCriteria.Select(criterion =>
+            criterion with { Id = string.IsNullOrWhiteSpace(criterion.Id) ? $"dod-{Guid.NewGuid():N}" : criterion.Id.Trim(), Label = criterion.Label.Trim() }).ToList();
 
         team.DorChecklistJson = JsonSerializer.Serialize(sanitizedDor);
         team.DodChecklistJson = JsonSerializer.Serialize(sanitizedDod);
 
-        await db.SaveChangesAsync(ct);
-        return Result<TeamDto>.Success(team.ToDto());
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return team.ToDto();
     }
 }

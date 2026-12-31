@@ -3,10 +3,6 @@ namespace ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Represents a blocking impediment raised during sprint execution.
-/// Tracks SLA compliance and resolution timeline.
-/// </summary>
 public class Blocker : BaseEntity
 {
     public string Title { get; set; } = string.Empty;
@@ -27,13 +23,9 @@ public class Blocker : BaseEntity
     public DateTime? ResolvedAtUtc { get; set; }
     public string? ResolutionNotes { get; set; }
 
-    /// <summary>Persisted flag indicating whether SLA was breached at resolution time.</summary>
     public bool WasSlaBreachedOnResolution { get; set; }
 
-    /// <summary>
-    /// Total productive working hours lost or blocked due to this impediment.
-    /// Directly deducts from sprint available capacity, burndown trajectory, and velocity.
-    /// </summary>
+    /// <summary>Working hours lost. Lowers the capacity of the sprint.</summary>
     public double BlockedHours { get; set; } = 0;
 
     public bool IsResolved => ResolvedAtUtc.HasValue;
@@ -41,11 +33,7 @@ public class Blocker : BaseEntity
     public double HoursWaiting => Math.Round(
         ((ResolvedAtUtc ?? DateTime.UtcNow) - RaisedAtUtc).TotalHours, 1);
 
-    /// <summary>
-    /// SLA breach detection: true if hours waiting exceeds SLA limit.
-    /// For resolved blockers, uses the persisted WasSlaBreachedOnResolution flag.
-    /// For open blockers, calculates dynamically against current time.
-    /// </summary>
+    /// <summary>Fixed once the blocker is resolved, until then compared to the current time.</summary>
     public bool IsSlaBreached => IsResolved
         ? WasSlaBreachedOnResolution
         : HoursWaiting > SlaHoursLimit;

@@ -1,16 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test';
+import { DEMO_JOIN_CODE } from './demo-squad';
 
-/**
- * Asserts the API's security boundaries against the running server.
- *
- * These exist because the unit tests covering the same rules passed while production was
- * vulnerable. The rules had been relaxed in the controller and middleware to make the SPA
- * work after the browser stopped sending the session cookie, and nothing exercised the real
- * HTTP surface to notice.
- *
- * Driven through `request` rather than a browser page: an attacker uses curl, not the UI, and
- * the UI cannot demonstrate that a forged header is ignored.
- */
+/** Uses requests instead of a page, because attackers do not use the UI. */
 
 const SQUAD_DATA_ENDPOINTS = [
   '/api/standups',
@@ -32,8 +23,42 @@ test.describe('API security boundaries', () => {
     }
   });
 
+  test('1:1 feedback stays private, even just after a Scrum Master has loaded it', async ({ playwright, baseURL }) => {
+    const scrumMaster = await playwright.request.newContext({ baseURL });
+    const developer = await playwright.request.newContext({ baseURL });
+    const join = { data: { joinCode: DEMO_JOIN_CODE, displayName: 'Boundary Test' } };
+
+    await scrumMaster.post('/api/auth/join', join);
+    expect((await scrumMaster.post('/api/auth/verify-pin', { data: { pin: '1234' } })).ok()).toBeTruthy();
+    await developer.post('/api/auth/join', join);
+
+    const members = await (await scrumMaster.get('/api/teammembers')).json();
+    const saved = await scrumMaster.post('/api/feedback', {
+      data: { teamMemberId: members[0].id, monthYear: '2026-08', scrumMasterFeedback: 'Private note', happinessIndex: 2, smRating: 3 }
+    });
+    const feedbackId = (await saved.json()).id;
+    const individualInsight = `/api/aicoach/individual/${members[0].id}`;
+
+    try {
+      // The Scrum Master goes first, so each response is already in the output cache.
+      for (const endpoint of ['/api/feedback', '/api/monthlyfeedback', individualInsight]) {
+        expect((await scrumMaster.get(endpoint)).status(), endpoint).toBe(200);
+        expect((await developer.get(endpoint)).status(), endpoint).toBe(403);
+      }
+
+      expect(await (await scrumMaster.get('/api/executivereports/export-json')).text()).toContain('Private note');
+      expect(await (await developer.get('/api/executivereports/export-json')).text()).not.toContain('Private note');
+
+      const update = await developer.put(`/api/feedback/${feedbackId}`, { data: { teamMemberId: members[0].id } });
+      expect(update.status()).toBe(403);
+    } finally {
+      await scrumMaster.delete(`/api/feedback/${feedbackId}`);
+      await scrumMaster.dispose();
+      await developer.dispose();
+    }
+  });
+
   test('a forged X-Team-Id header grants nothing', async ({ request }) => {
-    // The original vulnerability: tenant identity taken from a caller-controlled header.
     const response = await request.get('/api/standups', {
       headers: { 'X-Team-Id': '00000000-0000-0000-0000-000000000001' }
     });
@@ -50,8 +75,6 @@ test.describe('API security boundaries', () => {
   });
 
   test('the PIN alone cannot reach a squad without a session', async ({ request }) => {
-    // verify-pin elevates an existing membership. It became anonymous and took the team from
-    // a header, which meant one global PIN granted Scrum Master on any squad.
     const response = await request.post('/api/auth/verify-pin', {
       data: { pin: '1234' },
       headers: { 'X-Team-Id': '00000000-0000-0000-0000-000000000001' }
@@ -61,8 +84,6 @@ test.describe('API security boundaries', () => {
   });
 
   test('a browser User-Agent does not substitute for a session', async ({ request }) => {
-    // The fallback branch checked for a User-Agent header, which every browser sends, and
-    // then granted Scrum Master on the first active squad it found.
     const response = await request.post('/api/auth/verify-pin', {
       data: { pin: '1234' },
       headers: {
@@ -82,6 +103,20 @@ test.describe('API security boundaries', () => {
     expect(response.status()).toBe(401);
   });
 
+  test('squads are not listed to somebody without a session', async ({ request }) => {
+    expect(await (await request.get('/api/teams')).json()).toEqual([]);
+  });
+
+  test('a request larger than the app needs is refused', async ({ request }) => {
+    await request.post('/api/auth/join', { data: { joinCode: DEMO_JOIN_CODE, displayName: 'Anna' } });
+
+    // The server may close the connection before the whole request has been sent.
+    const outcome = await request.post('/api/retrospectives/cards', { data: { category: 'WentWell', content: 'x'.repeat(2_000_000) } })
+      .then(response => response.status(), () => 'closed');
+
+    expect([413, 'closed']).toContain(outcome);
+  });
+
   test('the join endpoint validates its input', async ({ request }) => {
     const response = await request.post('/api/auth/join', {
       data: { joinCode: '', displayName: '' }
@@ -98,8 +133,6 @@ test.describe('API security boundaries', () => {
   });
 
   test('any issued session cookie cannot be read by script', async ({ request }) => {
-    // HttpOnly is what stops an XSS bug exfiltrating a Scrum Master session, and
-    // SameSite=Strict is what removes the CSRF exposure on the mutating endpoints.
     const response = await request.post('/api/auth/join', {
       data: { joinCode: 'NOT-A-REAL-CODE', displayName: 'Mallory' }
     });
@@ -126,7 +159,6 @@ test.describe('API security boundaries', () => {
       'Expected the auth rate limiter to reject a burst of PIN attempts'
     ).toBeTruthy();
 
-    // Allow the burst rate limiter window to completely reset before subsequent suites run
     await new Promise((resolve) => setTimeout(resolve, 2500));
   });
 });

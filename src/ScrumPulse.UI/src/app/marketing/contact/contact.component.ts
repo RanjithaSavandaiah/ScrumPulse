@@ -1,21 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FooterComponent } from '../../core/components/footer/footer.component';
 import { MarketingHeaderComponent } from '../marketing-header.component';
 import { PageMetadataService } from '../page-metadata.service';
 
-/**
- * Contact page.
- *
- * Deliberately lists real destinations rather than presenting a form. A form needs a backend
- * mail path and spam handling to be anything other than a button that silently discards
- * messages, and a contact page that loses messages is worse than none.
- */
+/** Links only. A form would need a mail server and protection against spam. */
 @Component({
   selector: 'app-contact',
-  standalone: true,
-  imports: [RouterLink, MarketingHeaderComponent],
+  imports: [RouterLink, MarketingHeaderComponent, FooterComponent],
   styleUrl: '../marketing.css',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-marketing-header />
 
@@ -76,6 +69,8 @@ import { PageMetadataService } from '../page-metadata.service';
         the fastest route.
       </p>
     </main>
+
+    <app-footer />
   `
 })
 export class ContactComponent {

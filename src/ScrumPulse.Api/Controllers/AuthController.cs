@@ -1,18 +1,16 @@
 namespace ScrumPulse.Api.Controllers;
 
 using System.ComponentModel.DataAnnotations;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Api.Filters;
 using ScrumPulse.Api.Security;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>Request to join a squad using the code its Scrum Master shared.</summary>
 /// <param name="JoinCode">Squad join code. Acts as the shared secret granting membership.</param>
 /// <param name="DisplayName">Name recorded against anything this member creates.</param>
 public record JoinSquadRequest(
@@ -22,63 +20,41 @@ public record JoinSquadRequest(
     [StringLength(60, MinimumLength = 2, ErrorMessage = "Name must be between 2 and 60 characters.")]
     string? DisplayName);
 
-/// <summary>Request to raise an existing squad session to Scrum Master.</summary>
 public record VerifyPinRequest(
     [Required(ErrorMessage = "Enter the Scrum Master PIN.")]
     string? Pin);
 
-public record SessionStateResponse(bool IsAuthenticated, Guid? TeamId, string? TeamName, string Role, string? DisplayName)
+public record MemberSignInRequest(
+    [Required(ErrorMessage = "Enter your personal sign-in code.")]
+    [StringLength(40, ErrorMessage = "That is too long to be a sign-in code.")]
+    string? Code);
+
+/// <param name="MemberName">Set only when the caller has signed in with a personal code.</param>
+public record SessionStateResponse(
+    bool IsAuthenticated,
+    Guid? TeamId,
+    string? TeamName,
+    string Role,
+    string? DisplayName,
+    string? MemberName = null)
 {
     public bool Success => IsAuthenticated;
 }
 
 /// <summary>
-/// Issues and elevates the session tokens that carry team and role between requests.
+/// Sign-in. The join code gives access to a squad, the PIN raises that to Scrum Master, and a personal code
+/// tells which member it is.
 /// </summary>
-/// <remarks>
-/// <para>
-/// There are two secrets. The squad join code grants membership and a Developer role; the
-/// Scrum Master PIN raises an existing membership to a privileged role. Both are checked
-/// server side and the outcome is recorded in a signed token, so a caller cannot grant
-/// themselves either by editing a header or local storage.
-/// </para>
-/// <para>
-/// This is the seam Google sign-in will replace. When it lands the identity provider supplies
-/// the member, and this controller keeps issuing the same session token, so nothing
-/// downstream has to change.
-/// </para>
-/// </remarks>
 [EnableRateLimiting("auth")]
-public sealed class AuthController : BaseApiController
+public sealed class AuthController(
+    IAppDbContext dbContext,
+    ISessionTokenIssuer tokenIssuer,
+    ScrumMasterPin scrumMasterPin,
+    ILogger<AuthController> logger) : BaseApiController
 {
-    /// <summary>
-    /// How long a session lasts. Short enough that a leaked token dies within a working day,
-    /// long enough to survive a standup without re-entry.
-    /// </summary>
     private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(12);
 
-    private readonly IAppDbContext _dbContext;
-    private readonly ISessionTokenIssuer _tokenIssuer;
-    private readonly IConfiguration _configuration;
-    private readonly ILogger<AuthController> _logger;
-
-    public AuthController(
-        IAppDbContext dbContext,
-        ISessionTokenIssuer tokenIssuer,
-        IConfiguration configuration,
-        ILogger<AuthController> logger)
-    {
-        _dbContext = dbContext;
-        _tokenIssuer = tokenIssuer;
-        _configuration = configuration;
-        _logger = logger;
-    }
-
-    /// <summary>Exchanges a squad join code for a member session.</summary>
-    /// <remarks>
-    /// Anonymous by necessity: this is how a caller obtains their first session. The join
-    /// code is the secret being checked, and the strict auth rate limiter bounds guessing.
-    /// </remarks>
+    /// <summary>Exchanges a join code for a session.</summary>
     [AllowAnonymous]
     [HttpPost("join")]
     [ProducesResponseType(typeof(SessionStateResponse), StatusCodes.Status200OK)]
@@ -88,18 +64,10 @@ public sealed class AuthController : BaseApiController
         [FromBody] JoinSquadRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!ModelState.IsValid)
-        {
-            return ValidationProblem(ModelState);
-        }
-
         var normalizedJoinCode = request.JoinCode!.Trim();
 
-        // Teams are exempt from the tenant query filter, so this lookup can find a squad the
-        // caller is not yet scoped to. That is the whole point of the join code: it is the
-        // only thing between a visitor and the squad, which is why this endpoint sits behind
-        // the strict auth rate limiter.
-        var team = await _dbContext.Teams
+        // Teams have no tenant filter, so this finds squads the caller does not belong to yet.
+        var team = await dbContext.Teams
             .AsNoTracking()
             .FirstOrDefaultAsync(
                 candidate => candidate.JoinCode == normalizedJoinCode && candidate.IsActive,
@@ -107,9 +75,8 @@ public sealed class AuthController : BaseApiController
 
         if (team is null)
         {
-            // The attempted code is deliberately not logged, so the log cannot be mined for
-            // near-miss codes.
-            _logger.LogWarning(
+            // Without the code that was tried.
+            logger.LogWarning(
                 "Squad join rejected: no active squad matches the supplied code. Client {ClientIp}",
                 HttpContext.Connection.RemoteIpAddress);
 
@@ -124,30 +91,19 @@ public sealed class AuthController : BaseApiController
         var session = new TeamSession(team.Id, RoleType.Developer, request.DisplayName!.Trim());
         IssueSessionCookie(session);
 
-        _logger.LogInformation("Squad session issued for team {TeamId} with role {Role}", team.Id, session.Role);
+        logger.LogInformation("Squad session issued for team {TeamId} with role {Role}", team.Id, session.Role);
 
         return Ok(new SessionStateResponse(true, team.Id, team.Name, session.Role.ToString(), session.DisplayName));
     }
 
-    /// <summary>Raises the current squad session to Scrum Master on a correct PIN.</summary>
-    /// <remarks>
-    /// Requires an existing session. The PIN elevates a membership the caller already holds;
-    /// it is not a second way into a squad. Allowing it anonymously, with the team taken from
-    /// a header, meant one global PIN granted Scrum Master on any squad without its join code.
-    /// </remarks>
+    /// <summary>Needs a session: the PIN is not a second way into a squad.</summary>
     [HttpPost("verify-pin")]
     [ProducesResponseType(typeof(SessionStateResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    public ActionResult<SessionStateResponse> VerifyPin([FromBody] VerifyPinRequest request)
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<SessionStateResponse>> VerifyPin([FromBody] VerifyPinRequest request, CancellationToken cancellationToken = default)
     {
-        if (!ModelState.IsValid)
-        {
-            return ValidationProblem(ModelState);
-        }
-
-        // Elevation applies only to a squad the caller already belongs to. Requiring a
-        // session first means the PIN on its own is not enough to reach any squad's data.
         var currentSession = User.GetTeamSession();
 
         if (currentSession is null)
@@ -161,14 +117,10 @@ public sealed class AuthController : BaseApiController
         }
 
         var teamId = currentSession.Value.TeamId;
-        var displayName = currentSession.Value.DisplayName;
 
-        var configuredPin = Environment.GetEnvironmentVariable("SM_PIN")
-            ?? _configuration["Auth:ScrumMasterPin"];
-
-        if (string.IsNullOrWhiteSpace(configuredPin))
+        if (!scrumMasterPin.IsConfigured)
         {
-            _logger.LogError("Scrum Master PIN is not configured. Set the SM_PIN environment variable.");
+            logger.LogError("Scrum Master PIN is not configured. Set the SM_PIN environment variable.");
 
             return Unauthorized(new ProblemDetails
             {
@@ -178,9 +130,30 @@ public sealed class AuthController : BaseApiController
             });
         }
 
-        if (!IsPinCorrect(request.Pin!, configuredPin))
+        var team = await dbContext.Teams.FirstOrDefaultAsync(candidate => candidate.Id == teamId && candidate.IsActive, cancellationToken);
+        if (team is null) return Unauthorized();
+
+        // The rate limiter counts per address, this counts per squad. Before the comparison, so requests sent at the same
+        // moment count too.
+        var mayTry = false;
+        await dbContext.SaveWithRetryAsync(team, squad => mayTry = squad.TryStartPinAttempt(DateTime.UtcNow), cancellationToken);
+
+        if (!mayTry)
         {
-            _logger.LogWarning(
+            var minutes = Math.Ceiling((team.PinLockedUntilUtc!.Value - DateTime.UtcNow).TotalMinutes);
+            logger.LogWarning("PIN attempts are locked for team {TeamId}. Client {ClientIp}", teamId, HttpContext.Connection.RemoteIpAddress);
+
+            return StatusCode(StatusCodes.Status429TooManyRequests, new ProblemDetails
+            {
+                Status = StatusCodes.Status429TooManyRequests,
+                Title = "Too many wrong PINs",
+                Detail = $"Too many wrong PINs for this squad. Try again in {Math.Max(minutes, 1)} minutes."
+            });
+        }
+
+        if (!scrumMasterPin.Matches(request.Pin))
+        {
+            logger.LogWarning(
                 "Failed PIN elevation for team {TeamId} from {ClientIp}",
                 teamId,
                 HttpContext.Connection.RemoteIpAddress);
@@ -193,10 +166,12 @@ public sealed class AuthController : BaseApiController
             });
         }
 
-        var elevatedSession = new TeamSession(teamId, RoleType.ScrumMaster, displayName);
+        await dbContext.SaveWithRetryAsync(team, squad => squad.ForgetPinAttempts(), cancellationToken);
+
+        var elevatedSession = currentSession.Value with { Role = RoleType.ScrumMaster };
         IssueSessionCookie(elevatedSession);
 
-        _logger.LogInformation("Session elevated to Scrum Master for team {TeamId}", elevatedSession.TeamId);
+        logger.LogInformation("Session elevated to Scrum Master for team {TeamId}", elevatedSession.TeamId);
 
         return Ok(new SessionStateResponse(
             true,
@@ -206,11 +181,93 @@ public sealed class AuthController : BaseApiController
             elevatedSession.DisplayName));
     }
 
-    /// <summary>Reports the caller's current session so the UI can render the right controls.</summary>
-    /// <remarks>
-    /// Anonymous so the SPA can ask "who am I?" on first load and get a definite answer
-    /// rather than a 401 it has to interpret.
-    /// </remarks>
+    /// <summary>Moves a Scrum Master's session to another squad.</summary>
+    [RequireScrumMaster]
+    [HttpPut("squad/{teamId:guid}")]
+    [EnableRateLimiting("global")]
+    [ProducesResponseType(typeof(SessionStateResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SessionStateResponse>> SwitchSquad(Guid teamId, CancellationToken cancellationToken = default)
+    {
+        var team = await dbContext.Teams
+            .AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Id == teamId && candidate.IsActive, cancellationToken);
+        if (team is null) return NotFound();
+
+        // The personal sign-in belongs to a member of the old squad.
+        var session = User.GetTeamSession()!.Value with { TeamId = team.Id, SignInCodeId = null };
+        IssueSessionCookie(session);
+
+        return Ok(new SessionStateResponse(true, team.Id, team.Name, session.Role.ToString(), session.DisplayName));
+    }
+
+    /// <summary>Signs the current squad session in as one member, using their personal code.</summary>
+    [HttpPost("member")]
+    [ProducesResponseType(typeof(SessionStateResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<SessionStateResponse>> SignInMember(
+        [FromBody] MemberSignInRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (User.GetTeamSession() is not { } currentSession)
+        {
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "No active squad session",
+                Detail = "Join your squad before signing in."
+            });
+        }
+
+        var codeHash = SignInCode.Hash(request.Code!);
+        var codeId = await dbContext.MemberSignInCodes
+            .AsNoTracking()
+            .Where(code => code.CodeHash == codeHash && code.TeamId == currentSession.TeamId)
+            .Select(code => (Guid?)code.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var memberSession = currentSession with { SignInCodeId = codeId };
+        var member = await dbContext.FindSignedInMemberAsync(memberSession, cancellationToken);
+
+        if (member is null)
+        {
+            logger.LogWarning(
+                "Personal sign-in rejected for team {TeamId} from {ClientIp}",
+                currentSession.TeamId,
+                HttpContext.Connection.RemoteIpAddress);
+
+            return Unauthorized(new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Code not recognised",
+                Detail = "That code does not match anyone in this squad. Ask your Scrum Master for a new one."
+            });
+        }
+
+        // From now on the name of the roster is used.
+        memberSession = memberSession with { DisplayName = member.Name };
+        IssueSessionCookie(memberSession);
+
+        return Ok(new SessionStateResponse(
+            true, memberSession.TeamId, null, memberSession.Role.ToString(), member.Name, member.Name));
+    }
+
+    /// <summary>Ends personal sign-in and keeps the squad session, for shared computers.</summary>
+    [HttpDelete("member")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public IActionResult SignOutMember()
+    {
+        if (User.GetTeamSession() is { SignInCodeId: not null } session)
+        {
+            IssueSessionCookie(session with { SignInCodeId = null });
+        }
+
+        return NoContent();
+    }
+
+    /// <summary>Anonymous, so the app can ask who is signed in without getting a 401.</summary>
     [AllowAnonymous]
     [HttpGet("session")]
     [ProducesResponseType(typeof(SessionStateResponse), StatusCodes.Status200OK)]
@@ -222,7 +279,7 @@ public sealed class AuthController : BaseApiController
             return Ok(new SessionStateResponse(false, null, null, RoleType.Developer.ToString(), null));
         }
 
-        var teamName = await _dbContext.Teams
+        var teamName = await dbContext.Teams
             .AsNoTracking()
             .Where(team => team.Id == session.Value.TeamId)
             .Select(team => team.Name)
@@ -233,11 +290,11 @@ public sealed class AuthController : BaseApiController
             session.Value.TeamId,
             teamName,
             session.Value.Role.ToString(),
-            session.Value.DisplayName));
+            session.Value.DisplayName,
+            (await dbContext.FindSignedInMemberAsync(session.Value, cancellationToken))?.Name));
     }
 
-    /// <summary>Clears the session cookie.</summary>
-    /// <remarks>Anonymous so that signing out of an already expired session still succeeds.</remarks>
+    /// <summary>Anonymous, so signing out also works after the session has expired.</summary>
     [AllowAnonymous]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -250,27 +307,9 @@ public sealed class AuthController : BaseApiController
         return NoContent();
     }
 
-    /// <summary>Compares the supplied PIN against the configured one in constant time.</summary>
-    /// <remarks>
-    /// A plain string comparison returns as soon as two characters differ, so response timing
-    /// leaks how many leading characters were right and the PIN can be recovered one digit at
-    /// a time. Hashing both sides to a fixed width before comparing also stops the length of
-    /// the correct PIN leaking through the comparison.
-    /// </remarks>
-    private static bool IsPinCorrect(string suppliedPin, string configuredPin)
-    {
-        Span<byte> suppliedHash = stackalloc byte[SHA256.HashSizeInBytes];
-        Span<byte> expectedHash = stackalloc byte[SHA256.HashSizeInBytes];
-
-        SHA256.HashData(Encoding.UTF8.GetBytes(suppliedPin.Trim()), suppliedHash);
-        SHA256.HashData(Encoding.UTF8.GetBytes(configuredPin.Trim()), expectedHash);
-
-        return CryptographicOperations.FixedTimeEquals(suppliedHash, expectedHash);
-    }
-
     private void IssueSessionCookie(TeamSession session)
     {
-        var token = _tokenIssuer.IssueToken(session, SessionLifetime);
+        var token = tokenIssuer.IssueToken(session, SessionLifetime);
         var expiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime);
 
         Response.Cookies.Append(

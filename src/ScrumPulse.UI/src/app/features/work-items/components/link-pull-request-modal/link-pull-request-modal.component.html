@@ -1,0 +1,42 @@
+<div class="modal-backdrop" (keydown.escape)="close.emit()">
+  <form class="glass-panel modal-content animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="linkPrTitle" [formRoot]="fields" (submit)="onSave()">
+    <div class="modal-header">
+      <div>
+        <h3 id="linkPrTitle" class="modal-title">
+          <app-icon name="git-pull-request" [size]="20" color="var(--secondary-text)" />
+          Link the pull request
+        </h3>
+        <p class="modal-subtitle">{{ item().key }} moves to PR Created once it has a pull request.</p>
+      </div>
+      <button type="button" class="close-btn" aria-label="Close" (click)="close.emit()">&times;</button>
+    </div>
+
+    @if (error(); as message) {
+      <p class="validation-alert-banner" role="alert">
+        <app-icon name="alert-circle" [size]="16" />
+        <span>{{ message }}</span>
+      </p>
+    }
+
+    <div class="form-group">
+      <label class="input-label" for="prUrlInput">Pull request link</label>
+      <input id="prUrlInput" type="url" class="interactive-input" autofocus
+        placeholder="https://github.com/your-org/your-repo/pull/42" [formField]="fields.prUrl"
+        (input)="onLinkChange()" />
+      <p class="hint">The number is filled in for GitHub, GitLab, Bitbucket and Azure DevOps links.</p>
+    </div>
+
+    <div class="form-group">
+      <label class="input-label" for="prNumberInput">Pull request number</label>
+      <input id="prNumberInput" type="text" class="interactive-input"
+        placeholder="#42" [formField]="fields.prNumber" />
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" (click)="close.emit()">Cancel</button>
+      <button type="submit" class="btn-primary" [disabled]="isSubmitting()">
+        <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" /> {{ isSubmitting() ? 'Saving...' : 'Save and continue' }}
+      </button>
+    </div>
+  </form>
+</div>

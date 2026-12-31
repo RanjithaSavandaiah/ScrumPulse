@@ -15,97 +15,61 @@ using ScrumPulse.Application.Services;
 using ScrumPulse.Domain.Entities;
 
 /// <summary>
-/// Splits a spoken standup into per-member draft updates.
+/// Splits a standup transcript into updates per member. Names that are not on the roster are reported, never
+/// guessed.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Built for the case where the Scrum Master is already on the Teams call and would otherwise
-/// be typing while trying to listen. The browser transcribes, this service attributes what
-/// was said to the people on the roster, and the Scrum Master reviews before anything is
-/// saved.
-/// </para>
-/// <para>
-/// Three things keep it honest. Members are matched against the actual roster rather than
-/// invented, so a misheard name surfaces as an unmatched speaker instead of a wrong
-/// attribution. Each draft carries a confidence score so the shakiest attributions get looked
-/// at first. And nothing is written: <see cref="StandupDraftResponse"/> is a proposal that
-/// the existing submit endpoint still has to accept.
-/// </para>
-/// </remarks>
-public sealed class StandupTranscriptService : IStandupTranscriptService
+public sealed class StandupTranscriptService(
+    IAppDbContext dbContext,
+    IAgentProvider agentProvider,
+    ProviderRequestBudgets requestBudgets,
+    AgentConfiguration configuration,
+    ITenantContext tenantContext,
+    ILogger<StandupTranscriptService> logger) : IStandupTranscriptService
 {
     private static readonly JsonSerializerOptions TranscriptSerializerOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    /// <summary>
-    /// Confidence assigned to the rule-based split, which attributes nothing and simply
-    /// reports that the transcript needs manual entry.
-    /// </summary>
     private const double RuleBasedConfidence = 0.0;
 
-    /// <summary>Mood used when the transcript gives no emotional signal either way.</summary>
     private const int NeutralMoodScore = 3;
 
-    private readonly IAppDbContext _dbContext;
-    private readonly IAgentProvider _agentProvider;
-    private readonly DailyRequestBudget _requestBudget;
-    private readonly AgentConfiguration _configuration;
-    private readonly ITenantContext _tenantContext;
-    private readonly ILogger<StandupTranscriptService> _logger;
-
-    public StandupTranscriptService(
-        IAppDbContext dbContext,
-        IAgentProvider agentProvider,
-        DailyRequestBudget requestBudget,
-        AgentConfiguration configuration,
-        ITenantContext tenantContext,
-        ILogger<StandupTranscriptService> logger)
-    {
-        _dbContext = dbContext;
-        _agentProvider = agentProvider;
-        _requestBudget = requestBudget;
-        _configuration = configuration;
-        _tenantContext = tenantContext;
-        _logger = logger;
-    }
+    /// <inheritdoc />
+    public bool IsDraftingAvailable =>
+        agentProvider.IsLiveInferenceAvailable &&
+        configuration.Providers.Any(provider => configuration.IsApprovedForPersonalData(provider.Name));
 
     /// <inheritdoc />
     public async Task<StandupDraftResponse> DraftFromTranscriptAsync(
         DraftStandupsFromTranscriptRequest request,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        // The roster comes from the tenant-filtered context, so only this squad's members are
-        // candidates. It also bounds the problem: the model matches against a known list
-        // rather than inventing names from a noisy transcription.
-        var roster = await _dbContext.TeamMembers
+        // Only members of this squad.
+        var roster = await dbContext.TeamMembers
             .AsNoTracking()
             .Select(member => new { member.Id, member.Name })
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         if (roster.Count == 0)
         {
             return new StandupDraftResponse([], [], WasModelGenerated: false);
         }
 
-        if (!_agentProvider.IsLiveInferenceAvailable || !_requestBudget.TryReserve())
+        if (!IsDraftingAvailable)
         {
-            _logger.LogInformation(
-                "Transcript drafting requested with no inference available. Returning an unattributed draft.");
+            logger.LogInformation(
+                "Transcript drafting requested with no provider approved for personal data. Returning an unattributed draft.");
 
             return BuildUnattributedFallback(request.Transcript!);
         }
 
         var rosterNames = roster.Select(member => member.Name).ToList();
-        var transcript = TokenBudget.TrimToBudget(request.Transcript!, _configuration.EffectiveContextTokens);
+        var transcript = TokenBudget.TrimToBudget(request.Transcript!, configuration.EffectiveContextTokens);
 
-        // The facilitator is whoever is running this request. Naming them lets the agent
-        // attribute the update they give without calling their own name, which would
-        // otherwise be the one update in the ceremony that gets dropped. Only used when the
-        // session name matches someone on the roster, so it cannot introduce a new person.
+        // People rarely say their own name, so the agent is told who is running the standup.
         var facilitatorName = rosterNames.FirstOrDefault(name =>
-            string.Equals(name, _tenantContext.CurrentUser, StringComparison.OrdinalIgnoreCase));
+            string.Equals(name, tenantContext.CurrentUser, StringComparison.OrdinalIgnoreCase));
 
         var facilitatorGuidance = facilitatorName is null
             ? "- The facilitator is not identifiable on the roster, so leave their own update out."
@@ -161,10 +125,16 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
             }
             """;
 
-        var agentChain = _agentProvider.BuildAgentChain(instructions, "ScrumPulse standup scribe");
+        var agentChain = agentProvider.BuildAgentChain(instructions, "ScrumPulse standup scribe");
 
         foreach (var provisioned in agentChain)
         {
+            if (!configuration.IsApprovedForPersonalData(provisioned.ProviderName) ||
+                !requestBudgets.TryReserve(provisioned.ProviderName))
+            {
+                continue;
+            }
+
             try
             {
                 var response = await provisioned.Agent.RunAsync(
@@ -173,7 +143,7 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
                     {
                         ResponseFormat = ChatResponseFormat.Json
                     }),
-                    cancellationToken: ct);
+                    cancellationToken: cancellationToken);
 
                 var parsed = ParseTranscriptSplit(response.Text);
                 if (parsed?.Drafts is null or { Count: 0 })
@@ -186,7 +156,7 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
                     roster.ToDictionary(member => member.Name, member => member.Id, StringComparer.OrdinalIgnoreCase),
                     out var unmatchedSpeakers);
 
-                _logger.LogInformation(
+                logger.LogInformation(
                     "Drafted {DraftCount} standup update(s) from transcript via {Provider}, {UnmatchedCount} speaker(s) unmatched",
                     drafts.Count,
                     provisioned.ProviderName,
@@ -194,13 +164,13 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
 
                 return new StandupDraftResponse(drafts, unmatchedSpeakers, WasModelGenerated: true);
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
             catch (Exception exception)
             {
-                _logger.LogError(
+                logger.LogError(
                     exception,
                     "{Provider} failed while drafting standups from a transcript.",
                     provisioned.ProviderName);
@@ -210,22 +180,14 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
         return BuildUnattributedFallback(request.Transcript!);
     }
 
-    /// <summary>
-    /// Resolves each drafted name against the roster, dropping anything that does not match.
-    /// </summary>
-    /// <remarks>
-    /// The model is told to use roster names, but it is not trusted to have done so. An
-    /// unmatched name becomes a visible unmatched speaker rather than a draft attached to
-    /// nobody, which is the difference between the Scrum Master noticing a missing update and
-    /// silently losing it.
-    /// </remarks>
+    /// <summary>The model does not always stick to the roster names, so they are checked here.</summary>
     private static List<DraftedStandupDto> MatchDraftsToRoster(
         TranscriptSplit parsed,
         Dictionary<string, Guid> rosterByName,
         out List<string> unmatchedSpeakers)
     {
         unmatchedSpeakers = [.. parsed.UnmatchedSpeakers ?? []];
-        var drafts = new List<DraftedStandupDto>();
+        List<DraftedStandupDto> drafts = [];
 
         foreach (var draft in parsed.Drafts!)
         {
@@ -253,24 +215,15 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
                 draft.Today?.Trim() ?? string.Empty,
                 string.IsNullOrWhiteSpace(draft.Blockers) ? null : draft.Blockers.Trim(),
                 Math.Clamp(draft.Confidence, 0, 1),
-                // Clamped because the mood dial is a 1-5 scale and a model asked for a number
-                // will occasionally return 0 or 7. Zero would read as the lowest possible
-                // wellbeing score rather than as the absent value it actually is.
+                // Models sometimes return 0 or 7 on a scale of 1 to 5. Zero means not mentioned.
                 Math.Clamp(draft.Mood == 0 ? NeutralMoodScore : draft.Mood, 1, 5)));
         }
 
-        // Least confident first: those are the ones a reviewer needs to read closely.
+        // Least certain first, those need checking.
         return [.. drafts.OrderBy(draft => draft.Confidence)];
     }
 
-    /// <summary>
-    /// Returns the raw transcript unattributed, for when no model was available.
-    /// </summary>
-    /// <remarks>
-    /// Deliberately does not guess at attribution with string matching. A wrong name on
-    /// someone's standup is worse than no split at all, so the transcript is handed back for
-    /// the Scrum Master to assign.
-    /// </remarks>
+    /// <summary>Without a model nobody is guessed. The Scrum Master assigns the text.</summary>
     private static StandupDraftResponse BuildUnattributedFallback(string transcript) =>
         new(
             [
@@ -289,13 +242,11 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
     /// <inheritdoc />
     public async Task<AutoLoggedStandupsResponse> AutoLogFromTranscriptAsync(
         DraftStandupsFromTranscriptRequest request,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        var drafted = await DraftFromTranscriptAsync(request, ct);
+        var drafted = await DraftFromTranscriptAsync(request, cancellationToken);
 
-        // Only attributed drafts can be written: a standup row needs a real TeamMemberId.
-        // The unattributed fallback produced when no model was available has a null id, so
-        // this also stops a raw transcript being filed as somebody's update.
+        // Without a member there is nobody to save it for.
         var attributed = drafted.Drafts.Where(draft => draft.TeamMemberId.HasValue).ToList();
 
         if (attributed.Count == 0)
@@ -310,13 +261,12 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
         var standupDate = DateTime.UtcNow.Date;
         var memberIds = attributed.Select(draft => draft.TeamMemberId!.Value).ToList();
 
-        // Loaded in one query rather than per draft, and tracked because these get updated.
-        var existingToday = await _dbContext.DailyStandups
+        var existingToday = await dbContext.DailyStandups
             .Where(standup => standup.StandupDate == standupDate && memberIds.Contains(standup.TeamMemberId))
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         var auditIdentity = BuildAuditIdentity();
-        var savedNames = new List<string>(attributed.Count);
+        List<string> savedNames = [with(capacity: attributed.Count)];
 
         foreach (var draft in attributed)
         {
@@ -333,7 +283,7 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
             }
             else
             {
-                _dbContext.DailyStandups.Add(new DailyStandup
+                dbContext.DailyStandups.Add(new DailyStandup
                 {
                     TeamMemberId = memberId,
                     SprintId = request.SprintId,
@@ -343,9 +293,7 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
                     BlockersText = draft.BlockersText,
                     MoodScore = draft.MoodScore,
 
-                    // Set explicitly so the audit stamp records that this was transcribed
-                    // rather than typed. The DbContext only fills CreatedBy when it is blank,
-                    // so this survives the save and makes AI-logged entries identifiable.
+                    // The context only fills CreatedBy when it is empty.
                     CreatedBy = auditIdentity
                 });
             }
@@ -353,9 +301,9 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
             savedNames.Add(draft.TeamMemberName);
         }
 
-        await _dbContext.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation(
+        logger.LogInformation(
             "Auto-logged {SavedCount} standup(s) from transcript; {SkippedCount} speaker(s) unmatched",
             savedNames.Count,
             drafted.UnmatchedSpeakers.Count);
@@ -367,16 +315,10 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
             drafted.WasModelGenerated);
     }
 
-    /// <summary>
-    /// Builds the audit identity recorded against auto-logged standups.
-    /// </summary>
-    /// <remarks>
-    /// Names the facilitator as well as the mechanism, so the trail answers both "was this
-    /// typed by the person themselves?" and "who ran the ceremony that produced it?".
-    /// </remarks>
+    /// <summary>Shows in the audit trail that the entry was logged automatically, and by whom.</summary>
     private string BuildAuditIdentity()
     {
-        var facilitator = _tenantContext.CurrentUser;
+        var facilitator = tenantContext.CurrentUser;
 
         return string.IsNullOrWhiteSpace(facilitator)
             ? "AI scribe"
@@ -390,9 +332,6 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
             return null;
         }
 
-        // Models asked for JSON still occasionally wrap it in a markdown fence or put a
-        // sentence in front, so the outermost object is extracted rather than assuming the
-        // whole reply parses.
         var start = rawResponse.IndexOf('{');
         var end = rawResponse.LastIndexOf('}');
 
@@ -409,12 +348,11 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
         }
         catch (JsonException exception)
         {
-            _logger.LogWarning(exception, "Transcript split response was not valid JSON.");
+            logger.LogWarning(exception, "Transcript split response was not valid JSON.");
             return null;
         }
     }
 
-    /// <summary>Wire shape the scribe agent is asked to return.</summary>
     private sealed class TranscriptSplit
     {
         [JsonPropertyName("drafts")]
@@ -424,7 +362,6 @@ public sealed class StandupTranscriptService : IStandupTranscriptService
         public List<string>? UnmatchedSpeakers { get; set; }
     }
 
-    /// <summary>One attributed update within a transcript split.</summary>
     private sealed class TranscriptDraft
     {
         [JsonPropertyName("name")]

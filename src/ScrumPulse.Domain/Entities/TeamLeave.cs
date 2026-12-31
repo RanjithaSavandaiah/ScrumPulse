@@ -3,9 +3,6 @@ namespace ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Tracks team member leave/PTO with automatic capacity calculation support.
-/// </summary>
 public class TeamLeave : BaseEntity
 {
     public Guid TeamMemberId { get; set; }
@@ -30,17 +27,29 @@ public class TeamLeave : BaseEntity
             if (EndDate.Year - StartDate.Year > 2) return 1.0;
 
             int businessDays = 0;
-            var cur = StartDate.Date;
+            var currentDay = StartDate.Date;
             var end = EndDate.Date;
-            while (cur <= end && businessDays < 365)
+            while (currentDay <= end && businessDays < 365)
             {
-                if (cur.DayOfWeek != DayOfWeek.Saturday && cur.DayOfWeek != DayOfWeek.Sunday)
+                if (currentDay.DayOfWeek != DayOfWeek.Saturday && currentDay.DayOfWeek != DayOfWeek.Sunday)
                 {
                     businessDays++;
                 }
-                cur = cur.AddDays(1);
+                currentDay = currentDay.AddDays(1);
             }
             return Math.Max(1, businessDays);
         }
+    }
+
+    /// <summary>Working days of this leave inside a period, such as a sprint.</summary>
+    public double WorkingDaysWithin(DateTime periodStart, DateTime periodEnd)
+    {
+        var from = StartDate.Date > periodStart.Date ? StartDate.Date : periodStart.Date;
+        var to = EndDate.Date < periodEnd.Date ? EndDate.Date : periodEnd.Date;
+        var workingDays = WorkingHoursCalculator.CountWorkingDays(from, to);
+
+        return LeaveSlot is LeaveSlotType.FirstHalf or LeaveSlotType.SecondHalf
+            ? Math.Min(0.5, workingDays)
+            : workingDays;
     }
 }

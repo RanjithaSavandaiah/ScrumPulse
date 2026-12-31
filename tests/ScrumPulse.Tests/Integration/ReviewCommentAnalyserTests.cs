@@ -3,14 +3,6 @@ namespace ScrumPulse.Tests.Integration;
 using ScrumPulse.Application.Integration;
 using Xunit;
 
-/// <summary>
-/// Covers the extraction of coaching themes from review comments.
-/// </summary>
-/// <remarks>
-/// Two things are being protected. The analysis has to be useful enough to justify reading
-/// the comments at all, and the output must never contain a word anyone wrote - otherwise
-/// client code review would end up in a hosted database by the back door.
-/// </remarks>
 public class ReviewCommentAnalyserTests
 {
     private static ReviewComment Comment(int pullRequestId, string text) =>
@@ -59,8 +51,6 @@ public class ReviewCommentAnalyserTests
     [Fact]
     public void Analyse_TreatsQualifiedApprovalAsAChangeRequest()
     {
-        // "Looks good, but..." is a change request. Reading it as an approval would flatter
-        // the actionable ratio, which is the number used to spot rubber-stamping.
         var report = ReviewCommentAnalyser.Analyse(
             [Comment(1, "Looks good, but please add a null check")]);
 
@@ -71,8 +61,6 @@ public class ReviewCommentAnalyserTests
     [Fact]
     public void Analyse_DistinguishesOneThoroughReviewFromASquadPattern()
     {
-        // Ten comments on one pull request is one reviewer being thorough. The same theme
-        // across many reviews is a gap worth coaching, and only the second deserves a signal.
         var oneReview = Enumerable.Range(0, 10)
             .Select(_ => Comment(1, "Needs a unit test"))
             .ToList();
@@ -119,8 +107,6 @@ public class ReviewCommentAnalyserTests
     [Fact]
     public void Analyse_TreatsCommentsDifferingOnlyByIdentifierAsTheSamePoint()
     {
-        // Normalisation strips code spans, so the same guidance about two different variables
-        // is recognised as one recurring point rather than two unrelated ones.
         var report = ReviewCommentAnalyser.Analyse(
             [
                 Comment(1, "Rename `userDto` to something clearer"),

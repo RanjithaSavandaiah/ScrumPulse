@@ -11,26 +11,26 @@ using ScrumPulse.Domain.Entities;
 [Route("api/[controller]")]
 [Route("api/feedback")]
 [Route("api/monthly-feedback")]
-/// <summary>Monthly 1:1 feedback management with AI-synthesized insights.</summary>
-public class MonthlyFeedbackController(IAppDbContext db) : BaseApiController
+/// <summary>Monthly 1:1 feedback for privileged roles. Members read their own through MyFeedbackController.</summary>
+[RequireScrumMaster]
+public class MonthlyFeedbackController(IAppDbContext dbContext) : BaseApiController
 {
     private const int DefaultSentimentScore = 5;
-    private const int MediumBurnoutRiskHappinessThreshold = 6;
 
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<MonthlyFeedbackDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<MonthlyFeedbackDto>>> GetAll([FromQuery] Guid? memberId, CancellationToken ct)
+    public async Task<ActionResult<IEnumerable<MonthlyFeedbackDto>>> GetAll([FromQuery] Guid? memberId, CancellationToken cancellationToken)
     {
-        var query = db.Monthly1on1Feedbacks.Include(feedback => feedback.TeamMember).AsQueryable();
+        var query = dbContext.Monthly1on1Feedbacks.Include(feedback => feedback.TeamMember).AsQueryable();
         if (memberId.HasValue) query = query.Where(feedback => feedback.TeamMemberId == memberId.Value);
 
-        var list = await query.OrderByDescending(feedback => feedback.CreatedAtUtc).AsNoTracking().ToListAsync(ct);
+        var list = await query.OrderByDescending(feedback => feedback.CreatedAtUtc).AsNoTracking().ToListAsync(cancellationToken);
         return Ok(list.ToDtos());
     }
 
     [HttpPost]
     [ProducesResponseType(typeof(MonthlyFeedbackDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<MonthlyFeedbackDto>> Submit([FromBody] SubmitMonthlyFeedbackRequest request, CancellationToken ct)
+    public async Task<ActionResult<MonthlyFeedbackDto>> Submit([FromBody] SubmitMonthlyFeedbackRequest request, CancellationToken cancellationToken)
     {
         var smRating = request.SmRating > 0 ? request.SmRating : DefaultSentimentScore;
         var happinessIndex = request.HappinessIndex > 0 ? request.HappinessIndex : DefaultSentimentScore;
@@ -49,13 +49,13 @@ public class MonthlyFeedbackController(IAppDbContext db) : BaseApiController
             NextMonthGoals = request.NextMonthGoals?.Trim() ?? string.Empty,
             AiSynthesizedStrengths = string.Empty,
             AiGrowthRecommendations = string.Empty,
-            AiBurnoutRiskAssessment = happinessIndex < MediumBurnoutRiskHappinessThreshold ? "Medium Risk" : "Low Risk"
+            AiBurnoutRiskAssessment = happinessIndex < Monthly1on1Feedback.LowHappinessThreshold ? "Medium Risk" : "Low Risk"
         };
 
-        db.Monthly1on1Feedbacks.Add(feedback);
-        await db.SaveChangesAsync(ct);
+        dbContext.Monthly1on1Feedbacks.Add(feedback);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, ct);
+        var member = await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
         feedback.TeamMember = member;
 
         return Ok(feedback.ToDto());
@@ -64,11 +64,11 @@ public class MonthlyFeedbackController(IAppDbContext db) : BaseApiController
     [HttpPut("{id:guid}")]
     [ProducesResponseType(typeof(MonthlyFeedbackDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<MonthlyFeedbackDto>> Update(Guid id, [FromBody] SubmitMonthlyFeedbackRequest request, CancellationToken ct)
+    public async Task<ActionResult<MonthlyFeedbackDto>> Update(Guid id, [FromBody] SubmitMonthlyFeedbackRequest request, CancellationToken cancellationToken)
     {
-        var feedback = await db.Monthly1on1Feedbacks
+        var feedback = await dbContext.Monthly1on1Feedbacks
             .Include(existingFeedback => existingFeedback.TeamMember)
-            .FirstOrDefaultAsync(existingFeedback => existingFeedback.Id == id, ct);
+            .FirstOrDefaultAsync(existingFeedback => existingFeedback.Id == id, cancellationToken);
         if (feedback == null) return NotFound();
 
         var smRating = request.SmRating > 0 ? request.SmRating : DefaultSentimentScore;
@@ -84,28 +84,24 @@ public class MonthlyFeedbackController(IAppDbContext db) : BaseApiController
         feedback.HappinessIndex = happinessIndex;
         if (request.ActionItems != null) feedback.ActionItems = request.ActionItems.Trim();
         if (request.NextMonthGoals != null) feedback.NextMonthGoals = request.NextMonthGoals.Trim();
-        feedback.AiBurnoutRiskAssessment = happinessIndex < MediumBurnoutRiskHappinessThreshold ? "Medium Risk" : "Low Risk";
+        feedback.AiBurnoutRiskAssessment = happinessIndex < Monthly1on1Feedback.LowHappinessThreshold ? "Medium Risk" : "Low Risk";
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        if (feedback.TeamMember == null)
-        {
-            feedback.TeamMember = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, ct);
-        }
+        feedback.TeamMember ??= await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
 
         return Ok(feedback.ToDto());
     }
 
-    [RequireScrumMaster]
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var feedback = await db.Monthly1on1Feedbacks.FirstOrDefaultAsync(existingFeedback => existingFeedback.Id == id, ct);
+        var feedback = await dbContext.Monthly1on1Feedbacks.FirstOrDefaultAsync(existingFeedback => existingFeedback.Id == id, cancellationToken);
         if (feedback == null) return NotFound();
-        db.Monthly1on1Feedbacks.Remove(feedback);
-        await db.SaveChangesAsync(ct);
+        dbContext.Monthly1on1Feedbacks.Remove(feedback);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 }

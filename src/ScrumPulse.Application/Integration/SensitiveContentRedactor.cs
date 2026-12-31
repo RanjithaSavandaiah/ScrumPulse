@@ -3,18 +3,17 @@ namespace ScrumPulse.Application.Integration;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// Strips material that must not leave the client's Azure DevOps instance. Second line of
-/// defence behind <see cref="Domain.Enums.ContentSensitivityPolicy.MetricsOnly"/>: pattern
-/// matching reduces exposure and never guarantees the result is safe to publish.
+/// Removes obvious secrets and addresses from imported text. Pattern matching does not catch everything,
+/// MetricsOnly is the safe setting.
 /// </summary>
 public static partial class SensitiveContentRedactor
 {
-    // Anything longer is almost certainly a pasted log or email.
+    // Longer text is usually a pasted log or email.
     private const int MaximumRetainedLength = 200;
 
     private const string Placeholder = "[redacted]";
 
-    /// <summary>Redacts a single line of text, returning null when nothing safe remains.</summary>
+    /// <summary>Null when nothing useful is left.</summary>
     public static string? Redact(string? text, int maximumRetainedLength = MaximumRetainedLength)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -24,7 +23,7 @@ public static partial class SensitiveContentRedactor
 
         var redacted = StripHtml(text);
 
-        // Attachments and URLs go first: a link can carry a token in its query string.
+        // First, because links can contain a token.
         redacted = AttachmentPattern().Replace(redacted, Placeholder);
         redacted = UrlPattern().Replace(redacted, Placeholder);
         redacted = ConnectionStringPattern().Replace(redacted, Placeholder);
@@ -41,13 +40,11 @@ public static partial class SensitiveContentRedactor
             redacted = string.Concat(redacted.AsSpan(0, maximumRetainedLength), "…");
         }
 
-        // Mostly-placeholder text carried little but secrets, and the remnant tells the reader
-        // nothing while implying the content was benign.
+        // What is left between the placeholders does not mean much.
         return IsMostlyRedacted(redacted) ? null : redacted;
     }
 
-    // Azure DevOps authors descriptions in HTML. An attachment reference in an img or anchor
-    // tag leaks as much as the screenshot it points at.
+    // Descriptions are HTML, and tags can contain links to attachments.
     private static string StripHtml(string text) => HtmlTagPattern().Replace(text, " ");
 
     private static bool IsMostlyRedacted(string text)
@@ -65,12 +62,11 @@ public static partial class SensitiveContentRedactor
     [GeneratedRegex(@"<[^>]+>", RegexOptions.Compiled)]
     private static partial Regex HtmlTagPattern();
 
-    /// <summary>Azure DevOps attachment links, which is how screenshots are embedded.</summary>
+    /// <summary>Attachments, such as screenshots.</summary>
     [GeneratedRegex(@"\S*(_apis/wit/attachments|\.png|\.jpg|\.jpeg|\.gif|\.bmp|\.pdf|\.docx|\.xlsx)\S*",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex AttachmentPattern();
 
-    // Internal hostnames alone disclose a client's estate.
     [GeneratedRegex(@"\b(?:https?://|www\.|ftp://)\S+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex UrlPattern();
 
@@ -78,7 +74,7 @@ public static partial class SensitiveContentRedactor
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex ConnectionStringPattern();
 
-    /// <summary>Assignments such as apiKey: abc123 or secret=xyz.</summary>
+    /// <summary>For example apiKey: abc123 or secret=xyz.</summary>
     [GeneratedRegex(@"\b(api[_-]?key|secret|token|password|passwd|credential|pat)\b\s*[:=]\s*\S+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex SecretAssignmentPattern();
@@ -87,8 +83,7 @@ public static partial class SensitiveContentRedactor
         RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex BearerTokenPattern();
 
-    // The bluntest rule here. 32 characters lets ordinary words through and still occasionally
-    // eats a legitimate identifier.
+    // Long random strings. Sometimes removes a harmless id.
     [GeneratedRegex(@"\b[A-Za-z0-9+/_\-]{32,}={0,2}\b", RegexOptions.Compiled)]
     private static partial Regex LongTokenPattern();
 

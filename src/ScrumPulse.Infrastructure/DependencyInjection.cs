@@ -3,11 +3,12 @@ namespace ScrumPulse.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
+using Polly;
 using ScrumPulse.Application.CQRS;
 using ScrumPulse.Application.CQRS.WorkItems;
 using ScrumPulse.Application.Common.Interfaces;
-using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Integration;
 using ScrumPulse.Application.Sagas.WorkItemCompletion;
 using ScrumPulse.Application.Services;
@@ -20,9 +21,11 @@ using ScrumPulse.Infrastructure.Services;
 
 public static class DependencyInjection
 {
+    public const string PostgreSqlMigrations = "ScrumPulse.Migrations.PostgreSql";
+    public const string SqliteMigrations = "ScrumPulse.Migrations.Sqlite";
+
     public static IServiceCollection AddInfrastructureServices(this IServiceCollection services, IConfiguration configuration)
     {
-        // ---- Database Provider Configuration ----
         var databaseProvider = configuration["DatabaseProvider"] ?? "Sqlite";
         var connectionString = configuration.GetConnectionString("DefaultConnection") ?? "Data Source=ScrumPulse.db";
 
@@ -32,7 +35,7 @@ public static class DependencyInjection
             services.AddDbContext<AppDbContext>(dbContextOptions =>
                 dbContextOptions.UseNpgsql(normalizedConnStr, npgsqlOptions =>
                 {
-                    npgsqlOptions.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName);
+                    npgsqlOptions.MigrationsAssembly(PostgreSqlMigrations);
                     npgsqlOptions.EnableRetryOnFailure(
                         maxRetryCount: 5,
                         maxRetryDelay: TimeSpan.FromSeconds(10),
@@ -44,81 +47,68 @@ public static class DependencyInjection
         {
             services.AddDbContext<AppDbContext>(dbContextOptions =>
                 dbContextOptions.UseSqlite(connectionString, sqliteOptions =>
-                    sqliteOptions.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName)));
+                    sqliteOptions.MigrationsAssembly(SqliteMigrations)));
         }
 
         services.AddScoped<IAppDbContext>(serviceProvider => serviceProvider.GetRequiredService<AppDbContext>());
 
-        // -- Core Infrastructure Services ---
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddScoped<IMetricsCalculatorService, MetricsCalculatorService>();
         services.AddScoped<ITeamPerformanceService, TeamPerformanceService>();
+        services.AddScoped<IDeveloperReportService, DeveloperReportService>();
+        services.AddScoped<IOverviewService, OverviewService>();
         services.AddScoped<IExportService, ExportService>();
         services.AddScoped(typeof(IAsyncRepository<>), typeof(EfRepository<>));
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
 
-        // -- Delivery Board Integration --
-        // Registered whether or not a board is connected: the settings screen and the CSV
-        // import both need the service with no credential present.
+        // Also needed without a board, for the settings and the file import.
         services.AddSingleton(TimeProvider.System);
-        services.AddDataProtection();
-        services.AddScoped<ICredentialProtector, DataProtectionCredentialProtector>();
+        services.AddSingleton<ICredentialProtector, CredentialProtector>();
 
         services.AddHttpClient<IBoardSyncClient, AzureDevOpsSyncClient>(httpClient =>
         {
-            // A sync runs inside a request someone is waiting on, and a client's Azure DevOps
-            // can be slow over a cold connection. The default 100s would hold a free instance's
-            // thread long after the user gave up.
+            // Somebody is waiting for the sync, so the default of 100 seconds is too long.
             httpClient.Timeout = TimeSpan.FromSeconds(30);
 
-            // Azure DevOps rejects requests with no user agent, and naming the application lets
-            // a client's administrators identify this traffic when they audit it.
+            // Azure DevOps requires a user agent.
             httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("ScrumPulse-BoardSync/1.0");
-        });
+        })
+        // The client only reads, so repeating is safe.
+        .AddResilienceHandler("board-sync", pipeline => pipeline.AddRetry(new HttpRetryStrategyOptions
+        {
+            MaxRetryAttempts = 2,
+            Delay = TimeSpan.FromMilliseconds(500),
+            BackoffType = DelayBackoffType.Exponential,
+            UseJitter = true
+        }));
 
         services.AddScoped<IBoardConnectionService, BoardConnectionService>();
         services.AddScoped<IPullRequestSyncService, PullRequestSyncService>();
 
-        // --- Domain Events ----
-        // Scoped: dispatcher uses IServiceProvider to resolve handlers per request
         services.AddScoped<DomainEventDispatcher>();
 
-        // -- Idempotency Store + Background Cleanup --
         services.AddSingleton<MemoryIdempotencyStore>();
-        services.AddSingleton<IIdempotencyStore>(sp => sp.GetRequiredService<MemoryIdempotencyStore>());
+        services.AddSingleton<IIdempotencyStore>(provider => provider.GetRequiredService<MemoryIdempotencyStore>());
         services.AddHostedService<IdempotencyCleanupService>();
 
-        // -- CQRS Mediator & Auto-Discovered Handlers (Open-Closed Principle) --
         services.AddScoped<IMediator, AppMediator>();
         services.AddCqrsHandlersFromAssembly(typeof(CreateWorkItemCommand).Assembly);
 
-        // -- Saga Orchestration --
         services.AddScoped<ValidateQualityGatesStep>();
         services.AddScoped<TransitionWorkItemStatusStep>();
         services.AddScoped<RecalculateSprintVelocityStep>();
-        services.AddScoped<TriggerMicrosoftAgentAiCoachingStep>();
-        services.AddScoped(sp => new WorkItemCompletionSaga(
-            sp.GetRequiredService<ValidateQualityGatesStep>(),
-            sp.GetRequiredService<TransitionWorkItemStatusStep>(),
-            sp.GetRequiredService<RecalculateSprintVelocityStep>(),
-            sp.GetRequiredService<TriggerMicrosoftAgentAiCoachingStep>(),
-            sp.GetRequiredService<IUnitOfWork>(),
-            sp.GetService<ILogger<WorkItemCompletionSaga>>()
+        services.AddScoped(provider => new WorkItemCompletionSaga(
+            provider.GetRequiredService<ValidateQualityGatesStep>(),
+            provider.GetRequiredService<TransitionWorkItemStatusStep>(),
+            provider.GetRequiredService<RecalculateSprintVelocityStep>(),
+            provider.GetRequiredService<IUnitOfWork>(),
+            provider.GetService<ILogger<WorkItemCompletionSaga>>()
         ));
 
         return services;
     }
 
-    /// <summary>
-    /// Registers the signing key and token issuer backing team sessions.
-    /// </summary>
-    /// <param name="services">Service collection to register into.</param>
-    /// <param name="configuration">Configuration consulted for the signing key.</param>
-    /// <param name="isDevelopment">
-    /// When true, an ephemeral signing key is allowed so the app runs locally with no setup.
-    /// Anywhere else a missing key stops startup rather than silently weakening every session.
-    /// </param>
-    /// <returns>The resolved signing key, so the host can configure token validation against it.</returns>
+    /// <param name="isDevelopment">Allows a temporary key. Elsewhere a missing key stops the app.</param>
     public static SessionSigningKey AddSessionSecurity(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -132,10 +122,8 @@ public static class DependencyInjection
         return signingKey;
     }
 
-    private static string NormalizePostgresConnectionString(string connStr)
+    public static string NormalizePostgresConnectionString(string connStr)
     {
-        if (string.IsNullOrWhiteSpace(connStr)) return connStr;
-
         string normalized;
 
         if (connStr.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
@@ -145,7 +133,7 @@ public static class DependencyInjection
             {
                 var uri = new Uri(connStr);
                 var userInfo = uri.UserInfo.Split(':');
-                var username = userInfo.Length > 0 ? Uri.UnescapeDataString(userInfo[0]) : "";
+                var username = Uri.UnescapeDataString(userInfo[0]);
                 var password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : "";
                 var host = uri.Host;
                 var port = uri.Port > 0 ? uri.Port : 5432;
@@ -153,9 +141,9 @@ public static class DependencyInjection
 
                 normalized = $"Host={host};Port={port};Database={database};Username={username};Password={password};SSL Mode=Require;Trust Server Certificate=true;";
             }
-            catch (Exception ex)
+            catch (Exception exception)
             {
-                Console.WriteLine($"[ScrumPulse] Warning: Failed to parse PostgreSQL connection URI: {ex.Message}. Falling back to raw connection string.");
+                Console.WriteLine($"[ScrumPulse] Warning: Failed to parse PostgreSQL connection URI: {exception.Message}. Falling back to raw connection string.");
                 normalized = connStr;
             }
         }
@@ -167,6 +155,12 @@ public static class DependencyInjection
         if (!normalized.Contains("GSS Encryption Mode", StringComparison.OrdinalIgnoreCase))
         {
             normalized = normalized.TrimEnd(';') + ";GSS Encryption Mode=Disable;";
+        }
+
+        // The default of 100 is all a small server allows, and two instances have to fit.
+        if (!normalized.Contains("Pool Size", StringComparison.OrdinalIgnoreCase))
+        {
+            normalized += "Maximum Pool Size=40;";
         }
 
         return normalized;

@@ -10,11 +10,11 @@ using ScrumPulse.Domain.Entities;
 public record GetStandupsQuery(Guid? SprintId = null, Guid? MemberId = null, DateTime? Date = null)
     : IQuery<IEnumerable<DailyStandupDto>>;
 
-public class GetStandupsQueryHandler(IAppDbContext db) : IQueryHandler<GetStandupsQuery, IEnumerable<DailyStandupDto>>
+public class GetStandupsQueryHandler(IAppDbContext dbContext) : IQueryHandler<GetStandupsQuery, IEnumerable<DailyStandupDto>>
 {
-    public async Task<IEnumerable<DailyStandupDto>> HandleAsync(GetStandupsQuery query, CancellationToken ct = default)
+    public async Task<IEnumerable<DailyStandupDto>> HandleAsync(GetStandupsQuery query, CancellationToken cancellationToken = default)
     {
-        var dbQuery = db.DailyStandups
+        var dbQuery = dbContext.DailyStandups
             .Include(standup => standup.TeamMember)
             .AsQueryable();
 
@@ -30,46 +30,32 @@ public class GetStandupsQueryHandler(IAppDbContext db) : IQueryHandler<GetStandu
             .OrderByDescending(standup => standup.StandupDate)
             .ThenByDescending(standup => standup.CreatedAtUtc)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return list.ToDtos();
     }
 }
 
-public record GetStandupByIdQuery(Guid Id) : IQuery<DailyStandupDto?>;
-
-public class GetStandupByIdQueryHandler(IAppDbContext db) : IQueryHandler<GetStandupByIdQuery, DailyStandupDto?>
-{
-    public async Task<DailyStandupDto?> HandleAsync(GetStandupByIdQuery query, CancellationToken ct = default)
-    {
-        var standup = await db.DailyStandups
-            .Include(s => s.TeamMember)
-            .FirstOrDefaultAsync(s => s.Id == query.Id, ct);
-
-        return standup?.ToDto();
-    }
-}
-
 public record SubmitStandupCommand(SubmitStandupRequest Request) : ICommand<Result<DailyStandupDto>>;
 
-public class SubmitStandupCommandHandler(IAppDbContext db) : ICommandHandler<SubmitStandupCommand, Result<DailyStandupDto>>
+public class SubmitStandupCommandHandler(IAppDbContext dbContext) : ICommandHandler<SubmitStandupCommand, Result<DailyStandupDto>>
 {
-    public async Task<Result<DailyStandupDto>> HandleAsync(SubmitStandupCommand command, CancellationToken ct = default)
+    public async Task<Result<DailyStandupDto>> HandleAsync(SubmitStandupCommand command, CancellationToken cancellationToken = default)
     {
         var request = command.Request;
         if (request.TeamMemberId == Guid.Empty)
         {
-            return Result<DailyStandupDto>.Failure("Please select a team member", "BAD_REQUEST");
+            return new Invalid("Please select a team member");
         }
 
         if (string.IsNullOrWhiteSpace(request.YesterdaySummary))
         {
-            return Result<DailyStandupDto>.Failure("Yesterday summary is mandatory", "BAD_REQUEST");
+            return new Invalid("Yesterday summary is mandatory");
         }
 
         if (string.IsNullOrWhiteSpace(request.TodayPlan))
         {
-            return Result<DailyStandupDto>.Failure("Today plan is mandatory", "BAD_REQUEST");
+            return new Invalid("Today plan is mandatory");
         }
 
         var standup = new DailyStandup
@@ -83,40 +69,40 @@ public class SubmitStandupCommandHandler(IAppDbContext db) : ICommandHandler<Sub
             StandupDate = DateTime.UtcNow
         };
 
-        db.DailyStandups.Add(standup);
-        await db.SaveChangesAsync(ct);
+        dbContext.DailyStandups.Add(standup);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, ct);
+        var member = await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
         standup.TeamMember = member;
 
-        return Result<DailyStandupDto>.Success(standup.ToDto());
+        return standup.ToDto();
     }
 }
 
 public record UpdateStandupCommand(Guid Id, SubmitStandupRequest Request) : ICommand<Result<DailyStandupDto>>;
 
-public class UpdateStandupCommandHandler(IAppDbContext db) : ICommandHandler<UpdateStandupCommand, Result<DailyStandupDto>>
+public class UpdateStandupCommandHandler(IAppDbContext dbContext) : ICommandHandler<UpdateStandupCommand, Result<DailyStandupDto>>
 {
-    public async Task<Result<DailyStandupDto>> HandleAsync(UpdateStandupCommand command, CancellationToken ct = default)
+    public async Task<Result<DailyStandupDto>> HandleAsync(UpdateStandupCommand command, CancellationToken cancellationToken = default)
     {
         var request = command.Request;
         if (request.TeamMemberId == Guid.Empty)
         {
-            return Result<DailyStandupDto>.Failure("Please select a team member", "BAD_REQUEST");
+            return new Invalid("Please select a team member");
         }
 
         if (string.IsNullOrWhiteSpace(request.YesterdaySummary))
         {
-            return Result<DailyStandupDto>.Failure("Yesterday summary is mandatory", "BAD_REQUEST");
+            return new Invalid("Yesterday summary is mandatory");
         }
 
         if (string.IsNullOrWhiteSpace(request.TodayPlan))
         {
-            return Result<DailyStandupDto>.Failure("Today plan is mandatory", "BAD_REQUEST");
+            return new Invalid("Today plan is mandatory");
         }
 
-        var standup = await db.DailyStandups.FindAsync([command.Id], ct);
-        if (standup == null) return Result<DailyStandupDto>.Failure("Standup not found", "NOT_FOUND");
+        var standup = await dbContext.DailyStandups.FindAsync([command.Id], cancellationToken);
+        if (standup == null) return new Missing("Standup not found");
 
         standup.TeamMemberId = request.TeamMemberId;
         if (request.SprintId.HasValue) standup.SprintId = request.SprintId;
@@ -125,36 +111,36 @@ public class UpdateStandupCommandHandler(IAppDbContext db) : ICommandHandler<Upd
         standup.BlockersText = request.BlockersText ?? "None";
         standup.MoodScore = request.MoodScore;
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(existingMember => existingMember.Id == request.TeamMemberId, ct);
+        var member = await dbContext.TeamMembers.FirstOrDefaultAsync(existingMember => existingMember.Id == request.TeamMemberId, cancellationToken);
         standup.TeamMember = member;
 
-        return Result<DailyStandupDto>.Success(standup.ToDto());
+        return standup.ToDto();
     }
 }
 
 public record DeleteStandupCommand(Guid Id) : ICommand<bool>;
 
-public class DeleteStandupCommandHandler(IAppDbContext db) : ICommandHandler<DeleteStandupCommand, bool>
+public class DeleteStandupCommandHandler(IAppDbContext dbContext) : ICommandHandler<DeleteStandupCommand, bool>
 {
-    public async Task<bool> HandleAsync(DeleteStandupCommand command, CancellationToken ct = default)
+    public async Task<bool> HandleAsync(DeleteStandupCommand command, CancellationToken cancellationToken = default)
     {
-        var item = await db.DailyStandups.FindAsync([command.Id], ct);
+        var item = await dbContext.DailyStandups.FindAsync([command.Id], cancellationToken);
         if (item == null) return false;
 
-        db.DailyStandups.Remove(item);
-        await db.SaveChangesAsync(ct);
+        dbContext.DailyStandups.Remove(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
 }
 
 public record ClearAllStandupsCommand : ICommand<int>;
 
-public class ClearAllStandupsCommandHandler(IAppDbContext db) : ICommandHandler<ClearAllStandupsCommand, int>
+public class ClearAllStandupsCommandHandler(IAppDbContext dbContext) : ICommandHandler<ClearAllStandupsCommand, int>
 {
-    public async Task<int> HandleAsync(ClearAllStandupsCommand command, CancellationToken ct = default)
+    public async Task<int> HandleAsync(ClearAllStandupsCommand command, CancellationToken cancellationToken = default)
     {
-        return await db.DailyStandups.ExecuteDeleteAsync(ct);
+        return await dbContext.DailyStandups.ExecuteDeleteAsync(cancellationToken);
     }
 }

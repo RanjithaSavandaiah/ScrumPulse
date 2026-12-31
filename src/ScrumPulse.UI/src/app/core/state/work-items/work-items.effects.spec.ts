@@ -54,16 +54,16 @@ describe('WorkItemsEffects', () => {
   it('loadWorkItems$ should dispatch loadWorkItemsSuccess on HTTP success', (done) => {
     const mockItems: WorkItem[] = [baseItem];
 
-    actions$ = of(WorkItemActions.loadWorkItems({}));
+    actions$ = of(WorkItemActions.loadWorkItems());
 
     effects.loadWorkItems$.subscribe(action => {
       expect(action).toEqual(WorkItemActions.loadWorkItemsSuccess({ items: mockItems }));
       done();
     });
 
-    const req = httpMock.expectOne('/api/workitems');
-    expect(req.request.method).toBe('GET');
-    req.flush(mockItems);
+    const request = httpMock.expectOne('/api/workitems');
+    expect(request.request.method).toBe('GET');
+    request.flush(mockItems);
   });
 
   it('createWorkItem$ should dispatch createWorkItemSuccess on HTTP POST', (done) => {
@@ -79,16 +79,16 @@ describe('WorkItemsEffects', () => {
       estimatedHours: 8
     };
 
-    actions$ = of(WorkItemActions.createWorkItem({ item: newItem }));
+    actions$ = of(WorkItemActions.createWorkItem({ item: newItem as never }));
 
     effects.createWorkItem$.subscribe(action => {
       expect(action).toEqual(WorkItemActions.createWorkItemSuccess({ item: newItem }));
       done();
     });
 
-    const req = httpMock.expectOne('/api/workitems');
-    expect(req.request.method).toBe('POST');
-    req.flush(newItem);
+    const request = httpMock.expectOne('/api/workitems');
+    expect(request.request.method).toBe('POST');
+    request.flush(newItem);
   });
 
   it('advanceStage$ should dispatch advanceWorkItemStageSuccess on HTTP POST /advance-stage', (done) => {
@@ -104,10 +104,10 @@ describe('WorkItemsEffects', () => {
       done();
     });
 
-    const req = httpMock.expectOne('/api/workitems/wi-1/advance-stage');
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ targetStatus: 'PrCreated' });
-    req.flush(advancedItem);
+    const request = httpMock.expectOne('/api/workitems/wi-1/advance-stage');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ targetStatus: 'PrCreated' });
+    request.flush(advancedItem);
   });
 
   it('deleteWorkItem$ should dispatch deleteWorkItemSuccess on HTTP DELETE', (done) => {
@@ -120,8 +120,8 @@ describe('WorkItemsEffects', () => {
       done();
     });
 
-    const req = httpMock.expectOne(`/api/workitems/${itemId}`);
-    expect(req.request.method).toBe('DELETE');
-    req.flush({});
+    const request = httpMock.expectOne(`/api/workitems/${itemId}`);
+    expect(request.request.method).toBe('DELETE');
+    request.flush({});
   });
 });

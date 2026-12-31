@@ -4,43 +4,25 @@ using Microsoft.EntityFrameworkCore;
 using ScrumPulse.AI.Strategies;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Common;
+using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Retrieves delivery metrics from the database for the agents to reason over.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Aggregation happens in SQL rather than in memory. The previous implementation pulled whole
-/// tables back with <c>ToListAsync</c> and then summed and averaged them with LINQ to Objects,
-/// so building one member's context transferred every work item, leave record and standup the
-/// squad had ever produced. Counting in the database keeps the transfer to a single row of
-/// numbers, which matters on a free Postgres tier where the connection is the bottleneck.
-/// </para>
-/// <para>
-/// Every query here runs through the tenant query filter on the DbContext, so it is
-/// automatically scoped to the requesting session's squad.
-/// </para>
-/// </remarks>
 public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliveryMetricsRetriever
 {
-    /// <summary>Response target for a blocker, in hours, before it counts as breaching SLA.</summary>
-    private const double BlockerSlaHours = 8;
-
     /// <inheritdoc />
-    public async Task<InsightContext> BuildMemberContextAsync(Guid memberId, CancellationToken ct = default)
+    public async Task<InsightContext> BuildMemberContextAsync(Guid memberId, CancellationToken cancellationToken = default)
     {
         var memberName = await dbContext.TeamMembers
             .AsNoTracking()
             .Where(member => member.Id == memberId)
             .Select(member => member.Name)
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         var memberWorkItems = await dbContext.WorkItems
             .AsNoTracking()
             .Include(workItem => workItem.Sprint)
             .Where(workItem => workItem.AssigneeId == memberId)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         var totalAssigned = memberWorkItems.Count;
         var completed = memberWorkItems.Count(workItem => workItem.Status == WorkItemStatus.Done);
@@ -63,20 +45,20 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
         var approvedLeaves = await dbContext.TeamLeaves
             .AsNoTracking()
             .Where(leave => leave.TeamMemberId == memberId && leave.IsApproved)
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         var approvedLeaveDays = approvedLeaves.Sum(leave => leave.TotalDays);
 
         var standupCount = await dbContext.DailyStandups
             .AsNoTracking()
-            .CountAsync(standup => standup.TeamMemberId == memberId, ct);
+            .CountAsync(standup => standup.TeamMemberId == memberId, cancellationToken);
 
         var techTalksGiven = await dbContext.TechTalkLogs
             .AsNoTracking()
-            .CountAsync(talk => talk.PresenterId == memberId, ct);
+            .CountAsync(talk => talk.PresenterId == memberId, cancellationToken);
 
         var kudosReceived = await dbContext.KudosCards
             .AsNoTracking()
-            .CountAsync(kudos => kudos.ReceiverId == memberId, ct);
+            .CountAsync(kudos => kudos.ReceiverId == memberId, cancellationToken);
 
         var latestFeedback = await dbContext.Monthly1on1Feedbacks
             .AsNoTracking()
@@ -88,7 +70,7 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
                 feedback.SmRating,
                 feedback.ActionItems
             })
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         return new InsightContext
         {
@@ -100,7 +82,7 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             AvgDevCycleHours = avgDevCycleHours,
             AvgReviewLatencyHours = avgReviewLatencyHours,
             TotalLeaveDays = approvedLeaveDays,
-            NetCapacityHours = await CalculateNetCapacityHoursAsync(approvedLeaveDays, ct),
+            NetCapacityHours = await CalculateNetCapacityHoursAsync(approvedLeaves, cancellationToken),
             StandupCount = standupCount,
             TechTalksGiven = techTalksGiven,
             KudosReceived = kudosReceived,
@@ -111,7 +93,7 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
     }
 
     /// <inheritdoc />
-    public async Task<InsightContext> BuildSprintContextAsync(Guid sprintId, CancellationToken ct = default)
+    public async Task<InsightContext> BuildSprintContextAsync(Guid sprintId, CancellationToken cancellationToken = default)
     {
         var sprint = await dbContext.Sprints
             .AsNoTracking()
@@ -120,39 +102,39 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             {
                 candidate.Name,
                 candidate.CommittedStoryPoints,
-                candidate.ConfidenceScore
+                candidate.ConfidenceScore,
+                candidate.StartDate,
+                candidate.EndDate
             })
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         var deliveredPoints = await dbContext.WorkItems
             .AsNoTracking()
             .Where(workItem => workItem.SprintId == sprintId && workItem.Status == WorkItemStatus.Done)
-            .SumAsync(workItem => (int?)workItem.StoryPoints, ct) ?? 0;
+            .SumAsync(workItem => (int?)workItem.StoryPoints, cancellationToken) ?? 0;
 
         var activeBlockers = await dbContext.Blockers
             .AsNoTracking()
-            // Filtering on ResolvedAtUtc rather than the IsResolved property: IsResolved is
-            // computed in C# and has no column, so EF cannot translate it and the query would
-            // throw at runtime.
-            .CountAsync(blocker => blocker.SprintId == sprintId && blocker.ResolvedAtUtc == null, ct);
+            // IsResolved is computed and cannot be used in a query.
+            .CountAsync(blocker => blocker.SprintId == sprintId && blocker.ResolvedAtUtc == null, cancellationToken);
 
-        var sprintLeaves = await dbContext.TeamLeaves
-            .AsNoTracking()
-            .Where(leave => leave.IsApproved)
-            .ToListAsync(ct);
-        var leaveDays = sprintLeaves.Sum(leave => leave.TotalDays);
+        var leaveDays = 0.0;
+        if (sprint is not null)
+        {
+            var sprintStart = sprint.StartDate.Date;
+            var dayAfterSprint = sprint.EndDate.Date.AddDays(1);
 
-        var morale = await dbContext.Monthly1on1Feedbacks
-            .AsNoTracking()
-            .GroupBy(_ => 1)
-            .Select(group => new
-            {
-                AvgHappiness = group.Average(feedback => (double?)feedback.HappinessIndex) ?? 0,
-                AvgSmRating = group.Average(feedback => (double?)feedback.SmRating) ?? 0
-            })
-            .FirstOrDefaultAsync(ct);
+            var sprintLeaves = await dbContext.TeamLeaves
+                .AsNoTracking()
+                .Where(leave => leave.IsApproved
+                    && leave.StartDate < dayAfterSprint
+                    && leave.EndDate >= sprintStart)
+                .ToListAsync(cancellationToken);
 
-        var techTalks = await dbContext.TechTalkLogs.AsNoTracking().CountAsync(ct);
+            leaveDays = sprintLeaves.Sum(leave => leave.WorkingDaysWithin(sprint.StartDate, sprint.EndDate));
+        }
+
+        var techTalks = await dbContext.TechTalkLogs.AsNoTracking().CountAsync(cancellationToken);
 
         return new InsightContext
         {
@@ -163,14 +145,12 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             ConfidenceScore = sprint?.ConfidenceScore ?? 0,
             ActiveBlockers = activeBlockers,
             TotalLeaveDays = leaveDays,
-            AvgTeamHappiness = morale?.AvgHappiness ?? 0,
-            AvgSmRating = morale?.AvgSmRating ?? 0,
             TotalTechTalks = techTalks
         };
     }
 
     /// <inheritdoc />
-    public async Task<InsightContext> BuildPortfolioContextAsync(CancellationToken ct = default)
+    public async Task<InsightContext> BuildPortfolioContextAsync(CancellationToken cancellationToken = default)
     {
         var workItems = await dbContext.WorkItems
             .AsNoTracking()
@@ -185,7 +165,7 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
                 EscapedDefects = group.Count(workItem =>
                     workItem.Type == WorkItemType.Bug && workItem.IsEscapedDefect)
             })
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         var blockers = await dbContext.Blockers
             .AsNoTracking()
@@ -195,11 +175,11 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
                 Total = group.Count(),
                 Resolved = group.Count(blocker => blocker.ResolvedAtUtc != null)
             })
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         return new InsightContext
         {
-            SprintsCount = await dbContext.Sprints.AsNoTracking().CountAsync(ct),
+            SprintsCount = await dbContext.Sprints.AsNoTracking().CountAsync(cancellationToken),
             TotalWorkItems = workItems?.Total ?? 0,
             CompletedItems = workItems?.Completed ?? 0,
             TotalStoryPoints = workItems?.StoryPoints ?? 0,
@@ -207,47 +187,45 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             TotalBlockers = blockers?.Total ?? 0,
             ResolvedBlockers = blockers?.Resolved ?? 0,
             ActiveBlockers = (blockers?.Total ?? 0) - (blockers?.Resolved ?? 0),
-            TotalKudos = await dbContext.KudosCards.AsNoTracking().CountAsync(ct),
-            TotalTechTalks = await dbContext.TechTalkLogs.AsNoTracking().CountAsync(ct)
+            TotalKudos = await dbContext.KudosCards.AsNoTracking().CountAsync(cancellationToken),
+            TotalTechTalks = await dbContext.TechTalkLogs.AsNoTracking().CountAsync(cancellationToken)
         };
     }
 
     /// <inheritdoc />
-    public async Task<InsightContext?> BuildActiveSprintContextAsync(CancellationToken ct = default)
+    public async Task<InsightContext?> BuildActiveSprintContextAsync(CancellationToken cancellationToken = default)
     {
         var activeSprintId = await dbContext.Sprints
             .AsNoTracking()
             .Where(sprint => sprint.IsActive)
             .Select(sprint => (Guid?)sprint.Id)
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         return activeSprintId is null
             ? null
-            : await BuildSprintContextAsync(activeSprintId.Value, ct);
+            : await BuildSprintContextAsync(activeSprintId.Value, cancellationToken);
     }
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<BlockerSummary>> GetOpenBlockersAsync(
         int maximumResults,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
         var openBlockers = await dbContext.Blockers
             .AsNoTracking()
-            // ResolvedAtUtc rather than the IsResolved property: IsResolved is computed in C#
-            // and has no column, so EF cannot translate it into SQL.
+            // IsResolved is computed and cannot be used in a query.
             .Where(blocker => blocker.ResolvedAtUtc == null)
             .OrderBy(blocker => blocker.RaisedAtUtc)
             .Take(maximumResults)
             .Select(blocker => new
             {
-                blocker.Title,
                 blocker.Category,
                 blocker.RaisedAtUtc,
                 blocker.SlaHoursLimit
             })
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return
         [
@@ -256,7 +234,6 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
                 var hoursWaiting = (now - blocker.RaisedAtUtc).TotalHours;
 
                 return new BlockerSummary(
-                    blocker.Title,
                     blocker.Category.ToString(),
                     Math.Round(hoursWaiting, 1),
                     hoursWaiting > blocker.SlaHoursLimit);
@@ -265,40 +242,24 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
     }
 
     /// <inheritdoc />
-    public async Task<MemberReference?> FindMemberByNameAsync(
-        string partialName,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(partialName))
-        {
-            return null;
-        }
-
-        var searchTerm = partialName.Trim();
-
-        var match = await dbContext.TeamMembers
+    public async Task<IReadOnlyList<string>> GetMemberNamesAsync(CancellationToken cancellationToken = default) =>
+        await dbContext.TeamMembers
             .AsNoTracking()
-            .Where(member => EF.Functions.Like(member.Name, $"%{searchTerm}%"))
-            .Select(member => new { member.Id, member.Name })
-            .FirstOrDefaultAsync(ct);
-
-        return match is null ? null : new MemberReference(match.Id, match.Name);
-    }
+            .Select(member => member.Name)
+            .ToListAsync(cancellationToken);
 
     /// <summary>
-    /// Works out how many hours a member has left in the active sprint after approved leave.
+    /// Hours a member has left in the active sprint after leave. Zero without a sprint, shown as "not measurable".
     /// </summary>
-    /// <remarks>
-    /// Returns zero when no sprint is active, which the prompt renders as "not measurable"
-    /// rather than implying the member has no capacity at all.
-    /// </remarks>
-    private async Task<double> CalculateNetCapacityHoursAsync(double approvedLeaveDays, CancellationToken ct)
+    private async Task<double> CalculateNetCapacityHoursAsync(
+        IReadOnlyList<TeamLeave> approvedLeaves,
+        CancellationToken cancellationToken)
     {
         var activeSprint = await dbContext.Sprints
             .AsNoTracking()
             .Where(sprint => sprint.IsActive)
             .Select(sprint => new { sprint.StartDate, sprint.EndDate, sprint.DailyWorkingHours })
-            .FirstOrDefaultAsync(ct);
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (activeSprint is null || activeSprint.DailyWorkingHours <= 0)
         {
@@ -309,6 +270,9 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             activeSprint.StartDate,
             activeSprint.EndDate);
 
-        return Math.Max(0, (workingDays - approvedLeaveDays) * activeSprint.DailyWorkingHours);
+        var leaveDays = approvedLeaves.Sum(leave =>
+            leave.WorkingDaysWithin(activeSprint.StartDate, activeSprint.EndDate));
+
+        return Math.Max(0, (workingDays - leaveDays) * activeSprint.DailyWorkingHours);
     }
 }

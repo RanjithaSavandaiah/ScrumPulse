@@ -1,23 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { DemoModeService } from './demo-mode.service';
 
-/**
- * Persistent notice shown while the demo is running.
- *
- * Two jobs. It stops anyone mistaking the fictional squad for real data - important when the
- * numbers look plausible and the names do not obviously read as invented. And it explains in
- * advance why saving is refused, so a visitor who tries to add a work item understands the
- * result rather than concluding the product is broken.
- *
- * Renders nothing outside demo mode or outside application workspace screens.
- */
+/** Tells visitors that they are looking at sample data. */
 @Component({
   selector: 'app-demo-banner',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (demoMode.isActive() && isAppRoute()) {
       <div class="demo-banner" role="status">
@@ -49,7 +38,7 @@ import { DemoModeService } from './demo-mode.service';
         font-weight: 700;
         letter-spacing: 0.04em;
         text-transform: uppercase;
-        color: var(--accent-warning);
+        color: var(--warning-text);
         background: color-mix(in srgb, var(--accent-warning) 20%, transparent);
         border-radius: var(--radius-full);
       }
@@ -98,19 +87,17 @@ export class DemoBannerComponent {
 
   private readonly currentUrl = toSignal(
     this.router.events.pipe(
-      filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-      map((e) => e.urlAfterRedirects || e.url)
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects)
     ),
     { initialValue: this.router.url }
   );
 
   protected readonly isAppRoute = computed(() => {
-    const url = this.currentUrl() ?? '';
-    const cleanPath = url.split('?')[0].split('#')[0];
+    const cleanPath = this.currentUrl().split('?')[0].split('#')[0];
     return cleanPath.startsWith('/app') || cleanPath === '/dashboard';
   });
 
-  /** Leaves demo mode and returns to the public home page. */
   protected exitDemo(): void {
     this.demoMode.disable();
     void this.router.navigate(['/']);

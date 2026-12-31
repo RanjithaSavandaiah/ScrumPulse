@@ -16,18 +16,16 @@ public record GetLeavesQuery(
     DateTime? EndDate = null
 ) : IQuery<IEnumerable<TeamLeaveDto>>;
 
-public class GetLeavesQueryHandler(IAppDbContext db) : IQueryHandler<GetLeavesQuery, IEnumerable<TeamLeaveDto>>
+public class GetLeavesQueryHandler(IAppDbContext dbContext) : IQueryHandler<GetLeavesQuery, IEnumerable<TeamLeaveDto>>
 {
     private const int MinValidCalendarYear = 2000;
     private const int MinCalendarMonth = 1;
     private const int MaxCalendarMonth = 12;
 
-    public async Task<IEnumerable<TeamLeaveDto>> HandleAsync(GetLeavesQuery query, CancellationToken ct = default)
+    public async Task<IEnumerable<TeamLeaveDto>> HandleAsync(GetLeavesQuery query, CancellationToken cancellationToken = default)
     {
-        var dbQuery = db.TeamLeaves
-            .IgnoreQueryFilters()
+        var dbQuery = dbContext.TeamLeaves
             .Include(leave => leave.TeamMember)
-            .Where(teamLeave => teamLeave.IsDeleted != true)
             .AsQueryable();
 
         if (query.MemberId.HasValue)
@@ -55,36 +53,22 @@ public class GetLeavesQueryHandler(IAppDbContext db) : IQueryHandler<GetLeavesQu
         var list = await dbQuery
             .OrderByDescending(leave => leave.StartDate)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return list.ToDtos();
     }
 }
 
-public record GetLeaveByIdQuery(Guid Id) : IQuery<TeamLeaveDto?>;
-
-public class GetLeaveByIdQueryHandler(IAppDbContext db) : IQueryHandler<GetLeaveByIdQuery, TeamLeaveDto?>
-{
-    public async Task<TeamLeaveDto?> HandleAsync(GetLeaveByIdQuery query, CancellationToken ct = default)
-    {
-        var leave = await db.TeamLeaves
-            .Include(l => l.TeamMember)
-            .FirstOrDefaultAsync(l => l.Id == query.Id, ct);
-
-        return leave?.ToDto();
-    }
-}
-
 public record SubmitLeaveCommand(SubmitLeaveRequest Request, string? CurrentUser = null) : ICommand<Result<TeamLeaveDto>>;
 
-public class SubmitLeaveCommandHandler(IAppDbContext db) : ICommandHandler<SubmitLeaveCommand, Result<TeamLeaveDto>>
+public class SubmitLeaveCommandHandler(IAppDbContext dbContext) : ICommandHandler<SubmitLeaveCommand, Result<TeamLeaveDto>>
 {
-    public async Task<Result<TeamLeaveDto>> HandleAsync(SubmitLeaveCommand command, CancellationToken ct = default)
+    public async Task<Result<TeamLeaveDto>> HandleAsync(SubmitLeaveCommand command, CancellationToken cancellationToken = default)
     {
         var request = command.Request;
         if (request.TeamMemberId == Guid.Empty)
         {
-            return Result<TeamLeaveDto>.Failure("Please select a squad member", "BAD_REQUEST");
+            return new Invalid("Please select a squad member");
         }
 
         var startDate = DateTime.SpecifyKind(request.StartDate, DateTimeKind.Utc);
@@ -109,13 +93,13 @@ public class SubmitLeaveCommandHandler(IAppDbContext db) : ICommandHandler<Submi
             UpdatedBy = creator
         };
 
-        db.TeamLeaves.Add(leave);
-        await db.SaveChangesAsync(ct);
+        dbContext.TeamLeaves.Add(leave);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, ct);
+        var member = await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
         leave.TeamMember = member;
 
-        return Result<TeamLeaveDto>.Success(leave.ToDto());
+        return leave.ToDto();
     }
 
     public static LeaveCategory ParseLeaveCategory(string? input) => input?.Trim() switch
@@ -129,12 +113,12 @@ public class SubmitLeaveCommandHandler(IAppDbContext db) : ICommandHandler<Submi
 
 public record UpdateLeaveCommand(Guid Id, SubmitLeaveRequest Request, string? CurrentUser = null) : ICommand<Result<TeamLeaveDto>>;
 
-public class UpdateLeaveCommandHandler(IAppDbContext db) : ICommandHandler<UpdateLeaveCommand, Result<TeamLeaveDto>>
+public class UpdateLeaveCommandHandler(IAppDbContext dbContext) : ICommandHandler<UpdateLeaveCommand, Result<TeamLeaveDto>>
 {
-    public async Task<Result<TeamLeaveDto>> HandleAsync(UpdateLeaveCommand command, CancellationToken ct = default)
+    public async Task<Result<TeamLeaveDto>> HandleAsync(UpdateLeaveCommand command, CancellationToken cancellationToken = default)
     {
-        var leave = await db.TeamLeaves.FindAsync([command.Id], ct);
-        if (leave == null) return Result<TeamLeaveDto>.Failure("Leave not found", "NOT_FOUND");
+        var leave = await dbContext.TeamLeaves.FindAsync([command.Id], cancellationToken);
+        if (leave == null) return new Missing("Leave not found");
 
         var request = command.Request;
         var startDate = DateTime.SpecifyKind(request.StartDate, DateTimeKind.Utc);
@@ -153,31 +137,27 @@ public class UpdateLeaveCommandHandler(IAppDbContext db) : ICommandHandler<Updat
         leave.LeaveSlot = Enum.TryParse<LeaveSlotType>(request.LeaveSlot, true, out var slot) ? slot : LeaveSlotType.FullDay;
         if (!string.IsNullOrWhiteSpace(request.Location)) leave.Location = request.Location.Trim();
         leave.UpdatedBy = updater;
-        if (string.IsNullOrWhiteSpace(leave.CreatedBy))
-        {
-            leave.CreatedBy = updater;
-        }
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(existingMember => existingMember.Id == request.TeamMemberId, ct);
+        var member = await dbContext.TeamMembers.FirstOrDefaultAsync(existingMember => existingMember.Id == request.TeamMemberId, cancellationToken);
         leave.TeamMember = member;
 
-        return Result<TeamLeaveDto>.Success(leave.ToDto());
+        return leave.ToDto();
     }
 }
 
 public record DeleteLeaveCommand(Guid Id) : ICommand<bool>;
 
-public class DeleteLeaveCommandHandler(IAppDbContext db) : ICommandHandler<DeleteLeaveCommand, bool>
+public class DeleteLeaveCommandHandler(IAppDbContext dbContext) : ICommandHandler<DeleteLeaveCommand, bool>
 {
-    public async Task<bool> HandleAsync(DeleteLeaveCommand command, CancellationToken ct = default)
+    public async Task<bool> HandleAsync(DeleteLeaveCommand command, CancellationToken cancellationToken = default)
     {
-        var leave = await db.TeamLeaves.FindAsync([command.Id], ct);
+        var leave = await dbContext.TeamLeaves.FindAsync([command.Id], cancellationToken);
         if (leave == null) return false;
 
-        db.TeamLeaves.Remove(leave);
-        await db.SaveChangesAsync(ct);
+        dbContext.TeamLeaves.Remove(leave);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
 }

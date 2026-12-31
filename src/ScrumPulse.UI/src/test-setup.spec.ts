@@ -1,5 +1,4 @@
-// Global test sentinel: intercepts any console.warn or console.error during Angular unit tests
-// and fails the test if any unhandled error or warning is introduced.
+// Fails a test that logs an unexpected warning or error.
 
 let capturedConsoleErrors: string[] = [];
 let capturedConsoleWarnings: string[] = [];

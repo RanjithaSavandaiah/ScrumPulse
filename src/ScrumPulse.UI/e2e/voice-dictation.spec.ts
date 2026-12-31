@@ -1,17 +1,6 @@
-import { expect, test, Page } from '@playwright/test';
+import { expect, test, Page } from './test';
+import { unlockScrumMaster } from './helpers';
 
-/**
- * Covers the voice control in a real browser.
- *
- * Unit tests can prove the routing and the text handling, but three things only exist in a
- * browser: whether the control is actually reachable on the page, whether the consent gate
- * stands between a click and a recording, and whether the recogniser the live path depends on
- * is present at all. The last one matters because a silent absence would quietly push every
- * dictation back onto the recorded path and the transcription quota.
- *
- * No real audio is captured. Granting the permission and asserting on the control's own state
- * is as far as this can go without a microphone attached to the runner.
- */
 test.describe('Voice dictation', () => {
   const captureBar = '.voice-bar';
   const consentDialog = '.consent-box';
@@ -19,6 +8,14 @@ test.describe('Voice dictation', () => {
   async function openDashboard(page: Page): Promise<void> {
     await page.goto('/app');
     await page.waitForLoadState('networkidle');
+  }
+
+  async function openDictationField(page: Page): Promise<void> {
+    await page.goto('/app', { waitUntil: 'domcontentloaded' });
+    await unlockScrumMaster(page);
+    await page.locator('.tab-btn', { hasText: 'Blocker' }).click();
+    await page.locator('.blockers-section .section-header button', { hasText: 'Log Blocker' }).click();
+    await expect(page.locator('[voiceInput]').first()).toBeVisible();
   }
 
   test('the control is hidden on marketing and theory pages', async ({ page }) => {
@@ -38,8 +35,6 @@ test.describe('Voice dictation', () => {
   });
 
   test('the browser exposes the live recogniser the fast path needs', async ({ page }) => {
-    // If this ever fails, dictation still works but silently falls back to recording every
-    // phrase, which spends the free transcription budget the standup transcript needs.
     await openDashboard(page);
 
     const hasRecogniser = await page.evaluate(
@@ -50,8 +45,6 @@ test.describe('Voice dictation', () => {
   });
 
   test('dictation is offered only once a field is chosen', async ({ page }) => {
-    // Dictating with nothing focused would write into nowhere, so the control says so rather
-    // than accepting a click and doing nothing visible.
     await openDashboard(page);
 
     const dictateButton = page.locator(`${captureBar} button`, { hasText: 'Dictate' });
@@ -60,11 +53,9 @@ test.describe('Voice dictation', () => {
   });
 
   test('focusing a field names it as the destination', async ({ page }) => {
-    await openDashboard(page);
+    await openDictationField(page);
 
     const dictationField = page.locator('[voiceInput]').first();
-    const fieldCount = await page.locator('[voiceInput]').count();
-    test.skip(fieldCount === 0, 'No dictation-enabled field on the dashboard');
 
     await dictationField.focus();
 
@@ -73,8 +64,6 @@ test.describe('Voice dictation', () => {
   });
 
   test('capturing a call asks before anything is recorded', async ({ page }) => {
-    // Recording colleagues sends their voices to a transcription service. The gate is the
-    // thing that keeps that from happening on a single accidental click.
     await openDashboard(page);
 
     await page.locator(`${captureBar} button`, { hasText: 'Capture call' }).click();
@@ -84,8 +73,6 @@ test.describe('Voice dictation', () => {
   });
 
   test('the consent dialog names the share option that actually carries audio', async ({ page }) => {
-    // Picking "Window" is the single most common way this fails, because Chrome and Edge
-    // cannot capture audio from a window on any platform.
     await openDashboard(page);
     await page.locator(`${captureBar} button`, { hasText: 'Capture call' }).click();
 
@@ -121,14 +108,10 @@ test.describe('Voice dictation', () => {
   });
 
   test('a live recording is visibly marked', async ({ page, context }) => {
-    // Anyone glancing at the screen during a share must be able to tell that the microphone
-    // is open. A recording indicator that only the person who started it knows about is the
-    // kind of thing that ends up in a complaint.
     await context.grantPermissions(['microphone']);
-    await openDashboard(page);
+    await openDictationField(page);
 
     const dictationField = page.locator('[voiceInput]').first();
-    test.skip((await page.locator('[voiceInput]').count()) === 0, 'No dictation-enabled field');
 
     await dictationField.focus();
     await page.locator(`${captureBar} button`, { hasText: 'Dictate' }).click();
@@ -140,8 +123,7 @@ test.describe('Voice dictation', () => {
 
   test('stopping returns the control to its resting state', async ({ page, context }) => {
     await context.grantPermissions(['microphone']);
-    await openDashboard(page);
-    test.skip((await page.locator('[voiceInput]').count()) === 0, 'No dictation-enabled field');
+    await openDictationField(page);
 
     await page.locator('[voiceInput]').first().focus();
     await page.locator(`${captureBar} button`, { hasText: 'Dictate' }).click();
@@ -152,30 +134,38 @@ test.describe('Voice dictation', () => {
   });
 
   test('a refused microphone is explained rather than failing silently', async ({ page }) => {
-    await page.context().clearPermissions();
-    await openDashboard(page);
-    test.skip((await page.locator('[voiceInput]').count()) === 0, 'No dictation-enabled field');
+    // Headless Chromium never refuses, so the recogniser is replaced.
+    await page.addInitScript(() => {
+      class RefusingRecognition {
+        continuous = false;
+        interimResults = false;
+        lang = '';
+        onresult: unknown = null;
+        onend: (() => void) | null = null;
+        onerror: ((event: { error: string }) => void) | null = null;
+        start(): void {
+          setTimeout(() => {
+            this.onerror?.({ error: 'not-allowed' });
+            this.onend?.();
+          }, 50);
+        }
+        stop(): void { this.onend?.(); }
+        abort(): void { this.onend?.(); }
+      }
+      const browserWindow = window as unknown as Record<string, unknown>;
+      browserWindow['SpeechRecognition'] = RefusingRecognition;
+      browserWindow['webkitSpeechRecognition'] = RefusingRecognition;
+    });
+    await openDictationField(page);
 
     await page.locator('[voiceInput]').first().focus();
     await page.locator(`${captureBar} button`, { hasText: 'Dictate' }).click();
 
-    const error = page.locator('.voice-error');
-
-    // The recogniser may take a moment to report the refusal, and on a runner with no audio
-    // device at all it may not surface one. Either outcome is acceptable; what is not is the
-    // control claiming to be listening when it is not.
-    await page.waitForTimeout(1_000);
-
-    if (await error.isVisible()) {
-      await expect(error).toContainText('Microphone');
-    } else {
-      await expect(page.locator(`${captureBar}.is-live`)).toHaveCount(0);
-    }
+    await expect(page.locator('.voice-error')).toContainText('Microphone');
+    await expect(page.locator(`${captureBar}.is-live`)).toHaveCount(0);
   });
 
   test('the control follows the user across pages', async ({ page }) => {
-    // It lives in the application shell precisely so that it is not re-implemented per screen.
-    // A route that loses it means someone has mounted it in a component instead.
     await openDashboard(page);
     await expect(page.locator(captureBar)).toBeVisible();
 

@@ -5,6 +5,7 @@ import { Store, provideStore } from '@ngrx/store';
 import { of } from 'rxjs';
 import { TeamRosterComponent } from './team-roster.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers, TeamMemberActions, WorkItemActions } from '../../core/state';
 import { TeamMember, WorkItem } from '../../core/models/scrum.models';
 
@@ -37,6 +38,7 @@ describe('TeamRosterComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(TeamRosterComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -58,14 +60,6 @@ describe('TeamRosterComponent', () => {
     expect(component.leadershipCount()).toBe(2);
   });
 
-  it('should toggle add member modal via signal', () => {
-    expect(component.showAddModal()).toBeFalse();
-    component.openAddModal();
-    expect(component.showAddModal()).toBeTrue();
-    expect(component.newMember.role).toBe('Developer');
-    expect(component.newMember.name).toBe('');
-  });
-
   it('should calculate assigned work item count for a member', () => {
     expect(component.getAssignedCount('m1')).toBe(1);
     expect(component.getAssignedCount('m2')).toBe(1);
@@ -73,33 +67,30 @@ describe('TeamRosterComponent', () => {
   });
 
   it('should provide appropriate color tokens for roles', () => {
-    expect(component.getRoleBadgeColor('ScrumMaster')).toBe('var(--accent-warning)');
-    expect(component.getRoleBadgeColor('Developer')).toBe('var(--accent-primary)');
-    expect(component.getRoleBadgeColor('QaEngineer')).toBe('var(--accent-success)');
-    expect(component.getRoleBadgeColor('Cdl')).toBe('var(--accent-purple)');
-    expect(component.getRoleBadgeColor('ProductOwner')).toBe('var(--accent-secondary)');
-    expect(component.getRoleBadgeColor('AgileCoach')).toBe('#ec4899');
+    expect(component.getRoleBadgeColor('ScrumMaster')).toBe('var(--warning-text)');
+    expect(component.getRoleBadgeColor('Developer')).toBe('var(--primary-text)');
+    expect(component.getRoleBadgeColor('QaEngineer')).toBe('var(--success-text)');
+    expect(component.getRoleBadgeColor('Cdl')).toBe('var(--purple-text)');
+    expect(component.getRoleBadgeColor('ProductOwner')).toBe('var(--secondary-text)');
+    expect(component.getRoleBadgeColor('AgileCoach')).toBe('var(--pink-text)');
     expect(component.getRoleBadgeColor('UnknownRole')).toBe('var(--text-secondary)');
   });
 
   it('should handle team and squad association helpers', () => {
-    expect(component.getSquadName(null)).toBe('Unassigned Pool');
-    expect(component.getSquadName('')).toBe('Unassigned Pool');
+    expect(component.getSquadName(null)).toBe('No squad');
+    expect(component.getSquadName('')).toBe('No squad');
 
     expect(component.isMemberInSquad(mockMembers[0], 't1')).toBeTrue();
     expect(component.isMemberInSquad(mockMembers[0], 't2')).toBeFalse();
     expect(component.isMemberInSquad(mockMembers[0], '')).toBeFalse();
   });
 
-  it('should dispatch createTeamMember on valid save and reset form', () => {
+  it('should create the member and close the dialog', () => {
     spyOn(stateService, 'createTeamMember');
 
-    component.openAddModal();
-    component.newMember.name = 'Eve Engineer';
-    component.newMember.role = 'Developer';
-    component.newMember.teamId = 't1';
+    component.showAddModal.set(true);
 
-    component.onSaveMember();
+    component.onSaveMember({ name: 'Eve Engineer', role: 'Developer' });
 
     expect(stateService.createTeamMember).toHaveBeenCalledWith(jasmine.objectContaining({
       name: 'Eve Engineer',
@@ -107,17 +98,6 @@ describe('TeamRosterComponent', () => {
       avatar: 'EE'
     }));
     expect(component.showAddModal()).toBeFalse();
-  });
-
-  it('should not dispatch createTeamMember if name is blank', () => {
-    spyOn(stateService, 'createTeamMember');
-
-    component.openAddModal();
-    component.newMember.name = '   ';
-    component.onSaveMember();
-
-    expect(stateService.createTeamMember).not.toHaveBeenCalled();
-    expect(component.addMemberError()).toBe('Squad member name is mandatory');
   });
 
   it('should handle member deletion workflow', () => {
@@ -139,20 +119,16 @@ describe('TeamRosterComponent', () => {
     spyOn(stateService, 'canEditOrDelete').and.returnValue(true);
     spyOn(stateService, 'assignMemberSquad').and.returnValue(of(mockMembers[0]));
 
-    // Without current team
     component.onLinkMember('m1');
     expect(stateService.assignMemberSquad).not.toHaveBeenCalled();
 
-    // With current team
     stateService.currentTeam.set({ id: 't1', name: 'Alpha Squad' } as any);
     component.onLinkMember('m1');
     expect(stateService.assignMemberSquad).toHaveBeenCalledWith('m1', 't1');
 
-    // Assign explicit squad ID
     component.onAssignSquadId('m1', 't2');
     expect(stateService.assignMemberSquad).toHaveBeenCalledWith('m1', 't2');
 
-    // Assign null squad ID
     component.onAssignSquadId('m1', null);
     expect(stateService.assignMemberSquad).toHaveBeenCalledWith('m1', null);
   });

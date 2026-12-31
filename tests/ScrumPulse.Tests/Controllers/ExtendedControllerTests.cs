@@ -15,7 +15,7 @@ using Xunit;
 
 public class ExtendedControllerTests
 {
-    private static readonly CancellationToken Ct = CancellationToken.None;
+    private static readonly CancellationToken NoCancellation = CancellationToken.None;
 
     private static AppDbContext CreateInMemoryDb()
     {
@@ -26,15 +26,15 @@ public class ExtendedControllerTests
         return new AppDbContext(options);
     }
 
-    private static IMediator CreateMediatorForSprints(AppDbContext db)
+    private static IMediator CreateMediatorForSprints(AppDbContext dbContext)
     {
         var services = new ServiceCollection();
-        services.AddSingleton<IQueryHandler<GetSprintsQuery, IEnumerable<SprintDto>>>(new GetSprintsQueryHandler(db));
-        services.AddSingleton<ICommandHandler<CreateSprintCommand, SprintDto>>(new CreateSprintCommandHandler(db));
-        services.AddSingleton<ICommandHandler<UpdateSprintCommand, SprintDto?>>(new UpdateSprintCommandHandler(db));
-        services.AddSingleton<ICommandHandler<DeleteSprintCommand, bool>>(new DeleteSprintCommandHandler(db));
-        services.AddSingleton<ICommandHandler<ActivateSprintCommand, SprintDto?>>(new ActivateSprintCommandHandler(db));
-        services.AddSingleton<ICommandHandler<UpdateConfidenceCommand, SprintDto?>>(new UpdateConfidenceCommandHandler(db));
+        services.AddSingleton<IQueryHandler<GetSprintsQuery, IEnumerable<SprintDto>>>(new GetSprintsQueryHandler(dbContext));
+        services.AddSingleton<ICommandHandler<CreateSprintCommand, SprintDto>>(new CreateSprintCommandHandler(dbContext));
+        services.AddSingleton<ICommandHandler<UpdateSprintCommand, SprintDto?>>(new UpdateSprintCommandHandler(dbContext));
+        services.AddSingleton<ICommandHandler<DeleteSprintCommand, bool>>(new DeleteSprintCommandHandler(dbContext));
+        services.AddSingleton<ICommandHandler<ActivateSprintCommand, SprintDto?>>(new ActivateSprintCommandHandler(dbContext));
+        services.AddSingleton<ICommandHandler<UpdateConfidenceCommand, SprintDto?>>(new UpdateConfidenceCommandHandler(dbContext));
         return new AppMediator(services.BuildServiceProvider());
     }
 
@@ -49,14 +49,13 @@ public class ExtendedControllerTests
     [Fact]
     public async Task TechHubController_TechDebt_And_TechTalks_FullLifecycle()
     {
-        using var db = CreateInMemoryDb();
-        var controller = new TechHubController(db);
+        using var dbContext = CreateInMemoryDb();
+        var controller = new TechHubController(dbContext);
 
         var presenter = new TeamMember { Id = Guid.NewGuid(), Name = "Dev Presenter", IsActive = true };
-        db.TeamMembers.Add(presenter);
-        await db.SaveChangesAsync();
+        dbContext.TeamMembers.Add(presenter);
+        await dbContext.SaveChangesAsync();
 
-        // 1. Create Tech Debt
         var createDebtRequest = new CreateTechDebtRequest(
             Title: "Upgrade Entity Framework Core to 10.0.1",
             Description: "Utilize compiled query performance enhancements",
@@ -65,12 +64,11 @@ public class ExtendedControllerTests
             PayoffSprintId: null,
             AssigneeId: presenter.Id
         );
-        var createDebtResult = await controller.CreateTechDebt(createDebtRequest, Ct);
+        var createDebtResult = await controller.CreateTechDebt(createDebtRequest, NoCancellation);
         var debtDto = ExtractValue(createDebtResult);
         Assert.Equal("Upgrade Entity Framework Core to 10.0.1", debtDto.Title);
         Assert.Equal(TechDebtSeverity.High, debtDto.Severity);
 
-        // 2. Update Tech Debt
         var updateDebtRequest = new UpdateTechDebtRequest(
             Title: "Upgrade Entity Framework Core to 10.0.1 & Benchmark",
             Description: "Benchmarked memory allocations across endpoints",
@@ -80,21 +78,18 @@ public class ExtendedControllerTests
             PayoffSprintId: null,
             AssigneeId: presenter.Id
         );
-        var updateDebtResult = await controller.UpdateTechDebt(debtDto.Id, updateDebtRequest, Ct);
+        var updateDebtResult = await controller.UpdateTechDebt(debtDto.Id, updateDebtRequest, NoCancellation);
         var updatedDebtDto = ExtractValue(updateDebtResult);
         Assert.Equal(TechDebtSeverity.Critical, updatedDebtDto.Severity);
         Assert.Equal(12, updatedDebtDto.EstimatedHours);
 
-        // 3. Resolve Tech Debt
-        var resolveResult = await controller.ResolveTechDebt(debtDto.Id, new ResolveTechDebtRequest(TechDebtStatus.Resolved), Ct);
+        var resolveResult = await controller.ResolveTechDebt(debtDto.Id, new ResolveTechDebtRequest(TechDebtStatus.Resolved), NoCancellation);
         var resolvedDebtDto = ExtractValue(resolveResult);
         Assert.Equal(TechDebtStatus.Resolved, resolvedDebtDto.Status);
 
-        // 4. Delete Tech Debt
-        var deleteDebtResult = await controller.DeleteTechDebt(debtDto.Id, Ct);
+        var deleteDebtResult = await controller.DeleteTechDebt(debtDto.Id, NoCancellation);
         Assert.IsType<NoContentResult>(deleteDebtResult);
 
-        // 5. Schedule Tech Talk
         var createTalkRequest = new CreateTechTalkRequest(
             Topic: "Playwright End-to-End Automation Strategies",
             PresenterId: presenter.Id,
@@ -103,12 +98,11 @@ public class ExtendedControllerTests
             SlidesUrl: "https://slides.example.com/playwright",
             KeyTakeaways: "Deterministic locators, auto-waiting, and headless execution."
         );
-        var createTalkResult = await controller.CreateTechTalk(createTalkRequest, Ct);
+        var createTalkResult = await controller.CreateTechTalk(createTalkRequest, NoCancellation);
         var talkDto = ExtractValue(createTalkResult);
         Assert.Equal("Playwright End-to-End Automation Strategies", talkDto.Topic);
         Assert.Equal(45, talkDto.DurationMinutes);
 
-        // 6. Update Tech Talk
         var updateTalkRequest = new UpdateTechTalkRequest(
             Topic: "Playwright E2E & Browser Console Sentinels",
             PresenterId: presenter.Id,
@@ -117,27 +111,25 @@ public class ExtendedControllerTests
             SlidesUrl: "https://slides.example.com/playwright-sentinel",
             KeyTakeaways: "Zero console error enforcement in CD pipeline."
         );
-        var updateTalkResult = await controller.UpdateTechTalk(talkDto.Id, updateTalkRequest, Ct);
+        var updateTalkResult = await controller.UpdateTechTalk(talkDto.Id, updateTalkRequest, NoCancellation);
         var updatedTalkDto = ExtractValue(updateTalkResult);
         Assert.Equal(60, updatedTalkDto.DurationMinutes);
         Assert.Contains("Console Sentinels", updatedTalkDto.Topic);
 
-        // 7. Delete Tech Talk
-        var deleteTalkResult = await controller.DeleteTechTalk(talkDto.Id, Ct);
+        var deleteTalkResult = await controller.DeleteTechTalk(talkDto.Id, NoCancellation);
         Assert.IsType<NoContentResult>(deleteTalkResult);
     }
 
     [Fact]
     public async Task MonthlyFeedbackController_Update_And_Delete_Lifecycle()
     {
-        using var db = CreateInMemoryDb();
-        var controller = new MonthlyFeedbackController(db);
+        using var dbContext = CreateInMemoryDb();
+        var controller = new MonthlyFeedbackController(dbContext);
 
         var member = new TeamMember { Id = Guid.NewGuid(), Name = "Kiran Dev", IsActive = true };
-        db.TeamMembers.Add(member);
-        await db.SaveChangesAsync();
+        dbContext.TeamMembers.Add(member);
+        await dbContext.SaveChangesAsync();
 
-        // 1. Submit
         var submitRequest = new SubmitMonthlyFeedbackRequest(
             TeamMemberId: member.Id,
             MonthYear: "2026-09",
@@ -150,11 +142,10 @@ public class ExtendedControllerTests
             ActionItems: "Pair program on microservices",
             NextMonthGoals: "Deliver distributed tenant switcher"
         );
-        var submitResult = await controller.Submit(submitRequest, Ct);
+        var submitResult = await controller.Submit(submitRequest, NoCancellation);
         var feedbackDto = ExtractValue(submitResult);
         Assert.Equal(4, feedbackDto.SmRating);
 
-        // 2. Update
         var updateRequest = new SubmitMonthlyFeedbackRequest(
             TeamMemberId: member.Id,
             MonthYear: "2026-09",
@@ -167,17 +158,16 @@ public class ExtendedControllerTests
             ActionItems: "Pair program on microservices",
             NextMonthGoals: "Deliver distributed tenant switcher"
         );
-        var updateResult = await controller.Update(feedbackDto.Id, updateRequest, Ct);
+        var updateResult = await controller.Update(feedbackDto.Id, updateRequest, NoCancellation);
         var updatedDto = ExtractValue(updateResult);
         Assert.Equal(5, updatedDto.SmRating);
         Assert.Equal(5, updatedDto.HappinessIndex);
         Assert.Contains("Promoted to Squad Lead", updatedDto.ScrumMasterFeedback);
 
-        // 3. Delete
-        var deleteResult = await controller.Delete(feedbackDto.Id, Ct);
+        var deleteResult = await controller.Delete(feedbackDto.Id, NoCancellation);
         Assert.IsType<NoContentResult>(deleteResult);
 
-        var afterDelete = await controller.GetAll(null, Ct);
+        var afterDelete = await controller.GetAll(null, NoCancellation);
         var afterDeleteOk = Assert.IsType<OkObjectResult>(afterDelete.Result);
         var list = Assert.IsAssignableFrom<IEnumerable<MonthlyFeedbackDto>>(afterDeleteOk.Value);
         Assert.Empty(list);
@@ -186,10 +176,9 @@ public class ExtendedControllerTests
     [Fact]
     public async Task SprintsController_Create_Update_And_Delete_Succeed()
     {
-        using var db = CreateInMemoryDb();
-        var controller = new SprintsController(CreateMediatorForSprints(db));
+        using var dbContext = CreateInMemoryDb();
+        var controller = new SprintsController(CreateMediatorForSprints(dbContext));
 
-        // 1. Validation: EndDate < StartDate should return BadRequest
         var invalidRequest = new CreateSprintRequest(
             Name: "Invalid Sprint",
             Goal: "Fail validation",
@@ -201,10 +190,9 @@ public class ExtendedControllerTests
             ConfidenceNotes: "None",
             DailyWorkingHours: 7.5
         );
-        var badResult = await controller.Create(invalidRequest, Ct);
+        var badResult = await controller.Create(invalidRequest, NoCancellation);
         Assert.IsType<BadRequestObjectResult>(badResult.Result);
 
-        // 2. Valid Create
         var validRequest = new CreateSprintRequest(
             Name: "Sprint 42",
             Goal: "Deploy multi-squad resilience pipeline",
@@ -216,12 +204,11 @@ public class ExtendedControllerTests
             ConfidenceNotes: "Team at full capacity",
             DailyWorkingHours: 8.0
         );
-        var createResult = await controller.Create(validRequest, Ct);
+        var createResult = await controller.Create(validRequest, NoCancellation);
         var sprintDto = ExtractValue(createResult);
         Assert.Equal("Sprint 42", sprintDto.Name);
         Assert.True(sprintDto.IsActive);
 
-        // 3. Update Sprint
         var updateRequest = new UpdateSprintRequest(
             Name: "Sprint 42 - Extended",
             Goal: "Deploy multi-squad resilience pipeline and automated E2E gate",
@@ -233,21 +220,20 @@ public class ExtendedControllerTests
             ConfidenceNotes: "All risk mitigations completed",
             DailyWorkingHours: 8.0
         );
-        var updateResult = await controller.Update(sprintDto.Id, updateRequest, Ct);
+        var updateResult = await controller.Update(sprintDto.Id, updateRequest, NoCancellation);
         var updatedDto = ExtractValue(updateResult);
         Assert.Equal("Sprint 42 - Extended", updatedDto.Name);
         Assert.Equal(50, updatedDto.CommittedStoryPoints);
 
-        // 4. Delete Sprint
-        var deleteResult = await controller.Delete(sprintDto.Id, Ct);
+        var deleteResult = await controller.Delete(sprintDto.Id, NoCancellation);
         Assert.IsType<NoContentResult>(deleteResult);
     }
 
     [Fact]
     public async Task SprintsController_Create_WithOnlyNameAndDates_SucceedsWithDefaultGoal()
     {
-        using var db = CreateInMemoryDb();
-        var controller = new SprintsController(CreateMediatorForSprints(db));
+        using var dbContext = CreateInMemoryDb();
+        var controller = new SprintsController(CreateMediatorForSprints(dbContext));
 
         var request = new CreateSprintRequest(
             Name: "Sprint 99",
@@ -255,7 +241,7 @@ public class ExtendedControllerTests
             EndDate: DateTime.UtcNow.AddDays(14)
         );
 
-        var result = await controller.Create(request, Ct);
+        var result = await controller.Create(request, NoCancellation);
         var sprintDto = ExtractValue(result);
 
         Assert.NotNull(sprintDto);
@@ -267,10 +253,9 @@ public class ExtendedControllerTests
     [Fact]
     public async Task TeamMembersController_Create_Update_And_Delete_WorkCorrectly()
     {
-        using var db = CreateInMemoryDb();
-        var controller = new TeamMembersController(db);
+        using var dbContext = CreateInMemoryDb();
+        var controller = new TeamMembersController(dbContext);
 
-        // 1. Create Team Member
         var createRequest = new CreateTeamMemberRequest(
             Name: "Siddharth Rao",
             Email: "siddharth.rao@scrumpulse.com",
@@ -281,12 +266,11 @@ public class ExtendedControllerTests
             ActiveWipLimit: 3,
             TeamId: null
         );
-        var createResult = await controller.Create(createRequest, Ct);
+        var createResult = await controller.Create(createRequest, NoCancellation);
         var memberDto = ExtractValue(createResult);
         Assert.Equal("Siddharth Rao", memberDto.Name);
         Assert.Equal(RoleType.Developer, memberDto.Role);
 
-        // 2. Update Member
         var updateRequest = new UpdateTeamMemberRequest(
             Name: "Siddharth Rao (Lead)",
             Email: "siddharth.rao@scrumpulse.com",
@@ -297,13 +281,12 @@ public class ExtendedControllerTests
             ActiveWipLimit: 4,
             TeamId: null
         );
-        var updateResult = await controller.Update(memberDto.Id, updateRequest, Ct);
+        var updateResult = await controller.Update(memberDto.Id, updateRequest, NoCancellation);
         var updatedDto = ExtractValue(updateResult);
         Assert.Equal("Siddharth Rao (Lead)", updatedDto.Name);
         Assert.Equal(RoleType.ScrumMaster, updatedDto.Role);
 
-        // 3. Delete Member
-        var deleteResult = await controller.Delete(memberDto.Id, Ct);
+        var deleteResult = await controller.Delete(memberDto.Id, NoCancellation);
         Assert.IsType<NoContentResult>(deleteResult);
     }
 }

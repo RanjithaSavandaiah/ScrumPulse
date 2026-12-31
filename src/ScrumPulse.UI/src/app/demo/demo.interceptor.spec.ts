@@ -1,20 +1,10 @@
 import { HttpClient, HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
-import {
-  HttpTestingController,
-  provideHttpClientTesting
-} from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { demoInterceptor } from './demo.interceptor';
 import { DemoModeService } from './demo-mode.service';
 
-/**
- * Covers the boundary that keeps the public demo safe.
- *
- * Two properties matter. While demo mode is on, no request may reach the real API - a leak
- * would mean a stranger's browser reading or writing live squad data. While it is off, the
- * interceptor must be completely transparent, or every normal user silently gets fixtures.
- */
 describe('demoInterceptor', () => {
   let httpClient: HttpClient;
   let httpMock: HttpTestingController;
@@ -63,7 +53,6 @@ describe('demoInterceptor', () => {
     it('serves fixtures without reaching the API', async () => {
       const members = await firstValueFrom(httpClient.get<unknown[]>('/api/teammembers'));
 
-      // verify() in afterEach fails if anything reached the backend.
       expect(members.length).toBeGreaterThan(0);
     });
 
@@ -75,8 +64,6 @@ describe('demoInterceptor', () => {
     });
 
     it('refuses writes rather than appearing to accept them', async () => {
-      // Silently discarding a write is more confusing than refusing it: the user watches
-      // their change vanish on the next refresh with no explanation.
       await expectAsync(
         firstValueFrom(httpClient.post('/api/standups', { todayPlan: 'x' }))
       ).toBeRejected();
@@ -118,8 +105,7 @@ describe('demoInterceptor', () => {
       demoMode.enable();
       expect(demoMode.isActive()).toBeTrue();
 
-      // A fresh injector reads the same session storage, which is what keeps demo mode
-      // active while the visitor moves between tabs inside the application.
+      // A new injector reads the same session storage.
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         providers: [provideHttpClient(withInterceptors([demoInterceptor])), provideHttpClientTesting()]

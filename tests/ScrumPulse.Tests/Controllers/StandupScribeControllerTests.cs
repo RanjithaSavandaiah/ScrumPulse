@@ -9,23 +9,6 @@ using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Services;
 using Xunit;
 
-/// <summary>
-/// Covers the audio transcription endpoint that the browser posts recorded chunks to.
-/// </summary>
-/// <remarks>
-/// <para>
-/// This endpoint handles a recording of colleagues talking, which makes two of its properties
-/// worth asserting rather than assuming: nothing is written to disk, and nothing spoken ever
-/// reaches the log. A transcript in application logs is a record of what the squad said about
-/// their work, retained wherever logs are retained and readable by whoever can read them.
-/// </para>
-/// <para>
-/// The client now records in fifteen-second chunks rather than thirty, so this endpoint sees
-/// roughly twice the traffic for the same ceremony. Nothing here keeps per-request state, and
-/// these tests fix that: a handler that accumulated anything between calls would turn a
-/// latency improvement into a memory leak on a free instance.
-/// </para>
-/// </remarks>
 public class StandupScribeControllerTests
 {
     /// <summary>Stands in for the provider, recording what it was handed.</summary>
@@ -43,15 +26,13 @@ public class StandupScribeControllerTests
 
         public List<long> ReceivedByteCounts { get; } = [];
 
-        public async Task<string?> TranscribeAsync(Stream audioStream, string fileName, CancellationToken ct = default)
+        public async Task<string?> TranscribeAsync(Stream audioStream, string fileName, CancellationToken cancellationToken = default)
         {
             CallCount++;
             ReceivedFileNames.Add(fileName);
 
-            // Reads the stream so the test proves the controller handed over something open
-            // and positioned, rather than a disposed or already-consumed one.
             using var buffer = new MemoryStream();
-            await audioStream.CopyToAsync(buffer, ct);
+            await audioStream.CopyToAsync(buffer, cancellationToken);
             ReceivedByteCounts.Add(buffer.Length);
 
             return ThrowOnTranscribe is not null ? throw ThrowOnTranscribe : Result;
@@ -61,14 +42,16 @@ public class StandupScribeControllerTests
     /// <summary>Not exercised by the transcription tests; present to satisfy the constructor.</summary>
     private sealed class StubTranscriptService : IStandupTranscriptService
     {
+        public bool IsDraftingAvailable => false;
+
         public Task<StandupDraftResponse> DraftFromTranscriptAsync(
             DraftStandupsFromTranscriptRequest request,
-            CancellationToken ct = default) =>
+            CancellationToken cancellationToken = default) =>
             Task.FromResult(new StandupDraftResponse([], [], false));
 
         public Task<AutoLoggedStandupsResponse> AutoLogFromTranscriptAsync(
             DraftStandupsFromTranscriptRequest request,
-            CancellationToken ct = default) =>
+            CancellationToken cancellationToken = default) =>
             Task.FromResult(new AutoLoggedStandupsResponse(0, [], [], false));
     }
 
@@ -89,6 +72,15 @@ public class StandupScribeControllerTests
     }
 
     [Fact]
+    public void Status_ReportsEachFeatureSeparately()
+    {
+        var response = CreateController(new RecordingTranscriptionService()).GetStatus();
+
+        var okResult = Assert.IsType<OkObjectResult>(response.Result);
+        Assert.Equal(new StandupScribeStatusResponse(TranscriptionAvailable: true, DraftingAvailable: false), okResult.Value);
+    }
+
+    [Fact]
     public async Task Transcribe_ReturnsTheTranscribedText()
     {
         var transcription = new RecordingTranscriptionService();
@@ -96,16 +88,15 @@ public class StandupScribeControllerTests
 
         var response = await controller.Transcribe(CreateAudioChunk());
 
-        var ok = Assert.IsType<OkObjectResult>(response.Result);
-        var payload = Assert.IsType<AudioChunkTranscriptResponse>(ok.Value);
+        var okResult = Assert.IsType<OkObjectResult>(response.Result);
+        var payload = Assert.IsType<AudioChunkTranscriptResponse>(okResult.Value);
         Assert.Equal("Priya finished the migration.", payload.Text);
     }
 
     [Fact]
     public async Task Transcribe_PassesTheFileNameThrough()
     {
-        // The provider infers the codec from the extension, so a chunk posted without one
-        // comes back empty with no error to explain why.
+        // The provider recognises the format by the extension.
         var transcription = new RecordingTranscriptionService();
         var controller = CreateController(transcription);
 
@@ -128,23 +119,19 @@ public class StandupScribeControllerTests
     [Fact]
     public async Task Transcribe_ReturnsAnEmptyStringForSilence()
     {
-        // A silent chunk is normal - someone muted, or a gap between speakers. The client
-        // appends whatever comes back, so null here would put "null" into the transcript.
         var transcription = new RecordingTranscriptionService { Result = null };
         var controller = CreateController(transcription);
 
         var response = await controller.Transcribe(CreateAudioChunk());
 
-        var ok = Assert.IsType<OkObjectResult>(response.Result);
-        var payload = Assert.IsType<AudioChunkTranscriptResponse>(ok.Value);
+        var okResult = Assert.IsType<OkObjectResult>(response.Result);
+        var payload = Assert.IsType<AudioChunkTranscriptResponse>(okResult.Value);
         Assert.Equal(string.Empty, payload.Text);
     }
 
     [Fact]
     public async Task Transcribe_HandlesChunksArrivingBackToBack()
     {
-        // Fifteen-second chunks mean roughly sixty posts across a standup rather than thirty.
-        // Each must be independent: no accumulated buffer, no carried-over state.
         var transcription = new RecordingTranscriptionService();
         var controller = CreateController(transcription);
 
@@ -161,8 +148,6 @@ public class StandupScribeControllerTests
     [Fact]
     public async Task Transcribe_AcceptsASmallChunk()
     {
-        // A fifteen-second chunk of near-silence compresses to very little. Rejecting small
-        // uploads would drop the quiet parts of a standup, which are often the blockers.
         var transcription = new RecordingTranscriptionService();
         var controller = CreateController(transcription);
 
@@ -198,8 +183,6 @@ public class StandupScribeControllerTests
     [Fact]
     public async Task Transcribe_ReportsUnavailableRatherThanFailing()
     {
-        // 503 rather than 500: a deployment with no transcription key is configured that way
-        // on purpose, and the client uses this answer to offer pasting instead.
         var transcription = new RecordingTranscriptionService { IsAvailable = false };
         var controller = CreateController(transcription);
 
@@ -224,8 +207,6 @@ public class StandupScribeControllerTests
     [Fact]
     public async Task Transcribe_ChecksTheUploadBeforeTheProvider()
     {
-        // Order matters: an empty upload must be refused on its own terms, not reported as a
-        // transcription outage that sends the user off to paste a transcript they do not have.
         var transcription = new RecordingTranscriptionService { IsAvailable = false };
         var controller = CreateController(transcription);
 
@@ -237,8 +218,6 @@ public class StandupScribeControllerTests
     [Fact]
     public async Task Transcribe_WritesNothingToDisk()
     {
-        // Captured audio is a recording of colleagues. It is held in memory for the length of
-        // one request and never persisted, which is what makes the consent notice accurate.
         var temporaryDirectory = Path.GetTempPath();
         var filesBefore = Directory.GetFiles(temporaryDirectory).Length;
 
@@ -255,9 +234,9 @@ public class StandupScribeControllerTests
         // a metered allowance.
         var observed = CancellationToken.None;
 
-        var transcription = new DelegatingTranscriptionService((_, _, ct) =>
+        var transcription = new DelegatingTranscriptionService((_, _, cancellationToken) =>
         {
-            observed = ct;
+            observed = cancellationToken;
             return Task.FromResult<string?>("text");
         });
 
@@ -274,7 +253,7 @@ public class StandupScribeControllerTests
     {
         public bool IsAvailable => true;
 
-        public Task<string?> TranscribeAsync(Stream audioStream, string fileName, CancellationToken ct = default) =>
-            transcribe(audioStream, fileName, ct);
+        public Task<string?> TranscribeAsync(Stream audioStream, string fileName, CancellationToken cancellationToken = default) =>
+            transcribe(audioStream, fileName, cancellationToken);
     }
 }

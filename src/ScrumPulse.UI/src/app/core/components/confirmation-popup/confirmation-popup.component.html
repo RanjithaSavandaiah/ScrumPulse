@@ -13,7 +13,7 @@
         [style.color]="getVariantColor(item.variant)"
         [style.background]="item.variant === 'success' ? 'rgba(16, 185, 129, 0.15)' : (item.variant === 'danger' ? 'rgba(239, 68, 68, 0.15)' : (item.variant === 'warning' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(99, 102, 241, 0.15)'))"
       >
-        <app-icon [name]="item.icon" [size]="20" [color]="getVariantColor(item.variant)"></app-icon>
+        <app-icon [name]="item.icon" [size]="20" [color]="getVariantColor(item.variant)" />
       </div>
 
       <div class="popup-content">
@@ -30,7 +30,7 @@
         title="Dismiss notification"
         aria-label="Dismiss"
       >
-        <app-icon name="x" [size]="14"></app-icon>
+        <app-icon name="x" [size]="14" />
       </button>
 
       <div

@@ -1,48 +1,52 @@
 namespace ScrumPulse.Api.Middleware;
 
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 /// <summary>
-/// Structured request/response logging middleware with correlation ID propagation,
-/// request timing, and response status tracking.
+/// Writes one line per request. Everything that is logged during the request carries the same correlation id, and the
+/// visitor gets it too, so a report can be found in the log.
 /// </summary>
-public class RequestLoggingMiddleware(RequestDelegate next, ILogger<RequestLoggingMiddleware> logger)
+public sealed partial class RequestLoggingMiddleware(RequestDelegate next, ILogger<RequestLoggingMiddleware> logger)
 {
     private const string CorrelationIdHeader = "X-Correlation-Id";
 
     public async Task InvokeAsync(HttpContext httpContext)
     {
-        // Generate or propagate correlation ID
-        var rawCorrelationId = httpContext.Request.Headers[CorrelationIdHeader].FirstOrDefault()
-            ?? Guid.NewGuid().ToString("N")[..12];
-        var correlationId = rawCorrelationId.Replace("\r", string.Empty).Replace("\n", string.Empty);
-
+        var correlationId = ChooseCorrelationId(httpContext.Request.Headers[CorrelationIdHeader]);
         httpContext.Items["CorrelationId"] = correlationId;
         httpContext.Response.Headers[CorrelationIdHeader] = correlationId;
 
-        var stopwatch = Stopwatch.StartNew();
-        var path = (httpContext.Request.Path.Value ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);
-        var method = (httpContext.Request.Method ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);
+        var method = httpContext.Request.Method.ReplaceLineEndings(string.Empty);
+        var path = (httpContext.Request.Path.Value ?? string.Empty).ReplaceLineEndings(string.Empty);
+        var started = Stopwatch.GetTimestamp();
 
-        try
+        using (logger.BeginScope(new Dictionary<string, object> { ["CorrelationId"] = correlationId }))
         {
             await next(httpContext);
-            stopwatch.Stop();
 
             var statusCode = httpContext.Response.StatusCode;
-            var level = statusCode >= 500 ? LogLevel.Error : (statusCode >= 400 ? LogLevel.Warning : LogLevel.Information);
-
-            logger.Log(level,
-                "{Method} {Path} -> {StatusCode} in {ElapsedMs}ms [CID: {CorrelationId}]",
-                method, path, statusCode, stopwatch.ElapsedMilliseconds, correlationId);
-        }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-            logger.LogError(ex,
-                "{Method} {Path} -> UNHANDLED in {ElapsedMs}ms [CID: {CorrelationId}]",
-                method, path, stopwatch.ElapsedMilliseconds, correlationId);
-            throw;
+            logger.Log(
+                LevelFor(httpContext.Request.Path, statusCode),
+                "{Method} {Path} answered {StatusCode} in {ElapsedMs} ms",
+                method, path, statusCode, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
     }
+
+    private static LogLevel LevelFor(PathString path, int statusCode) => statusCode switch
+    {
+        >= 500 => LogLevel.Error,
+        StatusCodes.Status499ClientClosedRequest => LogLevel.Information,
+        >= 400 => LogLevel.Warning,
+        // Render asks every few seconds.
+        _ when path.StartsWithSegments("/healthz") || path.StartsWithSegments("/health") => LogLevel.Debug,
+        _ => LogLevel.Information
+    };
+
+    /// <summary>Anybody can send this header, so only harmless values are repeated in the log.</summary>
+    private static string ChooseCorrelationId(string? requested) =>
+        requested is not null && CorrelationIdPattern().IsMatch(requested) ? requested : Guid.NewGuid().ToString("N")[..12];
+
+    [GeneratedRegex(@"\A[A-Za-z0-9-]{1,64}\z")]
+    private static partial Regex CorrelationIdPattern();
 }

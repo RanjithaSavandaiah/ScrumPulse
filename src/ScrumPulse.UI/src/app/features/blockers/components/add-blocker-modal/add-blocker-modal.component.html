@@ -3,10 +3,10 @@
     <div class="modal-header">
       <div>
         <h3 class="modal-title">
-          <app-icon name="shield-alert" [size]="22" color="var(--accent-danger)"></app-icon>
-          {{ editBlocker ? 'Edit Blocker & SLA Parameters' : 'Raise Flow Blocker & SLA Sentinel' }}
+          <app-icon name="shield-alert" [size]="22" color="var(--danger-text)" />
+          {{ editBlocker() ? 'Edit Blocker' : 'Raise Blocker' }}
         </h3>
-        <p class="modal-subtitle">{{ editBlocker ? 'Update blocker details and target SLA horizon' : 'Direct unblocking radar • Prevents offshore stall time' }}</p>
+        <p class="modal-subtitle">{{ editBlocker() ? 'Change the details or the time limit' : 'Something that stops the work' }}</p>
       </div>
       <button (click)="close.emit()" class="close-btn">&times;</button>
     </div>
@@ -14,31 +14,29 @@
     <div class="modal-body">
       @if (validationError()) {
         <div class="validation-alert-banner animate-fade-in">
-          <app-icon name="alert-circle" [size]="16" color="#f87171"></app-icon>
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
           <span>{{ validationError() }}</span>
         </div>
       }
 
-      <!-- Blocker Category Cards -->
       <div class="form-group">
-        <label class="input-label">Blocker Root Source</label>
+        <label class="input-label">Waiting for</label>
         <div class="categories-grid">
-          @for (c of categories; track c.value) {
+          @for (category of categories; track category.value) {
             <button
               type="button"
-              (click)="blocker.category = c.value"
-              [class.selected]="blocker.category === c.value"
+              (click)="fields.category().value.set(category.value)"
+              [class.selected]="blocker().category === category.value"
               class="category-card"
             >
-              <app-icon [name]="c.icon" [size]="20"></app-icon>
-              <span class="cat-label">{{ c.label }}</span>
-              <span class="cat-desc">{{ c.desc }}</span>
+              <app-icon [name]="category.icon" [size]="20" />
+              <span class="cat-label">{{ category.label }}</span>
+              <span class="cat-desc">{{ category.description }}</span>
             </button>
           }
         </div>
       </div>
 
-      <!-- Quick Preset Suggestions -->
       <div class="form-group">
         <label class="input-label">Quick Suggestions</label>
         <div class="preset-chips">
@@ -50,39 +48,35 @@
         </div>
       </div>
 
-      <!-- Blocker Title & Description -->
       <div class="form-group">
-        <label for="blockerSummaryInput" class="input-label">Blocker Summary</label>
+        <label for="blockerSummaryInput" class="input-label">Summary</label>
         <input
           id="blockerSummaryInput"
-          name="blockerSummaryInput"
-          [(ngModel)]="blocker.title" required
+          [formField]="fields.title"
           placeholder="e.g. Waiting on DB credentials..."
           class="interactive-input"
         />
       </div>
 
       <div class="form-group">
-        <label for="blockerContextTextarea" class="input-label">Context & Impact on Sprint Goal</label>
+        <label for="blockerContextTextarea" class="input-label">Details</label>
         <textarea
           id="blockerContextTextarea"
-          name="blockerContextTextarea"
-          [(ngModel)]="blocker.description" voiceInput="Blocker context" required
+          [formField]="fields.description" voiceInput="Blocker context"
           placeholder="Explain what is blocked and who is needed..."
           class="interactive-input"
           rows="2"
         ></textarea>
       </div>
 
-      <!-- SLA Resolution Limit -->
       <div class="form-group">
-        <label class="input-label">Target SLA Resolution Time</label>
+        <label class="input-label">Should be solved within</label>
         <div class="sla-pills">
           @for (sla of slaOptions; track sla.hours) {
             <button
               type="button"
-              (click)="blocker.slaHoursLimit = sla.hours"
-              [class.selected]="blocker.slaHoursLimit === sla.hours"
+              (click)="fields.slaHoursLimit().value.set(sla.hours)"
+              [class.selected]="blocker().slaHoursLimit === sla.hours"
               class="sla-chip"
             >
               {{ sla.label }}
@@ -91,25 +85,21 @@
         </div>
       </div>
 
-      <!-- Blocked Hours (Capacity & Velocity Drag) -->
       <div class="form-group">
         <label for="blockedHoursInput" class="input-label">
-          Blocked Hours (Hours Lost to Impediment)
+          Hours lost
         </label>
         <div class="input-with-hint">
           <input
             type="number"
             id="blockedHoursInput"
-            name="blockedHoursInput"
-            [(ngModel)]="blocker.blockedHours"
-            min="0"
-            max="200"
+            [formField]="fields.blockedHours"
             step="0.5"
             placeholder="e.g. 8"
             class="interactive-input"
           />
-          <span class="input-hint-badge" style="font-size: 0.75rem; color: var(--accent-warning); margin-top: 4px; display: block;">
-            ⏱️ Directly deducts from sprint capacity, burndown pace, and velocity calculations.
+          <span class="input-hint-badge" style="font-size: 0.75rem; color: var(--warning-text); margin-top: 4px; display: block;">
+            Lowers the capacity of the sprint.
           </span>
         </div>
       </div>
@@ -117,17 +107,17 @@
 
     <div class="modal-footer footer-split">
       <div class="footer-left">
-        @if (editBlocker) {
+        @if (editBlocker()) {
           <button type="button" (click)="onDelete()" class="btn-danger">
-            <app-icon name="trash" [size]="16"></app-icon> Delete Blocker
+            <app-icon name="trash" [size]="16" /> Delete Blocker
           </button>
         }
       </div>
       <div class="footer-right">
         <button (click)="close.emit()" [disabled]="isSubmitting()" class="btn-secondary">Cancel</button>
         <button (click)="onSubmit()" [disabled]="isSubmitting()" class="btn-primary btn-save">
-          <app-icon [name]="isSubmitting() ? 'loader' : (editBlocker ? 'check' : 'alert-triangle')" [size]="16"></app-icon>
-          {{ isSubmitting() ? 'Saving...' : (editBlocker ? 'Save Changes' : 'Broadcast Blocker to SLA Radar') }}
+          <app-icon [name]="isSubmitting() ? 'loader' : (editBlocker() ? 'check' : 'alert-triangle')" [size]="16" />
+          {{ isSubmitting() ? 'Saving...' : (editBlocker() ? 'Save Changes' : 'Save blocker') }}
         </button>
       </div>
     </div>

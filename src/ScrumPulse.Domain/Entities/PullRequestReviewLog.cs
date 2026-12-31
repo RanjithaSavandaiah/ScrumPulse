@@ -3,10 +3,6 @@ namespace ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Records pull request review activity including comment metrics
-/// for code review quality analysis.
-/// </summary>
 public class PullRequestReviewLog : BaseEntity
 {
     public Guid? WorkItemId { get; set; }

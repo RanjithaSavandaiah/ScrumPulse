@@ -28,15 +28,15 @@ describe('TechDebtModalComponent', () => {
 
   it('should create with default estimatedHours and status', () => {
     expect(component).toBeTruthy();
-    expect(component.estimatedHours).toBe(8);
-    expect(component.status).toBe('Identified');
+    expect(component.debt().estimatedHours).toBe(8);
+    expect(component.debt().status).toBe('Identified');
   });
 
   it('should emit save on valid submission', () => {
     spyOn(component.save, 'emit');
 
-    component.title = 'Migrate to NgRx SignalStore';
-    component.severity = 'High';
+    component.fields.title().value.set('Migrate to NgRx SignalStore');
+    component.fields.severity().value.set('High');
     component.onSubmit();
 
     expect(component.save.emit).toHaveBeenCalledWith(jasmine.objectContaining({
@@ -48,7 +48,7 @@ describe('TechDebtModalComponent', () => {
   it('should not emit save when title is empty and show validation error', () => {
     spyOn(component.save, 'emit');
 
-    component.title = '   ';
+    component.fields.title().value.set('   ');
     component.onSubmit();
 
     expect(component.save.emit).not.toHaveBeenCalled();

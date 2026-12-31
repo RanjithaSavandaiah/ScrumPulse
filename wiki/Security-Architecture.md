@@ -1,73 +1,83 @@
-# Security Architecture & Governance
+# Security
 
-ScrumPulse is designed with a defense-in-depth security model protecting agile metrics, sprint governance data, team rosters, and AI interactions across all architectural layers.
+## Sessions
 
----
+A session starts when someone enters a squad's join code. The server issues a signed token in an `HttpOnly`, `SameSite=Strict` cookie that lasts 12 hours. The squad and role come only from that token. Every endpoint needs a session unless it is marked `[AllowAnonymous]`.
 
-## 1. Role-Based Access Control (RBAC)
+| Secret | What it gives |
+|---|---|
+| Join code | Membership of one squad, with the Developer role |
+| Scrum Master PIN | The Scrum Master role, for a session that already exists |
+| Personal sign-in code | Access to your own 1:1 records. Doesn't change your role |
 
-ScrumPulse enforces clear privilege boundaries across seven roles:
+The PIN is set per deployment, not per squad, and compared in constant time. Personal codes are random, stored as a SHA-256 hash and checked against the database on every use, so replacing one takes effect immediately.
 
-| Role | Permissions & Governance |
-| :--- | :--- |
-| **Developer** (Default) | Submit daily standup logs, log PR metrics, create work items, post kudos, add retro cards, and vote. |
-| **Scrum Master** (Privileged) | Modify sprint dates/goals, delete work items, approve leaves, manage roster membership, and create new squads. Protected by PIN. |
-| **QA Engineer** | Advance work items into `InQa` and `Done`, log defect leakage, track automated test suite health. |
-| **CDL / Delivery Lead** | Access multi-squad analytics, executive dashboards, 360 review coaching, capacity forecasting. |
-| **Product Owner** | Manage backlog priority, define sprint goals, verify Definition of Ready (DoR) gates. |
-| **Client Stakeholder** | View-only access to executive suite, sprint health score, team velocity trends, and exported reports. |
-| **Agile Coach** | Access team growth telemetry, AI coaching insights, maturity metrics, and retrospective action items. |
+If a join code leaks, select **Change join code** on the Team Roster. People already signed in stay signed in until their session ends. To end every session at once, change `SESSION_SIGNING_KEY` and restart.
 
-### Scrum Master PIN Gateway
-Privileged administrative actions (such as deleting items or editing sprint parameters) require entering a secure Scrum Master PIN (`SM_PIN`).
-- The PIN is verified against a PBKDF2/SHA-256 hashed secret.
-- Failed PIN attempts are intercepted, logged, and rate-limited to 5 attempts per minute to stop brute-force attacks.
+## Roles
 
----
+The roles below can manage sprints, the roster, 1:1 records and board connections: Scrum Master, CDL and Agile Coach. All other roles have the same access as a developer. The role menu changes what the UI shows, but only the PIN changes what the server allows. At present, the PIN always grants the Scrum Master role.
 
-## 2. OWASP Security Headers
+## Squad data
 
-The ASP.NET Core pipeline implements `SecurityHeadersMiddleware`, injecting the following protective headers on every response:
+Reads are limited to the session's squad by a filter in the data layer, and new records are stamped with that squad. Cached responses are kept separate by squad and by privilege.
 
-```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none';
-X-Frame-Options: DENY
-X-Content-Type-Options: nosniff
-X-XSS-Protection: 1; mode=block
-Strict-Transport-Security: max-age=31536000; includeSubDomains
-Permissions-Policy: camera=(), microphone=(self), geolocation=()
-Referrer-Policy: strict-origin-when-cross-origin
-```
+The PIN is shared by all squads, so whoever has it can switch between them. They also see people who belong to no squad, so they can place them. Everyone else needs the join code of a squad to open it.
 
-- **Clickjacking Defense**: `X-Frame-Options: DENY` and `frame-ancestors 'none'` prevent embedding inside malicious iframes.
-- **MIME Sniffing**: `X-Content-Type-Options: nosniff` stops browser MIME-type confusion attacks.
-- **Strict HTTPS**: `Strict-Transport-Security` enforces end-to-end encrypted transport.
+## What AI providers receive
 
----
+| Feature | Sent to Groq or Gemini |
+|---|---|
+| Sprint and trend analysis | Squad totals. No happiness scores or ratings |
+| Chat | The question, plus squad totals. Roster names and email addresses are removed first |
+| Analysis of one person | Nothing |
+| Voice standup | The recording and the transcript, including names |
 
-## 3. Rate Limiting Architecture
+A chat question is free text. Personal details other than a roster name or an email address are sent as typed.
 
-To guard against Denial of Service (DoS) and API abuse, ScrumPulse uses partitioned ASP.NET Core rate limiters:
+To turn voice standup off, set `ApprovedForPersonalData` to `false` in `AgentConfiguration.cs`, for each provider and for audio transcription.
 
-1. **Global Sliding Window**: 60 requests per minute per client IP across general API routes.
-2. **Authentication / PIN Fixed Window**: 5 attempts per minute per client IP to mitigate password and PIN dictionary attacks.
-3. **AI Coach Token Bucket**: Bounded token bucket limiter for generative AI coaching endpoints to prevent API quota exhaustion and financial spikes.
+## Rate limits
 
----
+| Endpoints | Limit |
+|---|---|
+| General | 300 requests a minute per IP address |
+| Joining, PIN and sign-in | 5 a minute per IP address, for each endpoint |
+| AI and board sync | 10 a minute per squad, with bursts up to 20 |
 
-## 4. Injection & Sanitization Safeguards
+Limits are higher in Development.
 
-- **SQL Injection**: 100% of database interactions use Entity Framework Core parameterized LINQ queries. Raw unescaped SQL strings are strictly prohibited in the codebase.
-- **Cross-Site Scripting (XSS)**: Angular's contextual DOM sanitization automatically neutralizes malicious script payloads in templates. Markdown and rich-text rendering is passed through `DOMPurify`.
-- **Dependency Auditing**: The CI/CD pipeline enforces `dotnet list package --vulnerable --include-transitive` and `npm audit` on every pull request and push to `main`. Zero known vulnerabilities are permitted.
+## Attacks from the outside
 
----
+| Attack | Protection |
+|---|---|
+| Cross-site scripting | Angular escapes everything it shows. A content security policy refuses scripts that aren't part of the build, and trusted types refuse text as HTML |
+| SQL injection | Every query goes through EF Core with parameters. SQL as text is only used to change the schema, with names from the model |
+| Requests from another site | The session cookie is `SameSite=Strict`, and CORS allows only the site itself |
+| A stolen session | Scripts can't read the cookie, and it is only sent over HTTPS |
+| Embedding in another page | `frame-ancestors 'none'` |
+| Guessing codes or the PIN | Five attempts a minute, and a lock per squad after several wrong PINs |
+| Harmful links | Only web addresses are accepted |
+| Formulas in exports | Text that Excel would run as a formula is escaped |
+| Large requests | 1 MB, more only where a file is expected |
+| Known holes in packages | CI fails, and Dependabot proposes the update. CodeQL looks for mistakes in our own code |
 
-## 5. Security Policy & Vulnerability Reporting
+Public pages with ads have a looser policy, because the ads come from many addresses. Their scripts still need a random value that changes with every visit. The application itself never shows ads.
 
-ScrumPulse maintains an official security policy located at [`.github/SECURITY.md`](https://github.com/RanjithaSavandaiah/ScrumPulse/blob/main/.github/SECURITY.md).
+## Logs
 
-Researchers can report vulnerabilities via:
-- **GitHub Private Vulnerability Reporting** via the repository Security tab.
-- **Email**: `lsranjitha@gmail.com` with subject `[SECURITY] ScrumPulse Vulnerability Report`.
-- **Response SLAs**: Initial response within 24-48 hours; triage within 3 business days; emergency patches within 7-14 days.
+Each request writes one line, and everything logged during it carries the same correlation id. The visitor gets the id in `X-Correlation-Id` and in error messages. In production the log is JSON, so it can be searched by field. Names, titles and codes aren't logged, with one exception: when the sample squad is created without `DemoJoinCode`, its random join code is logged once, because nobody would know it otherwise.
+
+## Caching
+
+| What | How long |
+|---|---|
+| Scripts and styles, with a hash in the name | A year |
+| Pictures | A day |
+| Pages | Not at all, or only after asking the server |
+| Answers of the API, in the browser | Not at all |
+| Answers of the API, on the server | 10 to 30 seconds per squad and privilege, and gone as soon as the squad saves something |
+
+## Reporting a vulnerability
+
+See [SECURITY.md](https://github.com/RanjithaSavandaiah/ScrumPulse/blob/main/.github/SECURITY.md).

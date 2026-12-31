@@ -1,8 +1,5 @@
 namespace ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Status of a pull request code review.
-/// </summary>
 public enum ReviewStatusType
 {
     InReview = 0,

@@ -1,17 +1,13 @@
 namespace ScrumPulse.AI.Prompt;
-
-using ScrumPulse.AI.Configuration;
-
 /// <summary>
-/// Estimates prompt size and keeps it inside the configured context budget. Exact counts are
-/// not available, so this over-counts slightly and the failure mode is a shorter prompt rather
-/// than a rejected request.
+/// Estimates prompt size and cuts it to the budget. Counts a little too high, so prompts get shorter instead of
+/// rejected.
 /// </summary>
 public static class TokenBudget
 {
     private const double ProseCharactersPerToken = 4.0;
 
-    // Digits and punctuation split far more finely than words, and dominate a metrics prompt.
+    // Digits and punctuation take more tokens than words.
     private const double SymbolCharactersPerToken = 2.5;
 
     public static int Estimate(string? text)
@@ -37,8 +33,7 @@ public static class TokenBudget
             (symbolCharacters / SymbolCharactersPerToken));
     }
 
-    // Trims on a line boundary: prompts are one metric per line, and a mid-line cut would hand
-    // the model a truncated number to reason from.
+    // Cuts whole lines, half a number would be misleading.
     public static string TrimToBudget(string text, int maximumTokens)
     {
         if (maximumTokens <= 0 || Estimate(text) <= maximumTokens)
@@ -47,12 +42,12 @@ public static class TokenBudget
         }
 
         var lines = text.Split('\n');
-        var kept = new List<string>(lines.Length);
+        List<string> kept = [with(capacity: lines.Length)];
         var runningTotal = 0;
 
         foreach (var line in lines)
         {
-            // +1 approximates the newline that rejoining will reintroduce.
+            // +1 for the line break.
             var lineTokens = Estimate(line) + 1;
 
             if (runningTotal + lineTokens > maximumTokens)

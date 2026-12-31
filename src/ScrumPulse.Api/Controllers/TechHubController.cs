@@ -9,19 +9,18 @@ using ScrumPulse.Application.Mapping;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>Tech hub controller for tech debt and tech talks with typed DTOs.</summary>
-public class TechHubController(IAppDbContext db) : BaseApiController
+public class TechHubController(IAppDbContext dbContext) : BaseApiController
 {
     [HttpGet("debt")]
     [HttpGet("tech-debt")]
     [ProducesResponseType(typeof(IEnumerable<TechDebtItemDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<TechDebtItemDto>>> GetTechDebt(CancellationToken ct)
+    public async Task<ActionResult<IEnumerable<TechDebtItemDto>>> GetTechDebt(CancellationToken cancellationToken)
     {
-        var list = await db.TechDebtItems
+        var list = await dbContext.TechDebtItems
             .Include(techDebt => techDebt.Assignee)
             .OrderByDescending(techDebt => techDebt.CreatedAtUtc)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return Ok(list.ToDtos());
     }
@@ -29,7 +28,7 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpPost("debt")]
     [HttpPost("tech-debt")]
     [ProducesResponseType(typeof(TechDebtItemDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<TechDebtItemDto>> CreateTechDebt([FromBody] CreateTechDebtRequest request, CancellationToken ct)
+    public async Task<ActionResult<TechDebtItemDto>> CreateTechDebt([FromBody] CreateTechDebtRequest request, CancellationToken cancellationToken)
     {
         var item = new TechDebtItem
         {
@@ -37,17 +36,17 @@ public class TechHubController(IAppDbContext db) : BaseApiController
             Description = request.Description,
             Severity = request.Severity,
             EstimatedHours = request.EstimatedHours,
-            Status = TechDebtStatus.Identified,
+            Status = request.Status,
             PayoffSprintId = request.PayoffSprintId,
             AssigneeId = request.AssigneeId
         };
 
-        db.TechDebtItems.Add(item);
-        await db.SaveChangesAsync(ct);
+        dbContext.TechDebtItems.Add(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         if (item.AssigneeId.HasValue)
         {
-            item.Assignee = await db.TeamMembers.FirstOrDefaultAsync(member => member.Id == item.AssigneeId.Value, ct);
+            item.Assignee = await dbContext.TeamMembers.FirstOrDefaultAsync(member => member.Id == item.AssigneeId.Value, cancellationToken);
         }
 
         return Ok(item.ToDto());
@@ -57,12 +56,12 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpPost("tech-debt/{id:guid}/resolve")]
     [ProducesResponseType(typeof(TechDebtItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<TechDebtItemDto>> ResolveTechDebt(Guid id, [FromBody] ResolveTechDebtRequest? request, CancellationToken ct)
+    public async Task<ActionResult<TechDebtItemDto>> ResolveTechDebt(Guid id, [FromBody] ResolveTechDebtRequest? request, CancellationToken cancellationToken)
     {
-        var item = await db.TechDebtItems.Include(techDebt => techDebt.Assignee).FirstOrDefaultAsync(techDebt => techDebt.Id == id, ct);
+        var item = await dbContext.TechDebtItems.Include(techDebt => techDebt.Assignee).FirstOrDefaultAsync(techDebt => techDebt.Id == id, cancellationToken);
         if (item == null) return NotFound();
         item.Status = request?.Status ?? TechDebtStatus.Resolved;
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(item.ToDto());
     }
@@ -71,9 +70,9 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpPut("tech-debt/{id:guid}")]
     [ProducesResponseType(typeof(TechDebtItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<TechDebtItemDto>> UpdateTechDebt(Guid id, [FromBody] UpdateTechDebtRequest request, CancellationToken ct)
+    public async Task<ActionResult<TechDebtItemDto>> UpdateTechDebt(Guid id, [FromBody] UpdateTechDebtRequest request, CancellationToken cancellationToken)
     {
-        var item = await db.TechDebtItems.Include(techDebt => techDebt.Assignee).FirstOrDefaultAsync(techDebt => techDebt.Id == id, ct);
+        var item = await dbContext.TechDebtItems.Include(techDebt => techDebt.Assignee).FirstOrDefaultAsync(techDebt => techDebt.Id == id, cancellationToken);
         if (item == null) return NotFound();
 
         item.Title = request.Title;
@@ -83,11 +82,11 @@ public class TechHubController(IAppDbContext db) : BaseApiController
         item.Status = request.Status;
         item.PayoffSprintId = request.PayoffSprintId;
         item.AssigneeId = request.AssigneeId;
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         if (item.AssigneeId.HasValue && item.Assignee == null)
         {
-            item.Assignee = await db.TeamMembers.FirstOrDefaultAsync(member => member.Id == item.AssigneeId.Value, ct);
+            item.Assignee = await dbContext.TeamMembers.FirstOrDefaultAsync(member => member.Id == item.AssigneeId.Value, cancellationToken);
         }
 
         return Ok(item.ToDto());
@@ -98,25 +97,25 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpDelete("tech-debt/{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteTechDebt(Guid id, CancellationToken ct)
+    public async Task<IActionResult> DeleteTechDebt(Guid id, CancellationToken cancellationToken)
     {
-        var item = await db.TechDebtItems.FindAsync([id], ct);
+        var item = await dbContext.TechDebtItems.FindAsync([id], cancellationToken);
         if (item == null) return NotFound();
-        db.TechDebtItems.Remove(item);
-        await db.SaveChangesAsync(ct);
+        dbContext.TechDebtItems.Remove(item);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
     [HttpGet("talks")]
     [HttpGet("tech-talks")]
     [ProducesResponseType(typeof(IEnumerable<TechTalkLogDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<TechTalkLogDto>>> GetTechTalks(CancellationToken ct)
+    public async Task<ActionResult<IEnumerable<TechTalkLogDto>>> GetTechTalks(CancellationToken cancellationToken)
     {
-        var list = await db.TechTalkLogs
+        var list = await dbContext.TechTalkLogs
             .Include(talk => talk.Presenter)
             .OrderByDescending(talk => talk.TalkDate)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
         return Ok(list.ToDtos());
     }
@@ -124,7 +123,7 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpPost("talks")]
     [HttpPost("tech-talks")]
     [ProducesResponseType(typeof(TechTalkLogDto), StatusCodes.Status200OK)]
-    public async Task<ActionResult<TechTalkLogDto>> CreateTechTalk([FromBody] CreateTechTalkRequest request, CancellationToken ct)
+    public async Task<ActionResult<TechTalkLogDto>> CreateTechTalk([FromBody] CreateTechTalkRequest request, CancellationToken cancellationToken)
     {
         var log = new TechTalkLog
         {
@@ -136,9 +135,9 @@ public class TechHubController(IAppDbContext db) : BaseApiController
             SlidesUrl = request.SlidesUrl
         };
 
-        db.TechTalkLogs.Add(log);
-        await db.SaveChangesAsync(ct);
-        var presenter = await db.TeamMembers.FindAsync([log.PresenterId], ct);
+        dbContext.TechTalkLogs.Add(log);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        var presenter = await dbContext.TeamMembers.FindAsync([log.PresenterId], cancellationToken);
         log.Presenter = presenter;
 
         return Ok(log.ToDto());
@@ -148,9 +147,9 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpPut("tech-talks/{id:guid}")]
     [ProducesResponseType(typeof(TechTalkLogDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<TechTalkLogDto>> UpdateTechTalk(Guid id, [FromBody] UpdateTechTalkRequest request, CancellationToken ct)
+    public async Task<ActionResult<TechTalkLogDto>> UpdateTechTalk(Guid id, [FromBody] UpdateTechTalkRequest request, CancellationToken cancellationToken)
     {
-        var talk = await db.TechTalkLogs.FindAsync([id], ct);
+        var talk = await dbContext.TechTalkLogs.FindAsync([id], cancellationToken);
         if (talk == null) return NotFound();
         talk.Topic = request.Topic;
         talk.PresenterId = request.PresenterId;
@@ -158,9 +157,9 @@ public class TechHubController(IAppDbContext db) : BaseApiController
         talk.DurationMinutes = request.DurationMinutes;
         talk.KeyTakeaways = request.KeyTakeaways;
         talk.SlidesUrl = request.SlidesUrl;
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var presenter = await db.TeamMembers.FindAsync([talk.PresenterId], ct);
+        var presenter = await dbContext.TeamMembers.FindAsync([talk.PresenterId], cancellationToken);
         talk.Presenter = presenter;
         return Ok(talk.ToDto());
     }
@@ -170,12 +169,12 @@ public class TechHubController(IAppDbContext db) : BaseApiController
     [HttpDelete("tech-talks/{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteTechTalk(Guid id, CancellationToken ct)
+    public async Task<IActionResult> DeleteTechTalk(Guid id, CancellationToken cancellationToken)
     {
-        var talk = await db.TechTalkLogs.FindAsync([id], ct);
+        var talk = await dbContext.TechTalkLogs.FindAsync([id], cancellationToken);
         if (talk == null) return NotFound();
-        db.TechTalkLogs.Remove(talk);
-        await db.SaveChangesAsync(ct);
+        dbContext.TechTalkLogs.Remove(talk);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 }

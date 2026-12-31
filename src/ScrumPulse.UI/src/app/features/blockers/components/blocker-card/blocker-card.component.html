@@ -1,49 +1,49 @@
-<div class="glass-panel blocker-card" [class.sla-breached-glow]="blocker.isSlaBreached">
+<div class="glass-panel blocker-card" [class.sla-breached-glow]="blocker().isSlaBreached">
   <div class="blocker-header">
     <div class="header-left">
-      <span class="glass-badge category-badge">{{ blocker.category }}</span>
-      <h4 class="blocker-title">{{ blocker.title }}</h4>
+      <span class="glass-badge category-badge">{{ blocker().category }}</span>
+      <h4 class="blocker-title">{{ blocker().title }}</h4>
     </div>
     <div class="header-right">
-      @if (blocker.blockedHours && blocker.blockedHours > 0) {
-        <span class="glass-badge blocked-hours-badge" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171; font-weight: 600;" [title]="'Capacity impact: -' + blocker.blockedHours + 'h lost'">
-          <app-icon name="alert-circle" [size]="12" color="#f87171"></app-icon>
-          {{ blocker.blockedHours }}h blocked (-{{ blocker.blockedHours }}h capacity)
+      @if (blocker().blockedHours; as hours) {
+        <span class="glass-badge blocked-hours-badge" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: var(--danger-text); font-weight: 600;" [title]="'Capacity impact: -' + hours + 'h lost'">
+          <app-icon name="alert-circle" [size]="12" color="var(--danger-text)" />
+          {{ hours }}h blocked (-{{ hours }}h capacity)
         </span>
       }
-      <span class="glass-badge status-badge" [style.color]="blocker.isResolved ? 'var(--accent-success)' : (blocker.isSlaBreached ? 'var(--accent-danger)' : 'var(--accent-warning)')">
-        @if (blocker.isSlaBreached) {
-          <app-icon name="alert-triangle" [size]="12"></app-icon>
-        } @else if (!blocker.isResolved) {
-          <app-icon name="clock" [size]="12"></app-icon>
+      <span class="glass-badge status-badge" [style.color]="blocker().isResolved ? 'var(--success-text)' : (blocker().isSlaBreached ? 'var(--danger-text)' : 'var(--warning-text)')">
+        @if (blocker().isSlaBreached) {
+          <app-icon name="alert-triangle" [size]="12" />
+        } @else if (!blocker().isResolved) {
+          <app-icon name="clock" [size]="12" />
         } @else {
-          <app-icon name="check" [size]="12"></app-icon>
+          <app-icon name="check" [size]="12" />
         }
-        {{ blocker.isResolved ? 'Resolved' : (blocker.isSlaBreached ? 'SLA BREACHED' : 'Waiting ' + blocker.hoursWaiting + 'h / Limit ' + blocker.slaHoursLimit + 'h') }}
+        {{ blocker().isResolved ? 'Resolved' : (blocker().isSlaBreached ? 'SLA BREACHED' : 'Waiting ' + blocker().hoursWaiting + 'h / Limit ' + blocker().slaHoursLimit + 'h') }}
       </span>
-      @if (!blocker.isResolved) {
-        <button (click)="resolve.emit(blocker)" class="btn-primary btn-resolve">
-          <app-icon name="check" [size]="12"></app-icon> Mark Resolved
+      @if (!blocker().isResolved) {
+        <button (click)="resolve.emit(blocker())" class="btn-primary btn-resolve">
+          <app-icon name="check" [size]="12" /> Mark Resolved
         </button>
       }
       <div class="card-action-btns">
-        <button type="button" (click)="edit.emit(blocker)" class="card-action-btn edit-btn" title="Edit Blocker">
-          <app-icon name="edit" [size]="14"></app-icon>
+        <button type="button" (click)="edit.emit(blocker())" class="card-action-btn edit-btn" title="Edit Blocker">
+          <app-icon name="edit" [size]="14" />
         </button>
-        <button type="button" (click)="delete.emit(blocker)" class="card-action-btn delete-btn" title="Delete Blocker">
-          <app-icon name="trash" [size]="14"></app-icon>
+        <button type="button" (click)="delete.emit(blocker())" class="card-action-btn delete-btn" title="Delete Blocker">
+          <app-icon name="trash" [size]="14" />
         </button>
       </div>
     </div>
   </div>
-  <p class="blocker-desc">{{ blocker.description }}</p>
+  <p class="blocker-desc">{{ blocker().description }}</p>
   <div class="blocker-meta">
-    <span>Raised by: <strong>{{ blocker.raisedByName || 'Team Member' }}</strong></span>
-    @if (blocker.workItemKey) {
-      <span>Related PBI: <strong>{{ blocker.workItemKey }}</strong></span>
+    <span>Raised by: <strong>{{ blocker().raisedByName || 'Team Member' }}</strong></span>
+    @if (blocker().workItemKey) {
+      <span>Related PBI: <strong>{{ blocker().workItemKey }}</strong></span>
     }
-    @if (blocker.resolutionNotes) {
-      <span>Resolution: <strong>{{ blocker.resolutionNotes }}</strong></span>
+    @if (blocker().resolutionNotes) {
+      <span>Resolution: <strong>{{ blocker().resolutionNotes }}</strong></span>
     }
   </div>
 </div>

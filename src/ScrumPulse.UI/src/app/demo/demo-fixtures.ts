@@ -1,25 +1,7 @@
-import {
-  Blocker,
-  DailyStandup,
-  Sprint,
-  TeamMember,
-  WorkItem
-} from '../core/models/scrum.models';
+import { Blocker, DailyStandup, Overview, Sprint, TeamMember, WorkItem } from '../core/models/scrum.models';
 
-/**
- * Fictional squad data backing the public demo.
- *
- * Every person, sprint and ticket here is invented. No real squad's data is exposed by the
- * demo, which is the whole reason it exists: a reviewer or prospective user can see a
- * populated product without anyone's standups or one-to-one feedback being made public.
- *
- * The numbers are deliberately imperfect. A demo where every sprint lands exactly on its
- * commitment and no blocker breaches SLA demonstrates nothing, because the product exists to
- * surface exactly those problems. This squad is doing reasonably well and has a review
- * bottleneck and one long-running client dependency, which is what the metrics should reveal.
- */
+/** Sample data of a made-up squad. Reviews are slow and one blocker is late, so there is something to see. */
 
-/** Fixed clock so the demo reads the same on every visit and the relative times make sense. */
 const DEMO_NOW = new Date();
 
 function hoursAgo(hours: number): string {
@@ -115,11 +97,7 @@ export const DEMO_SPRINTS: Sprint[] = [
   }
 ];
 
-/**
- * Work items spread across the pipeline, with latency figures that tell a story: development
- * is quick, review is where items sit. That is the pattern the cycle-time breakdown exists to
- * expose, so the demo should show it rather than a uniformly healthy board.
- */
+/** Development is quick, review is slow. */
 export const DEMO_WORK_ITEMS: WorkItem[] = [
   {
     id: 'demo-item-1',
@@ -306,3 +284,28 @@ export const DEMO_STANDUPS: DailyStandup[] = [
     sprintId: 'demo-sprint-current'
   }
 ];
+
+const demoSprints = (...values: number[]) => values.map((value, index) => ({ sprint: `Sprint ${24 - values.length + 1 + index}`, value }));
+
+export const DEMO_OVERVIEW: Overview = {
+  lastSyncedAtUtc: hoursAgo(3),
+  sprintsChecked: 4,
+  patternsChecked: 8,
+  patterns: [
+    {
+      id: 'slow-reviews', name: 'Pull requests wait for a review', state: 'Recurring', trend: 'Worsening', unit: 'h', limit: 8,
+      values: demoSprints(9.5, 11, 10.2, 17.8),
+      meaning: 'working hours until a review is done, on average', question: 'Would a fixed time for reviews each day help?'
+    },
+    {
+      id: 'mid-sprint-change', name: 'Changes during the sprint', state: 'Emerging', trend: 'Worsening', unit: '%', limit: 20,
+      values: demoSprints(8, 12, 10, 25),
+      meaning: 'of the work items were added after the sprint had started', question: 'Who adds work during the sprint, and what would happen if it waited?'
+    },
+    {
+      id: 'carry-over', name: 'Overcommitting and carry-over', state: 'Possible', trend: 'Improving', unit: '%', limit: 20,
+      values: demoSprints(28, 22, 13),
+      meaning: 'of the work items were not finished in the sprint', question: 'What would you leave out if you could only promise what you finished last time?'
+    }
+  ]
+};

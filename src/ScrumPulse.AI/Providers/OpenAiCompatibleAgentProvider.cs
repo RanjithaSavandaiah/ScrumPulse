@@ -8,19 +8,9 @@ using OpenAI;
 using ScrumPulse.AI.Configuration;
 
 /// <summary>
-/// Builds Microsoft Agent Framework agents over any OpenAI-compatible inference endpoint.
+/// Creates agents for providers with an OpenAI-compatible API, such as Groq and Gemini. Clients are created
+/// once and reused.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Groq and Gemini both accept the OpenAI chat-completions dialect, so a single client type
-/// reaches either. Providers are attempted in configuration order, which lets the fast free
-/// provider serve normally and the second absorb its daily limit without a code change.
-/// </para>
-/// <para>
-/// Chat clients are built once and reused. The underlying handler pools connections, so
-/// constructing one per request would leak sockets under load.
-/// </para>
-/// </remarks>
 public sealed class OpenAiCompatibleAgentProvider : IAgentProvider, IDisposable
 {
     private readonly IReadOnlyList<ConfiguredProvider> _providers;
@@ -60,9 +50,7 @@ public sealed class OpenAiCompatibleAgentProvider : IAgentProvider, IDisposable
         string agentName,
         IReadOnlyList<AITool>? tools = null)
     {
-        // Constructed directly rather than through an extension method. The agent-creation
-        // extensions on IChatClient have been renamed across framework versions; this
-        // constructor has not moved.
+        // The extension methods for this were renamed several times, the constructor was not.
         return
         [
             .. _providers.Select(provider => new ProvisionedAgent(
@@ -81,7 +69,7 @@ public sealed class OpenAiCompatibleAgentProvider : IAgentProvider, IDisposable
         AgentConfiguration configuration,
         ILoggerFactory loggerFactory)
     {
-        var configured = new List<ConfiguredProvider>();
+        List<ConfiguredProvider> configured = [];
 
         foreach (var options in configuration.Providers)
         {
@@ -98,9 +86,7 @@ public sealed class OpenAiCompatibleAgentProvider : IAgentProvider, IDisposable
                 new ApiKeyCredential(apiKey),
                 new OpenAIClientOptions { Endpoint = new Uri(options.Endpoint) });
 
-            // Function invocation lets the agent call the delivery-data tools itself rather
-            // than being handed a fixed context block. Logging wraps it so every call the
-            // model makes is visible when an answer looks wrong.
+            // Lets the agent call the delivery tools. The calls are logged.
             var chatClient = openAiClient
                 .GetChatClient(options.Model)
                 .AsIChatClient()

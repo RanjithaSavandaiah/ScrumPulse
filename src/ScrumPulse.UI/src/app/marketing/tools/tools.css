@@ -1,0 +1,104 @@
+.tool-panel {
+  display: grid;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  margin: 1.5rem 0 2.5rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+}
+
+.tool-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+}
+
+.tool-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tool-inputs .wide {
+  grid-column: 1 / -1;
+}
+
+.tool-inputs input,
+.tool-inputs textarea {
+  width: 100%;
+  padding: 0.65rem 0.8rem;
+  font: inherit;
+  font-weight: 400;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+}
+
+.tool-inputs input:focus-visible,
+.tool-inputs textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.tool-inputs small {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.tool-result {
+  padding-top: 1.25rem;
+  overflow-x: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tool-headline {
+  font-size: 1.15rem;
+}
+
+.tool-problem {
+  color: var(--danger-text);
+}
+
+.tool-result table {
+  width: 100%;
+  margin: 1rem 0;
+  font-size: 0.93rem;
+  border-collapse: collapse;
+}
+
+.tool-result caption {
+  padding-bottom: 0.5rem;
+  font-weight: 600;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+.tool-result th,
+.tool-result td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  text-align: left;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tool-result .is-likely td {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.tool-bar {
+  width: 35%;
+}
+
+.tool-bar span {
+  display: block;
+  height: 0.6rem;
+  background: var(--accent-primary);
+  border-radius: var(--radius-full);
+}

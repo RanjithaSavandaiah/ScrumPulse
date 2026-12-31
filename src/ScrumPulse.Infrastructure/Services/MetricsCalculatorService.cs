@@ -1,15 +1,14 @@
 namespace ScrumPulse.Infrastructure.Services;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Services;
+using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculatorService>? logger = null) : IMetricsCalculatorService
+public class MetricsCalculatorService(IAppDbContext dbContext) : IMetricsCalculatorService
 {
-    // Named constants for capacity and health calculations
     private const double ScrumMasterCapacityFactor = 0.75;
     private const double CdlCapacityFactor = 0.5;
     private const double HoursPerStoryPoint = 6.5;
@@ -23,22 +22,22 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
     private const double PercentageDivisor = 100.0;
     private const double PercentageMultiplier = 100.0;
 
-    public async Task<SprintCapacityDto> CalculateSprintCapacityAsync(Guid sprintId, CancellationToken ct = default)
+    public async Task<SprintCapacityDto> CalculateSprintCapacityAsync(Guid sprintId, CancellationToken cancellationToken = default)
     {
-        var sprint = await db.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == sprintId, ct);
-        var membersQuery = db.TeamMembers.Where(teamMember => teamMember.IsActive && 
+        var sprint = await dbContext.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == sprintId, cancellationToken);
+        var membersQuery = dbContext.TeamMembers.Where(teamMember => teamMember.IsActive && 
             teamMember.Role != RoleType.ProductOwner && 
             teamMember.Role != RoleType.ClientStakeholder && 
             teamMember.Role != RoleType.AgileCoach);
         List<Domain.Entities.TeamMember> members;
         if (sprint?.TeamId.HasValue == true)
         {
-            var squadMembers = await membersQuery.Where(teamMember => teamMember.TeamId == sprint.TeamId.Value).ToListAsync(ct);
-            members = squadMembers.Count > 0 ? squadMembers : await membersQuery.ToListAsync(ct);
+            var squadMembers = await membersQuery.Where(teamMember => teamMember.TeamId == sprint.TeamId.Value).ToListAsync(cancellationToken);
+            members = squadMembers.Count > 0 ? squadMembers : await membersQuery.ToListAsync(cancellationToken);
         }
         else
         {
-            members = await membersQuery.ToListAsync(ct);
+            members = await membersQuery.ToListAsync(cancellationToken);
         }
 
         int workingDays = sprint != null
@@ -46,32 +45,22 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
             : 0;
         double baseDailyHours = sprint?.DailyWorkingHours ?? 0;
 
-        var leavesQuery = db.TeamLeaves
-            .IgnoreQueryFilters()
-            .Where(leave => leave.IsApproved && leave.IsDeleted != true);
+        var leavesQuery = dbContext.TeamLeaves.Where(leave => leave.IsApproved);
         if (sprint != null)
         {
-            leavesQuery = leavesQuery.Where(leave => leave.StartDate <= sprint.EndDate && leave.EndDate >= sprint.StartDate);
+            var sprintStart = sprint.StartDate.Date;
+            var dayAfterSprint = sprint.EndDate.Date.AddDays(1);
+            leavesQuery = leavesQuery.Where(leave => leave.StartDate < dayAfterSprint && leave.EndDate >= sprintStart);
         }
-        List<Domain.Entities.TeamLeave> leaves;
-        try
-        {
-            leaves = await leavesQuery.ToListAsync(ct);
-        }
-        catch (Exception ex)
-        {
-            logger?.LogError(ex, "Failed to query team leaves for sprint {SprintId} capacity calculation; using empty leaves fallback", sprintId);
-            leaves = [];
-        }
+        var leaves = await leavesQuery.ToListAsync(cancellationToken);
 
-        // Query blockers for sprint to factor impediment impact into capacity calibration
-        var blockers = await db.Blockers
+        var blockers = await dbContext.Blockers
             .Where(blocker => blocker.SprintId == sprintId)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
         double totalBlockerHoursAll = Math.Round(blockers.Sum(blocker => blocker.BlockedHours), 1);
 
-        var memberBreakdown = new List<MemberCapacityDto>();
+        List<MemberCapacityDto> memberBreakdown = [];
         double totalLeaveDaysAll = 0;
         double totalAvailableHoursAll = 0;
         int totalSuggestedPointsAll = 0;
@@ -79,14 +68,12 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
         foreach (var member in members)
         {
             var memberLeaves = leaves.Where(leave => leave.TeamMemberId == member.Id).ToList();
-            double memberLeaveDays = memberLeaves.Sum(leave => leave.TotalDays);
+            double memberLeaveDays = memberLeaves.Sum(leave => sprint is null ? leave.TotalDays : leave.WorkingDaysWithin(sprint.StartDate, sprint.EndDate));
             totalLeaveDaysAll += memberLeaveDays;
 
             double netDays = Math.Max(0.0, workingDays - memberLeaveDays);
             double dailyProductiveHours = member.Role switch
             {
-                RoleType.Developer => baseDailyHours,
-                RoleType.QaEngineer => baseDailyHours,
                 RoleType.ScrumMaster => Math.Round(baseDailyHours * ScrumMasterCapacityFactor, 1),
                 RoleType.Cdl => Math.Round(baseDailyHours * CdlCapacityFactor, 1),
                 _ => baseDailyHours
@@ -98,7 +85,7 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
             int suggestedPoints = (int)Math.Round(availableHours / HoursPerStoryPoint);
             totalSuggestedPointsAll += suggestedPoints;
 
-            double memberBlockerHours = Math.Round(blockers.Where(b => b.RaisedById == member.Id).Sum(b => b.BlockedHours), 1);
+            double memberBlockerHours = Math.Round(blockers.Where(raisedBlocker => raisedBlocker.RaisedById == member.Id).Sum(raisedBlocker => raisedBlocker.BlockedHours), 1);
             double memberNetAvailableHours = Math.Max(0.0, Math.Round(availableHours - memberBlockerHours, 1));
 
             memberBreakdown.Add(new MemberCapacityDto(
@@ -131,11 +118,11 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
         );
     }
 
-    public async Task<ExecutiveReportDto> GenerateExecutiveReportAsync(Guid sprintId, CancellationToken ct = default)
+    public async Task<ExecutiveReportDto> GenerateExecutiveReportAsync(Guid sprintId, CancellationToken cancellationToken = default)
     {
-        var sprint = await db.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == sprintId, ct);
-        var workItems = await db.WorkItems.Where(workItem => workItem.SprintId == sprintId).ToListAsync(ct);
-        var blockers = await db.Blockers.Where(blocker => blocker.SprintId == sprintId).ToListAsync(ct);
+        var sprint = await dbContext.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == sprintId, cancellationToken);
+        var workItems = await dbContext.WorkItems.Where(workItem => workItem.SprintId == sprintId).ToListAsync(cancellationToken);
+        var blockers = await dbContext.Blockers.Where(blocker => blocker.SprintId == sprintId).ToListAsync(cancellationToken);
 
         int committedPoints = sprint?.CommittedStoryPoints ?? workItems.Sum(workItem => workItem.StoryPoints);
         int deliveredPoints = workItems.Where(workItem => workItem.Status == WorkItemStatus.Done).Sum(workItem => workItem.StoryPoints);
@@ -159,36 +146,30 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
         double totalBlockedHours = Math.Round(blockers.Sum(blocker => blocker.BlockedHours), 1);
         int lostStoryPoints = (int)Math.Round(totalBlockedHours / HoursPerStoryPoint);
         string blockerCapacityImpactSummary = totalBlockedHours > 0
-            ? $"Because of blockers for {totalBlockedHours} hours, our capacity went down by {totalBlockedHours}h (estimated ~{lostStoryPoints} story points delivery slowdown)."
-            : "No blocker hours recorded this sprint. Capacity operated without impediment drag.";
+            ? $"Blockers cost {totalBlockedHours} hours, about {lostStoryPoints} story points."
+            : "No hours were lost to blockers.";
 
         string markdownSummary = $"""
-        # Sprint Executive Progress & Value Summary
-        **Sprint:** {sprint?.Name ?? "Active Sprint"} | **Generated:** {DateTime.UtcNow:yyyy-MM-dd HH:mm} UTC
-        
-        ## Key Delivery Highlights
-        - **Say-Do Predictability Ratio:** **{sayDoRatio}%** ({deliveredPoints} delivered of {committedPoints} committed story points).
-        - **Granular Flow Latencies:**
-          - *Pickup Latency:* {Math.Round(avgPickup, 1)} hrs
-          - *Active Dev Cycle Time:* {Math.Round(avgDev, 1)} hrs
-          - *PR Review Turnaround:* {Math.Round(avgReview, 1)} hrs (Target: < 8h)
-          - *PR Merge Latency:* {Math.Round(avgMerge, 1)} hrs
-          - *QA Staging Verification:* {Math.Round(avgQa, 1)} hrs
-          - *Total Average Cycle Time:* {Math.Round(avgTotal, 1)} hrs
-        - **Blocker Resolution SLA:** {activeBlockers} active blockers currently open.
-        - **Impediment Impact:** {blockerCapacityImpactSummary}
-        - **Quality & Escaped Defects:** {escapedDefects} escaped defects recorded (Zero-defect target maintained).
-        
-        ## Recommendations for Next Sprint
-        1. Leverage 3-hour morning golden overlap window for interactive PR approvals to keep review latency under 4h.
-        2. Enforce Definition of Ready (DoR) gate on all backlog items to eliminate mid-sprint client requirement stalls.
-        3. Protect team focus hours by routing ad-hoc stakeholder requests through the Product Owner.
+        # {sprint?.Name ?? "All sprints"}
+
+        - Delivered: {deliveredPoints} of {committedPoints} story points ({sayDoRatio}%)
+        - Bugs found in production: {escapedDefects}
+        - Open blockers: {activeBlockers}. {blockerCapacityImpactSummary}
+
+        ## Average time per work item
+
+        - Until pick-up: {avgPickup:0.#}h
+        - Development: {avgDev:0.#}h
+        - Review: {avgReview:0.#}h
+        - Merge: {avgMerge:0.#}h
+        - QA: {avgQa:0.#}h
+        - Total: {avgTotal:0.#}h
         """;
 
         return new ExecutiveReportDto(
             sprintId,
             sprint?.Name ?? "Sprint",
-            sprint?.Goal ?? "Continuous Quality & Flow Delivery",
+            sprint?.Goal ?? string.Empty,
             sayDoRatio,
             committedPoints,
             deliveredPoints,
@@ -210,24 +191,23 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
         );
     }
 
-    public async Task<SprintVelocityTrendDto> GetVelocityTrendAsync(int count = 6, CancellationToken ct = default)
+    public async Task<SprintVelocityTrendDto> GetVelocityTrendAsync(int count = 6, CancellationToken cancellationToken = default)
     {
-        var sprints = await db.Sprints
+        var sprints = await dbContext.Sprints
             .OrderByDescending(sprint => sprint.StartDate)
             .Take(Math.Clamp(count, 1, 24))
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
-        // Sort chronologically for trend lines
         sprints.Reverse();
 
         var sprintIds = sprints.Select(sprint => sprint.Id).ToList();
-        var doneItems = await db.WorkItems
+        var doneItems = await dbContext.WorkItems
             .Where(workItem => workItem.SprintId.HasValue && sprintIds.Contains(workItem.SprintId.Value) && workItem.Status == WorkItemStatus.Done)
             .AsNoTracking()
-            .ToListAsync(ct);
+            .ToListAsync(cancellationToken);
 
-        var dataPoints = new List<SprintVelocityDataPointDto>();
+        List<SprintVelocityDataPointDto> dataPoints = [];
         double runningDeliveredSum = 0;
         int index = 0;
 
@@ -259,22 +239,41 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
         return new SprintVelocityTrendDto(dataPoints, overallAvg, predictability);
     }
 
-    public async Task<SprintHealthDto> CalculateSprintHealthAsync(Guid sprintId, CancellationToken ct = default)
+    private const string CapacityNotMeasured = "Not Measured";
+
+    /// <summary>How far the commitment exceeds the capacity.</summary>
+    private static (int Score, string Status) ScoreCommitment(int committed, int recommended)
     {
-        var sprint = await db.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == sprintId, ct);
+        if (committed <= 0 || recommended <= 0)
+        {
+            return (100, CapacityNotMeasured);
+        }
+
+        return (committed / (double)recommended) switch
+        {
+            <= 1.0 => (100, "Balanced"),
+            <= 1.15 => (75, "Tight"),
+            <= 1.3 => (50, "Stretched"),
+            _ => (25, "Overcommitted")
+        };
+    }
+
+    public async Task<SprintHealthDto> CalculateSprintHealthAsync(Guid sprintId, CancellationToken cancellationToken = default)
+    {
+        var sprint = await dbContext.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == sprintId, cancellationToken);
         var sprintName = sprint?.Name ?? "Active Sprint";
 
-        var workItems = await db.WorkItems.Where(workItem => workItem.SprintId == sprintId).AsNoTracking().ToListAsync(ct);
-        var blockers = await db.Blockers.Where(blocker => blocker.SprintId == sprintId).AsNoTracking().ToListAsync(ct);
-        var standups = await db.DailyStandups.Where(standup => standup.SprintId == sprintId).AsNoTracking().ToListAsync(ct);
+        var workItems = await dbContext.WorkItems.Where(workItem => workItem.SprintId == sprintId).AsNoTracking().ToListAsync(cancellationToken);
+        var blockers = await dbContext.Blockers.Where(blocker => blocker.SprintId == sprintId).AsNoTracking().ToListAsync(cancellationToken);
+        var standups = await dbContext.DailyStandups.Where(standup => standup.SprintId == sprintId).AsNoTracking().ToListAsync(cancellationToken);
 
         int committed = sprint?.CommittedStoryPoints ?? 0;
         int delivered = workItems.Where(workItem => workItem.Status == WorkItemStatus.Done).Sum(workItem => workItem.StoryPoints);
         int sayDoPercent = committed > 0 ? (int)Math.Min(100, Math.Round((delivered / (double)committed) * PercentageMultiplier)) : (workItems.Count > 0 ? 50 : 100);
 
-        // Factor 1: Say Do Delivery (25%)
+        // Say-Do, 25%
         int sayDoScore = Math.Min(100, (int)(sayDoPercent * 1.0));
-        var f1 = new SprintHealthFactorDto(
+        var commitmentFactor = new SprintHealthFactorDto(
             "Velocity & Commitment",
             sayDoScore,
             VelocityCommitmentWeight,
@@ -282,11 +281,11 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
             $"{delivered}/{committed} Story Points delivered ({sayDoPercent}% Say-Do)"
         );
 
-        // Factor 2: Blocker SLA & Resolution (20%)
+        // Blockers, 20%
         int activeBlockers = blockers.Count(blocker => !blocker.IsResolved);
         int breachedBlockers = blockers.Count(blocker => blocker.IsSlaBreached);
         int blockerScore = Math.Max(0, 100 - (activeBlockers * 20) - (breachedBlockers * 30));
-        var f2 = new SprintHealthFactorDto(
+        var blockerFactor = new SprintHealthFactorDto(
             "Blocker Management & SLAs",
             blockerScore,
             BlockerSlaResolutionWeight,
@@ -294,11 +293,11 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
             $"{activeBlockers} active blockers ({breachedBlockers} breached SLA)"
         );
 
-        // Factor 3: PR Review Latency (15%)
+        // Review time, 15%
         var prLatencies = workItems.Where(workItem => workItem.PrReviewLatencyHours.HasValue).Select(workItem => workItem.PrReviewLatencyHours!.Value).ToList();
         double avgPrLatency = prLatencies.Count > 0 ? prLatencies.Average() : 0;
         int prScore = avgPrLatency <= 4.0 ? 100 : (avgPrLatency <= 8.0 ? 80 : (avgPrLatency <= 16.0 ? 50 : 25));
-        var f3 = new SprintHealthFactorDto(
+        var reviewFactor = new SprintHealthFactorDto(
             "PR Code Review Latency",
             prScore,
             PrCodeReviewLatencyWeight,
@@ -306,11 +305,11 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
             $"Avg PR turnaround {Math.Round(avgPrLatency, 1)}h (Target < 6h)"
         );
 
-        // Factor 4: Team Happiness & Morale (15%)
+        // Mood, 15%
         var moodScores = standups.Where(standup => standup.MoodScore > 0).Select(standup => standup.MoodScore).ToList();
         double avgMood = moodScores.Count > 0 ? moodScores.Average() : 4.0;
         int moodScore = (int)Math.Clamp(Math.Round(avgMood * 20), 0, 100);
-        var f4 = new SprintHealthFactorDto(
+        var moodFactor = new SprintHealthFactorDto(
             "Team Morale & Flow",
             moodScore,
             TeamMoraleFlowWeight,
@@ -318,35 +317,38 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
             $"Avg standup sentiment: {Math.Round(avgMood, 1)}/5"
         );
 
-        // Factor 5: Quality & Zero Escapes (15%)
+        // Escaped defects, 15%
         int escapedDefects = workItems.Count(workItem => workItem.IsEscapedDefect);
         int bugs = workItems.Count(workItem => workItem.Type == WorkItemType.Bug);
         int qualityScore = Math.Max(0, 100 - (escapedDefects * 40) - (bugs * 10));
-        var f5 = new SprintHealthFactorDto(
+        var qualityFactor = new SprintHealthFactorDto(
             "Quality Gates & Defect Containment",
             qualityScore,
             QualityGateContainmentWeight,
-            qualityScore >= 80 ? "Robust" : (qualityScore >= 50 ? "Warning" : "High Risk"),
+            qualityScore >= 80 ? "Good" : (qualityScore >= 50 ? "Warning" : "High Risk"),
             $"{escapedDefects} escaped defects, {bugs} in-sprint bugs"
         );
 
-        // Factor 6: Capacity Realism (10%)
-        int capacityScore = 90;
-        var f6 = new SprintHealthFactorDto(
+        // Commitment, 10%
+        var capacity = await CalculateSprintCapacityAsync(sprintId, cancellationToken);
+        var (capacityScore, capacityStatus) = ScoreCommitment(committed, capacity.RecommendedStoryPoints);
+        var capacityFactor = new SprintHealthFactorDto(
             "Capacity Calibration",
             capacityScore,
             CapacityCalibrationWeight,
-            "Balanced",
-            "Sprint commitment aligns with active developer roster"
+            capacityStatus,
+            capacityStatus == CapacityNotMeasured
+                ? "Needs a commitment and an available roster to compare"
+                : $"{committed} points committed against a recommended {capacity.RecommendedStoryPoints}"
         );
 
-        var factors = new List<SprintHealthFactorDto> { f1, f2, f3, f4, f5, f6 };
+        var factors = new List<SprintHealthFactorDto> { commitmentFactor, blockerFactor, reviewFactor, moodFactor, qualityFactor, capacityFactor };
         double weightedSum = factors.Sum(factor => factor.Score * (factor.Weight / PercentageDivisor));
         int overallScore = (int)Math.Clamp(Math.Round(weightedSum), 0, 100);
 
         string grade = overallScore >= 85 ? "Optimal" : (overallScore >= 70 ? "Good" : (overallScore >= 55 ? "Needs Attention" : "At Risk"));
         string summary = overallScore >= 85
-            ? "Sprint is operating with optimal velocity flow, robust quality gates, and healthy team collaboration."
+            ? "Sprint is on track, with no significant delivery, quality or morale concerns."
             : (overallScore >= 70
                 ? "Sprint is on track with minor risk items. Focus on unblocking pending PRs and closing active blockers."
                 : "Sprint requires Scrum Master intervention to address blockers or scope misalignment.");
@@ -362,38 +364,20 @@ public class MetricsCalculatorService(IAppDbContext db, ILogger<MetricsCalculato
         );
     }
 
-    /// <summary>
-    /// Calculates exact business working days between startDate and endDate (inclusive),
-    /// excluding Saturdays and Sundays.
-    /// </summary>
-    public static int CalculateWorkingDays(DateTime startDate, DateTime endDate)
-    {
-        var start = startDate.Date;
-        var end = endDate.Date;
-        if (end < start) return 0;
+    public static int CalculateWorkingDays(DateTime startDate, DateTime endDate) =>
+        endDate.Date < startDate.Date ? 0 : Math.Max(1, WorkingHoursCalculator.CountWorkingDays(startDate, endDate));
 
-        int workingDays = 0;
-        for (var date = start; date <= end; date = date.AddDays(1))
-        {
-            if (date.DayOfWeek != DayOfWeek.Saturday && date.DayOfWeek != DayOfWeek.Sunday)
-            {
-                workingDays++;
-            }
-        }
-        return Math.Max(1, workingDays);
-    }
-
-    public async Task<SprintComparisonDto> CompareSprintsAsync(Guid sprintAId, Guid sprintBId, CancellationToken ct = default)
+    public async Task<SprintComparisonDto> CompareSprintsAsync(Guid sprintAId, Guid sprintBId, CancellationToken cancellationToken = default)
     {
-        var sprintA = await db.Sprints
+        var sprintA = await dbContext.Sprints
             .Include(sprint => sprint.WorkItems)
             .Include(sprint => sprint.Blockers)
-            .FirstOrDefaultAsync(sprint => sprint.Id == sprintAId, ct)
+            .FirstOrDefaultAsync(sprint => sprint.Id == sprintAId, cancellationToken)
             ?? throw new KeyNotFoundException($"Sprint {sprintAId} not found");
-        var sprintB = await db.Sprints
+        var sprintB = await dbContext.Sprints
             .Include(sprint => sprint.WorkItems)
             .Include(sprint => sprint.Blockers)
-            .FirstOrDefaultAsync(sprint => sprint.Id == sprintBId, ct)
+            .FirstOrDefaultAsync(sprint => sprint.Id == sprintBId, cancellationToken)
             ?? throw new KeyNotFoundException($"Sprint {sprintBId} not found");
 
         var deliveredA = sprintA.WorkItems.Where(workItem => workItem.Status == WorkItemStatus.Done).Sum(workItem => workItem.StoryPoints);

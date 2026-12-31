@@ -1,42 +1,38 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormField, form } from '@angular/forms/signals';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { SprintActions, WorkItemActions } from '../../core/state';
 import { NotificationService } from '../../core/services/notification.service';
 import { IconComponent } from '../../core/components/icon/icon.component';
 import { WorkItemCardComponent } from './components/work-item-card/work-item-card.component';
-import { AddWorkItemModalComponent } from './components/add-work-item-modal/add-work-item-modal.component';
+import { AddWorkItemModalComponent, WorkItemForm } from './components/add-work-item-modal/add-work-item-modal.component';
 import { QualityGatesModalComponent } from './components/quality-gates-modal/quality-gates-modal.component';
 import { SprintBurndownChartComponent } from './components/sprint-burndown-chart/sprint-burndown-chart.component';
 import { EditSprintModalComponent } from './components/edit-sprint-modal/edit-sprint-modal.component';
 import { EstimationMatrixModalComponent } from './components/estimation-matrix-modal/estimation-matrix-modal.component';
 import { ConfigureGatesModalComponent } from './components/configure-gates-modal/configure-gates-modal.component';
-import { Sprint, WorkItem } from '../../core/models/scrum.models';
-import { calculateWorkingDays } from '../../core/utils/date-utils';
+import { LinkPullRequestModalComponent } from './components/link-pull-request-modal/link-pull-request-modal.component';
+import { PullRequestLink, Sprint, WorkItem } from '../../core/models/scrum.models';
+import { TWO_WEEKS_IN_MS, calculateWorkingDays } from '../../core/utils/date-utils';
 import { isDeliveryRole } from '../../core/utils/format-utils';
 import { RouterLink } from '@angular/router';
 import { CORE_PIPES } from '../../core/pipes';
 import { DEFAULT_DAILY_WORKING_HOURS } from '../../core/constants/scrum.constants';
 import { PersistSelectionDirective } from '../../core/directives/persist-selection.directive';
 
-const TWO_WEEKS_IN_DAYS = 14;
-const HOURS_PER_DAY = 24;
-const MINUTES_PER_HOUR = 60;
-const SECONDS_PER_MINUTE = 60;
-const MILLISECONDS_PER_SECOND = 1000;
-const TWO_WEEKS_IN_MS = TWO_WEEKS_IN_DAYS * HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
 const HALF_DAY_LEAVE_PORTION = 0.5;
 const FULL_DAY_LEAVE_PORTION = 1.0;
 const ONE_DECIMAL_PLACE_ROUNDING_FACTOR = 10;
 const TWO_DECIMAL_PLACES_ROUNDING_FACTOR = 100;
 const MAX_VELOCITY_RATIO_PERCENTAGE = 100;
+const ITEMS_PER_PAGE = 50;
 
 @Component({
   selector: 'app-work-items',
-  standalone: true,
   imports: [
-    CommonModule,
-    FormsModule,
+    FormField,
     RouterLink,
     IconComponent,
     WorkItemCardComponent,
@@ -46,29 +42,35 @@ const MAX_VELOCITY_RATIO_PERCENTAGE = 100;
     EditSprintModalComponent,
     EstimationMatrixModalComponent,
     ConfigureGatesModalComponent,
+    LinkPullRequestModalComponent,
     ...CORE_PIPES,
-    PersistSelectionDirective
-  ],
+    PersistSelectionDirective,
+    DatePipe
+],
   templateUrl: './work-items.component.html',
   styleUrl: './work-items.component.css'
 })
 export class WorkItemsComponent {
   state = inject(ScrumStateService);
+  private readonly saves = inject(DialogSaves);
   notification = inject(NotificationService);
 
-  showNewItemModal = signal(false);
-  showEditSprintModal = signal(false);
-  showEstimationMatrixModal = signal<boolean>(false);
-  showConfigureGatesModal = signal<boolean>(false);
-  selectedSprintForEdit = signal<Sprint | null>(null);
-  showBurndownChart = signal(true);
+  readonly showNewItemModal = signal(false);
+  readonly showEditSprintModal = signal(false);
+  readonly showEstimationMatrixModal = signal<boolean>(false);
+  readonly showConfigureGatesModal = signal<boolean>(false);
+  readonly selectedSprintForEdit = signal<Sprint | null>(null);
+  readonly showBurndownChart = signal(true);
 
-  selectedItemForEdit = signal<WorkItem | null>(null);
-  selectedItemForGates: WorkItem | null = null;
-  selectedAssigneeId = signal<string>('ALL');
-  selectedSprintId = signal<string>('ALL');
+  readonly selectedItemForEdit = signal<WorkItem | null>(null);
+  readonly selectedItemForGates = signal<WorkItem | null>(null);
+  readonly itemAwaitingPullRequest = signal<WorkItem | null>(null);
+  readonly selectedAssigneeId = signal<string>('ALL');
+  readonly selectedSprintId = signal<string>('ALL');
+  readonly assigneeField = form(this.selectedAssigneeId);
+  readonly sprintField = form(this.selectedSprintId);
 
-  currentEffectiveSprint = computed<Sprint | null>(() => {
+  readonly currentEffectiveSprint = computed<Sprint | null>(() => {
     const id = this.selectedSprintId();
     if (id && id !== 'ALL') {
       return this.state.sprints().find(sprint => sprint.id === id) || this.state.activeSprint() || null;
@@ -76,11 +78,11 @@ export class WorkItemsComponent {
     return this.state.activeSprint() || this.state.sprints()[0] || null;
   });
 
-  sprintLeaves = computed(() => {
-    const sp = this.currentEffectiveSprint();
-    if (!sp) return this.state.leaves();
-    const start = new Date(sp.startDate || Date.now());
-    const end = new Date(sp.endDate || (Date.now() + TWO_WEEKS_IN_MS));
+  readonly sprintLeaves = computed(() => {
+    const sprint = this.currentEffectiveSprint();
+    if (!sprint) return this.state.leaves();
+    const start = new Date(sprint.startDate || Date.now());
+    const end = new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS));
     return this.state.leaves().filter(leave => {
       const leaveStart = new Date(leave.startDate);
       const leaveEnd = new Date(leave.endDate);
@@ -88,8 +90,8 @@ export class WorkItemsComponent {
     });
   });
 
-  sprintCapacitySummary = computed(() => {
-    const sp = this.currentEffectiveSprint();
+  readonly sprintCapacitySummary = computed(() => {
+    const sprint = this.currentEffectiveSprint();
     const allMembers = this.state.squadMembers().filter(member => (member.isActive ?? true));
     const devMembers = allMembers.filter(member => (member.role || '').toLowerCase() === 'developer');
     const deliveryMembers = allMembers.filter(member => isDeliveryRole(member.role));
@@ -102,20 +104,20 @@ export class WorkItemsComponent {
       totalLeaveDays += leave.totalDays || (leave.leaveSlot && leave.leaveSlot !== 'FullDay' ? HALF_DAY_LEAVE_PORTION : FULL_DAY_LEAVE_PORTION);
     });
 
-    const start = sp ? new Date(sp.startDate || Date.now()) : new Date();
-    const end = sp ? new Date(sp.endDate || (Date.now() + TWO_WEEKS_IN_MS)) : new Date(Date.now() + TWO_WEEKS_IN_MS);
+    const start = sprint ? new Date(sprint.startDate || Date.now()) : new Date();
+    const end = sprint ? new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS)) : new Date(Date.now() + TWO_WEEKS_IN_MS);
     const workingDays = calculateWorkingDays(start, end);
-    const hoursPerDay = sp?.dailyWorkingHours && sp.dailyWorkingHours > 0 ? sp.dailyWorkingHours : DEFAULT_DAILY_WORKING_HOURS;
+    const hoursPerDay = sprint?.dailyWorkingHours && sprint.dailyWorkingHours > 0 ? sprint.dailyWorkingHours : DEFAULT_DAILY_WORKING_HOURS;
     const grossHours = Math.round(workingDays * memberCount * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
     const leaveHours = Math.round(totalLeaveDays * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
 
-    const sprintBlockers = sp ? this.state.blockers().filter(b => b.sprintId === sp.id) : this.state.blockers();
-    const blockerHours = Math.round(sprintBlockers.reduce((sum, b) => sum + (b.blockedHours || 0), 0) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
+    const sprintBlockers = sprint ? this.state.blockers().filter(blocker => blocker.sprintId === sprint.id) : this.state.blockers();
+    const blockerHours = Math.round(sprintBlockers.reduce((sum, blocker) => sum + (blocker.blockedHours || 0), 0) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
     const netHours = Math.max(0, Math.round((grossHours - leaveHours - blockerHours) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR);
 
-    const sprintItems = sp ? this.state.workItems().filter(item => item.sprintId === sp.id) : this.state.workItems();
-    const committed = sp?.committedStoryPoints || sprintItems.reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0) || 0;
-    const delivered = sprintItems.filter(item => String(item.status).toLowerCase().includes('done')).reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0);
+    const sprintItems = sprint ? this.state.workItems().filter(item => item.sprintId === sprint.id) : this.state.workItems();
+    const committed = sprint?.committedStoryPoints || sprintItems.reduce((sum, item) => sum + (item.storyPoints || 0), 0) || 0;
+    const delivered = sprintItems.filter(item => String(item.status).toLowerCase().includes('done')).reduce((sum, item) => sum + (item.storyPoints || 0), 0);
 
     return {
       workingDays,
@@ -131,70 +133,83 @@ export class WorkItemsComponent {
     };
   });
 
-  contributingMembers = computed(() => {
+  readonly contributingMembers = computed(() => {
     return this.state.squadMembers().filter(member => isDeliveryRole(member.role));
   });
 
-  filteredWorkItems = computed(() => {
-    const assigneeFilter = this.selectedAssigneeId();
+  private readonly sprintItems = computed(() => {
     const sprintFilter = this.selectedSprintId();
+    const current = this.state.currentTeam();
     let items = this.state.workItems();
 
-    const current = this.state.currentTeam();
     if (current) {
+      const squadId = current.id.toLowerCase().trim();
       const squadMemberIds = new Set(this.state.squadMembers().map(member => member.id.toLowerCase().trim()));
       items = items.filter(item =>
-        (item.teamId && item.teamId.toLowerCase().trim() === current.id.toLowerCase().trim()) ||
-        (item.assigneeId && squadMemberIds.has(item.assigneeId.toLowerCase().trim())) ||
-        (!item.assigneeId)
+        !item.assigneeId || item.teamId?.toLowerCase().trim() === squadId || squadMemberIds.has(item.assigneeId.toLowerCase().trim())
       );
     }
 
-    // Sprint Filter
-    if (sprintFilter !== 'ALL') {
-      items = items.filter(item => item.sprintId === sprintFilter);
-    }
+    return sprintFilter === 'ALL' ? items : items.filter(item => item.sprintId === sprintFilter);
+  });
 
-    // Assignee Filter
-    if (assigneeFilter === 'ALL') {
-      return items;
-    }
-    if (assigneeFilter === 'UNASSIGNED') {
-      return items.filter(item => !item.assigneeId && !item.assigneeName);
-    }
+  readonly filteredWorkItems = computed(() => {
+    const assigneeFilter = this.selectedAssigneeId();
+    const items = this.sprintItems();
+
+    if (assigneeFilter === 'ALL') return items;
+    if (assigneeFilter === 'UNASSIGNED') return items.filter(item => !item.assigneeId && !item.assigneeName);
     return items.filter(item => item.assigneeId === assigneeFilter || item.assigneeName?.toLowerCase().includes(assigneeFilter.toLowerCase()));
   });
 
+  /** Drawing hundreds of items takes seconds. */
+  private readonly shownCount = linkedSignal({ source: () => [this.selectedSprintId(), this.selectedAssigneeId()], computation: () => ITEMS_PER_PAGE });
+  readonly shownWorkItems = computed(() => this.filteredWorkItems().slice(0, this.shownCount()));
+  readonly hiddenItemCount = computed(() => this.filteredWorkItems().length - this.shownWorkItems().length);
+
+  showMoreItems(): void {
+    this.shownCount.update(count => count + ITEMS_PER_PAGE);
+  }
+
+  /** Counted once for all filters. */
+  private readonly itemCounts = computed(() => {
+    const byMember = new Map<string, number>([['ALL', this.sprintItems().length]]);
+    for (const { assigneeId, assigneeName } of this.sprintItems()) {
+      const key = assigneeId || (assigneeName ? '' : 'UNASSIGNED');
+      byMember.set(key, (byMember.get(key) ?? 0) + 1);
+    }
+
+    const bySprint = new Map<string, number>([['ALL', this.state.workItems().length]]);
+    for (const { sprintId } of this.state.workItems()) {
+      if (sprintId) bySprint.set(sprintId, (bySprint.get(sprintId) ?? 0) + 1);
+    }
+
+    return { byMember, bySprint };
+  });
+
   getItemCount(memberId: string): number {
-    const sprintFilter = this.selectedSprintId();
-    let items = this.state.workItems();
-
-    const current = this.state.currentTeam();
-    if (current) {
-      const squadMemberIds = new Set(this.state.squadMembers().map(member => member.id.toLowerCase().trim()));
-      items = items.filter(item =>
-        (item.teamId && item.teamId.toLowerCase().trim() === current.id.toLowerCase().trim()) ||
-        (item.assigneeId && squadMemberIds.has(item.assigneeId.toLowerCase().trim())) ||
-        (!item.assigneeId)
-      );
-    }
-
-    if (sprintFilter !== 'ALL') {
-      items = items.filter(item => item.sprintId === sprintFilter);
-    }
-
-    if (memberId === 'ALL') return items.length;
-    if (memberId === 'UNASSIGNED') return items.filter(item => !item.assigneeId && !item.assigneeName).length;
-    return items.filter(item => item.assigneeId === memberId).length;
+    return this.itemCounts().byMember.get(memberId) ?? 0;
   }
 
   getSprintItemCount(sprintId: string): number {
-    if (sprintId === 'ALL') return this.state.workItems().length;
-    return this.state.workItems().filter(item => item.sprintId === sprintId).length;
+    return this.itemCounts().bySprint.get(sprintId) ?? 0;
   }
 
   onAdvanceStage(event: { item: WorkItem; targetStatus: string }) {
+    if (event.targetStatus === 'PrCreated' && !(event.item.prNumber && event.item.prUrl)) {
+      this.itemAwaitingPullRequest.set(event.item);
+      return;
+    }
+
     this.state.advanceStage(event.item.id, event.targetStatus);
+  }
+
+  onLinkPullRequest(item: WorkItem, pullRequest: PullRequestLink) {
+    this.saves.closeWhenSaved(
+      WorkItemActions.advanceWorkItemStageSuccess,
+      () => this.state.advanceStage(item.id, 'PrCreated', pullRequest),
+      () => this.itemAwaitingPullRequest.set(null)
+    );
   }
 
   onOpenCreateModal() {
@@ -205,7 +220,7 @@ export class WorkItemsComponent {
   onEditItem(item: WorkItem) {
     const isSm = this.state.canEditOrDelete();
     const isDev = this.state.currentRole() === 'Developer';
-    const isStory = item.type === 'UserStory' || (item.type as any) === 0;
+    const isStory = item.type === 'UserStory';
     if (!isSm && !(isDev && isStory)) {
       return;
     }
@@ -218,58 +233,41 @@ export class WorkItemsComponent {
     this.showNewItemModal.set(false);
   }
 
-  onSaveItem(newItem: { title: string; description: string; acceptanceCriteria?: string; type: number; priority: number; storyPoints: number; estimatedHours?: number | null; assigneeId?: string; sprintId?: string }) {
-    // Validate mandatory acceptance criteria for User Stories
-    if (newItem.type === 0 && !newItem.acceptanceCriteria?.trim()) {
+  onSaveItem(newItem: WorkItemForm): void {
+    if (newItem.type === 'UserStory' && !newItem.acceptanceCriteria.trim()) {
       this.notification.showError('Validation Error', 'Acceptance criteria is mandatory to add user story', 'alert-triangle');
       return;
     }
 
-    const combinedDesc = newItem.acceptanceCriteria?.trim()
+    const combinedDesc = newItem.acceptanceCriteria.trim()
       ? `${newItem.description}\n\n**Acceptance Criteria (DoR):**\n${newItem.acceptanceCriteria}`
       : newItem.description;
 
     const targetSprint = newItem.sprintId || (this.selectedSprintId() !== 'ALL' ? this.selectedSprintId() : this.state.activeSprint()?.id);
-    const parsedHours = (newItem.estimatedHours !== undefined && newItem.estimatedHours !== null && newItem.estimatedHours !== ('' as any))
-      ? Number(newItem.estimatedHours)
-      : null;
 
+    const item = {
+      title: newItem.title.trim(),
+      description: combinedDesc,
+      type: newItem.type,
+      priority: newItem.priority,
+      storyPoints: newItem.storyPoints ?? 0,
+      estimatedHours: newItem.estimatedHours ? Number(newItem.estimatedHours) : null,
+      sprintId: targetSprint || null,
+      assigneeId: newItem.assigneeId || null,
+      parentKey: newItem.parentKey || null
+    };
+    const close = () => this.onCloseItemModal();
     const editItem = this.selectedItemForEdit();
     if (editItem) {
-      this.state.updateWorkItem(editItem.id, {
-        title: newItem.title.trim(),
-        description: combinedDesc,
-        type: newItem.type,
-        priority: newItem.priority,
-        storyPoints: newItem.storyPoints ?? 0,
-        estimatedHours: parsedHours,
-        sprintId: targetSprint || null,
-        assigneeId: newItem.assigneeId || null
-      });
-      this.notification.showSuccess('Work Item Updated', `"${newItem.title.trim()}" updated successfully.`);
+      this.saves.closeWhenSaved(WorkItemActions.updateWorkItemSuccess, () => this.state.updateWorkItem(editItem.id, item), close);
     } else {
-      this.state.createWorkItem({
-        title: newItem.title.trim(),
-        description: combinedDesc,
-        type: newItem.type,
-        priority: newItem.priority,
-        storyPoints: newItem.storyPoints ?? 0,
-        estimatedHours: parsedHours,
-        sprintId: targetSprint || null,
-        assigneeId: newItem.assigneeId || null
-      });
-      this.notification.showSuccess('Work Item Added', `"${newItem.title.trim()}" added successfully.`);
+      this.saves.closeWhenSaved(WorkItemActions.createWorkItemSuccess, () => this.state.createWorkItem(item), close);
     }
-
-    this.selectedItemForEdit.set(null);
-    this.showNewItemModal.set(false);
   }
 
   onDeleteItem(id: string) {
     this.state.deleteWorkItem(id);
-    this.notification.showSuccess('Work Item Deleted', 'The work item was removed from the sprint pipeline.', 'trash-2');
-    this.selectedItemForEdit.set(null);
-    this.showNewItemModal.set(false);
+    this.onCloseItemModal();
   }
 
   openCreateSprintModal(): void {
@@ -289,12 +287,13 @@ export class WorkItemsComponent {
   }
 
   onSaveSprint(sprintData: Partial<Sprint>): void {
-    if (sprintData.id) {
-      this.state.updateSprint(sprintData.id, sprintData);
+    const { id } = sprintData;
+    const close = () => this.closeSprintModal();
+    if (id) {
+      this.saves.closeWhenSaved(SprintActions.updateSprintSuccess, () => this.state.updateSprint(id, sprintData), close);
     } else {
-      this.state.createSprint(sprintData);
+      this.saves.closeWhenSaved(SprintActions.createSprintSuccess, () => this.state.createSprint(sprintData), close);
     }
-    this.closeSprintModal();
   }
 
   onDeleteSprint(id: string): void {
@@ -306,7 +305,7 @@ export class WorkItemsComponent {
   }
 
   onSaveQualityGates(updatedItem: WorkItem) {
-    this.state.updateQualityGates(updatedItem.id, {
+    const gates = {
       dorAcceptanceCriteria: updatedItem.dorAcceptanceCriteriaDefined,
       dorDependencies: updatedItem.dorDependenciesIdentified,
       dorWireframe: updatedItem.dorWireframeAvailable,
@@ -315,8 +314,11 @@ export class WorkItemsComponent {
       dodMergedToMaster: updatedItem.dodMergedToMaster,
       dodStagingVerified: updatedItem.dodStagingVerified,
       customCriteriaChecks: updatedItem.qualityGateResults
-    });
-    this.notification.showSuccess('Quality Gates Saved', `DoR / DoD criteria updated for "${updatedItem.title}".`, 'shield-check');
-    this.selectedItemForGates = null;
+    };
+    this.saves.closeWhenSaved(
+      WorkItemActions.updateQualityGatesSuccess,
+      () => this.state.updateQualityGates(updatedItem.id, gates),
+      () => this.selectedItemForGates.set(null)
+    );
   }
 }

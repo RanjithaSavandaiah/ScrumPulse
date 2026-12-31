@@ -1,0 +1,165 @@
+<div class="directions">
+  @if (trips().length > 0) {
+    <div class="travel" role="group" aria-label="How fast">
+      @for (option of trips(); track option.by) {
+        <button type="button" [attr.aria-pressed]="option.by === travel()" [title]="option.name + ', ' + option.pace" [attr.aria-label]="option.name + ', ' + (option.date ? (option.date | date: 'd MMMM') : 'not in sight')" (click)="travel.set(option.by)">
+          <app-icon [name]="option.icon" [size]="20" />
+          <b>{{ option.date ? (option.date | date: 'EEE d MMM') : 'Not in sight' }}</b>
+        </button>
+      }
+    </div>
+  }
+
+  <ng-content />
+  @if (!selectedId()) {
+    @for (step of steps(); track step.name) {
+      <details [open]="step.isOpen">
+        <summary>
+          <span class="stop" [class]="step.pace"></span>
+          <b>{{ step.name }}</b>
+          <span class="amount">{{ step.count }} {{ step.count === 1 ? 'item' : 'items' }}</span>
+          @if (step.pace !== 'flowing') { <span class="traffic" [class]="step.pace">{{ duration(step.averageDays) }} on average</span> }
+        </summary>
+        <ul>
+          @for (entry of step.items; track entry.item.id) {
+            <li>
+              <button type="button" (click)="toggle(entry, step.name)">
+                <span class="person" [class]="entry.isBlocked ? 'stuck' : entry.pace" aria-hidden="true">{{ entry.initials }}</span>
+                <span class="title">{{ entry.item.title }}</span>
+                <span class="who">
+                  {{ (entry.item.assigneeName | cleanName) || 'Nobody yet' }}<span class="news" [class]="entry.isBlocked ? 'stuck' : entry.pace">{{ entry.news }}</span>
+                </span>
+              </button>
+            </li>
+          } @empty { <li class="nothing">Nothing here.</li> }
+          @if (step.hidden > 0) { <li><button type="button" class="more-items" (click)="toggleCircle(step.name)">Show {{ step.hidden }} more</button></li> }
+        </ul>
+      </details>
+    }
+  }
+</div>
+
+<div class="scroll">
+  <div class="map">
+    <img class="city" [src]="city()" [class.satellite]="mapStyle() === 'satellite'" alt="" />
+    <svg [attr.viewBox]="'0 0 ' + map.width + ' ' + map.height" aria-hidden="true">
+      @for (stretch of route(); track stretch.name) { <path class="road-edge" [attr.d]="stretch.road" /> }
+      @for (stretch of route(); track stretch.name) { <path class="road" [class]="stretch.stage.pace" [attr.d]="stretch.road" /> }
+      @for (stretch of route(); track stretch.name) { <circle class="stop" [attr.cx]="stretch.stop.x" [attr.cy]="stretch.stop.y" r="9" /> }
+
+      @if (travel() === 'flight') { <path class="flight" [attr.d]="flight" /> }
+
+      <g [attr.transform]="'translate(' + destination.x + ' ' + destination.y + ')'">
+        <path class="pin" d="M0 18C-17 -5 -24 -14 -24 -27A24 24 0 0 1 24 -27C24 -14 17 -5 0 18Z" />
+      </g>
+    </svg>
+
+    @for (stretch of route(); track stretch.name) {
+      <p class="place" [class]="stretch.side" [style.left.%]="(stretch.stop.x / map.width) * 100" [style.top.%]="(stretch.stop.y / map.height) * 100">
+        <b>{{ stretch.name }}</b>
+      </p>
+      @if (stretch.stage === slowest()) {
+        <p class="notice" [class]="stretch.stage.pace" [style.left.%]="(stretch.notice.x / map.width) * 100" [style.top.%]="(stretch.notice.y / map.height) * 100">
+          <b>Slow in {{ stretch.name.toLowerCase() }}</b>
+          {{ stretch.stage.count }} items wait {{ duration(stretch.stage.averageDays) }} on average
+        </p>
+      }
+    }
+
+    <p class="place arrival" [style.left.%]="(destination.x / map.width) * 100" [style.top.%]="((destination.y - 58) / map.height) * 100">
+      <b>Done</b>
+    </p>
+
+    @for (circle of circles(); track circle.stage.name) {
+      <button
+        type="button"
+        class="circle"
+        [class]="circle.stage.name === 'Done' ? 'finished' : circle.stage.pace"
+        [class.open]="circle === openCircle()"
+        [style.left.%]="(circle.x / map.width) * 100"
+        [style.top.%]="(circle.y / map.height) * 100"
+        [style.--size.px]="circle.size"
+        [attr.aria-expanded]="circle === openCircle()"
+        [attr.aria-label]="circle.stage.count + (circle.stage.count === 1 ? ' item in ' : ' items in ') + circle.stage.name.toLowerCase() + (circle.hasBlocked ? ', some are blocked' : '')"
+        (click)="toggleCircle(circle.stage.name)"
+      >
+        {{ circle.stage.count }}
+        @if (circle.hasBlocked) { <span class="warning"><app-icon name="alert-triangle" [size]="12" /></span> }
+      </button>
+    }
+
+    <svg class="traffic-layer" [attr.viewBox]="'0 0 ' + map.width + ' ' + map.height" aria-hidden="true">
+      @switch (travel()) {
+        @case ('car') {
+          <g class="vehicle" [style.offset-path]="'path(&quot;' + road + '&quot;)'">
+            <rect class="body" x="-16" y="-9" width="32" height="18" rx="6" />
+            <path class="glass" d="M3 -6H8Q10 0 8 6H3ZM-11 -5H-8V5H-11Z" />
+            <path class="lamp" d="M13 -7H15V-3H13ZM13 3H15V7H13Z" />
+          </g>
+        }
+        @case ('flight') {
+          <g class="vehicle flying" [style.offset-path]="'path(&quot;' + flight + '&quot;)'">
+            <path class="body" transform="rotate(45) scale(2) translate(-12 -12)" d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2a1 1 0 0 0-1.1.5l-.3.5a1 1 0 0 0 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3a1 1 0 0 0 1.3.3l.5-.2a1 1 0 0 0 .5-1.2z" />
+          </g>
+        }
+        @case ('walk') {
+          <g class="vehicle walking" [style.offset-path]="'path(&quot;' + road + '&quot;)'">
+            <circle class="halo" r="17" /><circle class="body" r="9" />
+          </g>
+        }
+      }
+    </svg>
+
+    @if (openCircle(); as circle) {
+      <div class="dimmed" (click)="toggleCircle(null)"></div>
+      @for (bubble of circle.bubbles; track bubble.item.id) {
+        <button
+          type="button"
+          class="person bubble"
+          [class]="bubble.isBlocked ? 'stuck' : bubble.pace"
+          [class.selected]="bubble.item.id === selectedId()"
+          [style.left.%]="(bubble.x / map.width) * 100"
+          [style.top.%]="(bubble.y / map.height) * 100"
+          [style.--from-x.px]="circle.x - bubble.x"
+          [style.--from-y.px]="circle.y - bubble.y"
+          [style.animation-delay.ms]="$index * 12"
+          [attr.aria-label]="describe(bubble)"
+          [title]="describe(bubble)"
+          (click)="toggle(bubble, circle.stage.name)"
+        >
+          {{ bubble.initials }}
+          @if (bubble.isBlocked) { <span class="warning"><app-icon name="alert-triangle" [size]="10" /></span> }
+        </button>
+      }
+    }
+
+    @if (popup(); as entry) {
+      <div class="popup" [class.below]="entry.isBelow" [style.left.%]="(entry.left / map.width) * 100" [style.top.%]="(entry.y / map.height) * 100">
+        <b>{{ entry.item.title }}</b>
+        <span class="popup-person">
+          <span class="person" [class]="entry.isBlocked ? 'stuck' : entry.pace" aria-hidden="true">{{ entry.initials }}</span>
+          {{ (entry.item.assigneeName | cleanName) || 'Nobody yet' }}
+        </span>
+        <span class="popup-news" [class]="entry.isBlocked ? 'stuck' : entry.pace">{{ entry.news }}</span>
+      </div>
+    }
+
+    @if (sprint(); as current) {
+      <div class="card">
+        @if (trip(); as chosen) {
+          <span>{{ chosen.name }}, {{ chosen.pace }}</span>
+          <strong>{{ chosen.date ? (chosen.date | date: 'EEEE, d MMMM') : 'Not in sight' }}</strong>
+          <p [class]="chosen.date && chosen.daysLate <= 0 ? 'good' : 'late'">{{ chosen.news }}</p>
+        } @else {
+          <span>Planned arrival</span>
+          <strong>{{ current.endDate | date: 'EEEE, d MMMM' }}</strong>
+          <p>The forecast starts on the third day</p>
+        }
+      </div>
+    }
+
+    <button type="button" class="map-switch" [class.to-satellite]="mapStyle() === 'street'" (click)="switchMap()">
+      <span>{{ mapStyle() === 'street' ? 'Satellite' : 'Map' }}</span>
+    </button>
+  </div>
+</div>

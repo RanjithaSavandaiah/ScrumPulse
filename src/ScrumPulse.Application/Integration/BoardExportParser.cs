@@ -2,36 +2,22 @@ namespace ScrumPulse.Application.Integration;
 
 using System.Globalization;
 using System.Text;
+using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-/// <param name="Warnings">
-/// Rows that produced nothing, and why. Returned rather than thrown, so one malformed row out
-/// of three hundred neither costs the import nor disappears.
-/// </param>
+/// <param name="Warnings">Rows that were skipped, and why.</param>
 public sealed record BoardExportParseResult(
     IReadOnlyList<ImportedWorkItem> Items,
     IReadOnlyList<string> Warnings,
     IReadOnlyList<string>? UnmappedStates = null);
 
-/// <summary>
-/// Reads an Azure DevOps query export (CSV) into the same shape the live sync produces, for
-/// squads whose client will not issue a token. A CSV carries no revision history, so stage
-/// timestamps stay null and the metrics built on them report "not measured" rather than a guess
-/// indistinguishable from a real one.
-/// </summary>
+/// <summary>Reads the CSV export of an Azure DevOps query. It has no history, so the stage dates stay empty.</summary>
 public static class BoardExportParser
 {
-    /// <summary>
-    /// The parsed result is held in memory before it reaches the database, so this sits well
-    /// above a squad's backlog and well below what would exhaust a free-tier container.
-    /// </summary>
+    /// <summary>The file is held in memory, and the free container does not have much.</summary>
     public const int MaximumRowCount = 5_000;
 
-    /// <summary>
-    /// Candidate header names per field, in order of preference. Several each, because the
-    /// export reflects whatever the query carried: "ID", "Work Item Id", or "ID " once Excel
-    /// has been involved.
-    /// </summary>
+    /// <summary>Header names per field, by preference. They depend on the query, and Excel adds spaces.</summary>
     private static readonly string[] IdHeaders = ["id", "work item id", "workitemid", "workitem id"];
     private static readonly string[] TitleHeaders = ["title", "work item title", "name"];
     private static readonly string[] TypeHeaders = ["work item type", "type", "workitemtype"];
@@ -39,15 +25,13 @@ public static class BoardExportParser
     private static readonly string[] AssignedToHeaders = ["assigned to", "assignedto", "assignee"];
     private static readonly string[] IterationHeaders = ["iteration path", "iteration", "sprint"];
     private static readonly string[] StoryPointHeaders = ["story points", "storypoints", "effort", "size"];
+    private static readonly string[] EstimateHeaders = ["original estimate", "originalestimate", "estimated hours"];
+    private static readonly string[] ParentHeaders = ["parent", "parent id"];
     private static readonly string[] PriorityHeaders = ["priority"];
     private static readonly string[] CreatedDateHeaders = ["created date", "createddate", "created"];
     private static readonly string[] ClosedDateHeaders = ["closed date", "closeddate", "resolved date"];
     private static readonly string[] ActivatedDateHeaders = ["activated date", "activateddate", "start date"];
 
-    /// <param name="contentPolicy">
-    /// Applied here as well as in the merger, so a client's text is dropped at the earliest
-    /// point rather than travelling further in.
-    /// </param>
     public static BoardExportParseResult Parse(
         string csvContent,
         BoardStateMapping mapping,
@@ -87,15 +71,17 @@ public static class BoardExportParser
         var assignedToColumn = FindColumn(headerPositions, AssignedToHeaders);
         var iterationColumn = FindColumn(headerPositions, IterationHeaders);
         var storyPointsColumn = FindColumn(headerPositions, StoryPointHeaders);
+        var estimateColumn = FindColumn(headerPositions, EstimateHeaders);
+        var parentColumn = FindColumn(headerPositions, ParentHeaders);
         var priorityColumn = FindColumn(headerPositions, PriorityHeaders);
         var createdColumn = FindColumn(headerPositions, CreatedDateHeaders);
         var closedColumn = FindColumn(headerPositions, ClosedDateHeaders);
         var activatedColumn = FindColumn(headerPositions, ActivatedDateHeaders);
 
-        var items = new List<ImportedWorkItem>(rows.Count - 1);
-        var warnings = new List<string>();
-        var observedStates = new List<string>();
-        var seenExternalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<ImportedWorkItem> items = [with(capacity: rows.Count - 1)];
+        List<string> warnings = [];
+        List<string> observedStates = [];
+        HashSet<string> seenExternalIds = [with(StringComparer.OrdinalIgnoreCase)];
 
         if (stateColumn is null)
         {
@@ -119,7 +105,7 @@ public static class BoardExportParser
 
             if (string.IsNullOrWhiteSpace(externalId))
             {
-                // Excel leaves a trailing blank line. Only report rows that held something else.
+                // Excel adds an empty last line.
                 if (row.Any(cell => !string.IsNullOrWhiteSpace(cell)))
                 {
                     warnings.Add($"Row {rowIndex + 1} had no work item ID and was skipped.");
@@ -128,8 +114,7 @@ public static class BoardExportParser
                 continue;
             }
 
-            // A query joining parents to children repeats the parent on every child row.
-            // Importing it once per child would multiply its story points across the sprint.
+            // Queries with a hierarchy repeat the parent for each child.
             if (!seenExternalIds.Add(externalId))
             {
                 continue;
@@ -144,6 +129,8 @@ public static class BoardExportParser
 
             var status = mapping.Resolve(boardState) ?? WorkItemStatus.Backlog;
             var title = titleColumn is null ? null : ReadCell(row, titleColumn.Value);
+            var parentId = parentColumn is null ? null : ReadCell(row, parentColumn.Value);
+            var parentKey = string.IsNullOrWhiteSpace(parentId) ? null : $"AB#{parentId}";
 
             items.Add(new ImportedWorkItem
             {
@@ -154,11 +141,10 @@ public static class BoardExportParser
                     ? $"AB#{externalId}"
                     : SensitiveContentRedactor.Redact(title) ?? $"AB#{externalId}",
 
-                // Never read, whatever the policy: the likeliest column to carry stack traces
-                // and customer names, and no delivery figure depends on it.
+                // Never imported, descriptions contain customer data.
                 Description = string.Empty,
 
-                // Constructing one would publish the client's organisation and project names.
+                // The address contains the name of the client.
                 ExternalUrl = null,
 
                 Type = MapWorkItemType(typeColumn is null ? null : ReadCell(row, typeColumn.Value)),
@@ -171,8 +157,11 @@ public static class BoardExportParser
                 CreatedAtUtc = ParseDate(createdColumn is null ? null : ReadCell(row, createdColumn.Value))
                     ?? DateTime.UtcNow,
                 BoardState = boardState,
+                EstimatedHours = ParseHours(estimateColumn is null ? null : ReadCell(row, estimateColumn.Value)),
+                ParentKey = parentKey,
+                TitleFingerprint = string.IsNullOrWhiteSpace(title) ? null : TitleFingerprint.Of(parentKey, title),
 
-                // The only two an export can support, and only when those columns were included.
+                // An export has only these two dates.
                 Timeline = new StageTimeline
                 {
                     PickedUpAtUtc = ParseDate(activatedColumn is null ? null : ReadCell(row, activatedColumn.Value)),
@@ -203,20 +192,16 @@ public static class BoardExportParser
     }
 
     /// <summary>
-    /// Splits CSV into rows and cells, honouring quoted fields. Hand-written because RFC 4180
-    /// fully specifies the small grammar needed and a parsing dependency would run over
-    /// untrusted uploads. Quoting is what matters: titles hold commas, descriptions hold
-    /// newlines, and a naive split shifts columns by one into data that still looks plausible.
+    /// Splits CSV into cells. Titles contain commas and descriptions line breaks, so a simple split does not work.
     /// </summary>
     private static List<string[]> ReadCsvRows(string content)
     {
         var rows = new List<string[]>();
-        var currentRow = new List<string>();
+        List<string> currentRow = [];
         var currentCell = new StringBuilder();
         var isInsideQuotes = false;
 
-        // A BOM survives Excel's round trip and would glue itself to the first header, leaving
-        // the ID column permanently unmatched.
+        // Excel adds a BOM, which would become part of the first header.
         var text = content.TrimStart('﻿');
 
         for (var position = 0; position < text.Length; position++)
@@ -231,7 +216,7 @@ public static class BoardExportParser
                     continue;
                 }
 
-                // A doubled quote inside a quoted field is an escaped quote, not the end of it.
+                // Two quotes inside a field are one quote.
                 if (position + 1 < text.Length && text[position + 1] == '"')
                 {
                     currentCell.Append('"');
@@ -255,7 +240,6 @@ public static class BoardExportParser
                     break;
 
                 case '\r':
-                    // Swallowed; the line ends on the \n that follows.
                     break;
 
                 case '\n':
@@ -271,7 +255,6 @@ public static class BoardExportParser
             }
         }
 
-        // The last row usually has no trailing newline.
         if (currentCell.Length > 0 || currentRow.Count > 0)
         {
             currentRow.Add(currentCell.ToString().Trim());
@@ -294,8 +277,7 @@ public static class BoardExportParser
                 continue;
             }
 
-            // First occurrence wins. A query with the same column twice is unusual, but
-            // overwriting would silently point at whichever came last.
+            // The first column wins when a name occurs twice.
             positions.TryAdd(header, column);
         }
 
@@ -312,10 +294,7 @@ public static class BoardExportParser
             }
         }
 
-        // Contains-match fallback for the qualified names some templates emit, such as
-        // "Microsoft.VSTS.Scheduling.StoryPoints". Ordered by position first, because
-        // dictionary enumeration order is not guaranteed and two runs over the same file could
-        // otherwise pick different columns. Leftmost wins: arbitrary, but stable.
+        // Some templates export full names such as "Microsoft.VSTS.Scheduling.StoryPoints". The leftmost column wins.
         foreach (var candidate in candidates)
         {
             var match = headerPositions
@@ -336,10 +315,7 @@ public static class BoardExportParser
     private static string ReadCell(string[] row, int column) =>
         column >= 0 && column < row.Length ? row[column].Trim() : string.Empty;
 
-    /// <summary>
-    /// Reduces an exported <c>Display Name &lt;email@domain&gt;</c> to the name. Roster matching
-    /// needs only that, and a client domain's address list is data this deployment should not hold.
-    /// </summary>
+    /// <summary>"Display Name &lt;email@domain&gt;" becomes the name.</summary>
     private static string? NormaliseIdentity(string? exportedIdentity)
     {
         if (string.IsNullOrWhiteSpace(exportedIdentity))
@@ -363,10 +339,7 @@ public static class BoardExportParser
             _ => WorkItemType.UserStory
         };
 
-    /// <summary>
-    /// Azure DevOps priority runs 1-as-most-urgent, inverted against ScrumPulse's scale. Assume
-    /// rather than convert and every item shows as low priority.
-    /// </summary>
+    /// <summary>In Azure DevOps 1 is the most urgent.</summary>
     private static PriorityLevel MapPriority(string? exportedPriority) =>
         int.TryParse(exportedPriority, NumberStyles.Integer, CultureInfo.InvariantCulture, out var priority)
             ? priority switch
@@ -378,20 +351,16 @@ public static class BoardExportParser
             }
             : PriorityLevel.Medium;
 
-    /// <summary>
-    /// Reads story points, which export as a decimal even when whole. A blank cell is zero, not
-    /// a default estimate, which would inflate velocity.
-    /// </summary>
+    /// <summary>Points are exported as decimals. Empty is zero, not a default estimate.</summary>
     private static int ParseStoryPoints(string? exportedPoints) =>
         double.TryParse(exportedPoints, NumberStyles.Float, CultureInfo.InvariantCulture, out var points)
             ? (int)Math.Round(Math.Clamp(points, 0, 1_000))
             : 0;
 
-    /// <summary>
-    /// Invariant culture first, then the server's, because the export follows the locale of
-    /// whoever downloaded it. Everything is stored UTC; a mixture of kinds in one column gives
-    /// cycle times wrong by the offset that merely look odd.
-    /// </summary>
+    private static double? ParseHours(string? exportedHours) =>
+        double.TryParse(exportedHours, NumberStyles.Float, CultureInfo.InvariantCulture, out var hours) ? hours : null;
+
+    /// <summary>Tries the invariant culture first, then the one of the server.</summary>
     private static DateTime? ParseDate(string? exportedDate)
     {
         if (string.IsNullOrWhiteSpace(exportedDate))

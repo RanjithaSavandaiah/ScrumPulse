@@ -47,16 +47,16 @@ describe('PullRequestsEffects', () => {
       }
     ];
 
-    actions$ = of(PullRequestActions.loadPullRequests({}));
+    actions$ = of(PullRequestActions.loadPullRequests());
 
     effects.loadPullRequests$.subscribe(action => {
       expect(action).toEqual(PullRequestActions.loadPullRequestsSuccess({ prLogs: mockLogs }));
       done();
     });
 
-    const req = httpMock.expectOne('/api/pullrequests');
-    expect(req.request.method).toBe('GET');
-    req.flush(mockLogs);
+    const request = httpMock.expectOne('/api/pullrequests');
+    expect(request.request.method).toBe('GET');
+    request.flush(mockLogs);
   });
 
   it('loadDeveloperPrMetrics$ should dispatch loadDeveloperPrMetricsSuccess on HTTP success', (done) => {
@@ -75,16 +75,16 @@ describe('PullRequestsEffects', () => {
       }
     ];
 
-    actions$ = of(PullRequestActions.loadDeveloperPrMetrics({}));
+    actions$ = of(PullRequestActions.loadDeveloperPrMetrics());
 
     effects.loadDeveloperPrMetrics$.subscribe(action => {
       expect(action).toEqual(PullRequestActions.loadDeveloperPrMetricsSuccess({ metrics: mockMetrics }));
       done();
     });
 
-    const req = httpMock.expectOne('/api/pullrequests/developer-metrics');
-    expect(req.request.method).toBe('GET');
-    req.flush(mockMetrics);
+    const request = httpMock.expectOne('/api/pullrequests/developer-metrics');
+    expect(request.request.method).toBe('GET');
+    request.flush(mockMetrics);
   });
 
   it('createPullRequestLog$ should dispatch createPullRequestLogSuccess on HTTP POST', (done) => {
@@ -102,16 +102,16 @@ describe('PullRequestsEffects', () => {
       createdAtUtc: new Date().toISOString()
     };
 
-    actions$ = of(PullRequestActions.createPullRequestLog({ request: newLog }));
+    actions$ = of(PullRequestActions.createPullRequestLog({ request: newLog as never }));
 
     effects.createPullRequestLog$.subscribe(action => {
       expect(action).toEqual(PullRequestActions.createPullRequestLogSuccess({ log: newLog }));
       done();
     });
 
-    const req = httpMock.expectOne('/api/pullrequests');
-    expect(req.request.method).toBe('POST');
-    req.flush(newLog);
+    const request = httpMock.expectOne('/api/pullrequests');
+    expect(request.request.method).toBe('POST');
+    request.flush(newLog);
   });
 
   it('deletePullRequestLog$ should dispatch deletePullRequestLogSuccess on HTTP DELETE', (done) => {
@@ -124,8 +124,8 @@ describe('PullRequestsEffects', () => {
       done();
     });
 
-    const req = httpMock.expectOne(`/api/pullrequests/${prId}`);
-    expect(req.request.method).toBe('DELETE');
-    req.flush({});
+    const request = httpMock.expectOne(`/api/pullrequests/${prId}`);
+    expect(request.request.method).toBe('DELETE');
+    request.flush({});
   });
 });

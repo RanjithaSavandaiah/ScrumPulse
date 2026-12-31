@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Store, provideStore } from '@ngrx/store';
 import { ReportExportService, ExportFilterOptions } from './report-export.service';
+import { buildWorkItemsRows } from './report-export/excel-report';
 import { ScrumStateService } from './scrum-state.service';
 import { appReducers, WorkItemActions, PullRequestActions } from '../state';
 import { WorkItem, PullRequestLog } from '../models/scrum.models';
@@ -151,12 +152,9 @@ describe('ReportExportService', () => {
 
       const compliance = service.calculateStandupCompliance('m-1', options, standups, leaves, []);
 
-      // Expected: 4 weekdays minus 1 leave day = 3 expected days
       expect(compliance.expectedDays).toBe(3);
       expect(compliance.leaveDays).toBe(1);
-      // Logged: 2 days (Sep 1 and Sep 2)
       expect(compliance.loggedDays).toBe(2);
-      // Missed: 1 day (Sep 4, since Sep 3 was leave)
       expect(compliance.missedDays).toBe(1);
       expect(compliance.complianceRate).toBe(67); // Math.round(2 / 3 * 100) = 67%
       expect(compliance.missedDates).toEqual(['2026-09-04']);
@@ -196,7 +194,7 @@ describe('ReportExportService', () => {
         completedAtUtc: '2026-09-04T16:00:00Z'
       };
 
-      const rows = service.buildWorkItemsRows([itemWithStages], 'Alice (Developer)');
+      const rows = buildWorkItemsRows([itemWithStages], 'Alice (Developer)');
       expect(rows.length).toBe(1);
       const row = rows[0];
 
@@ -219,7 +217,7 @@ describe('ReportExportService', () => {
         completedAtUtc: undefined
       };
 
-      const rows = service.buildWorkItemsRows([pendingItem], 'Alice (Developer)');
+      const rows = buildWorkItemsRows([pendingItem], 'Alice (Developer)');
       expect(rows.length).toBe(1);
       const row = rows[0];
 

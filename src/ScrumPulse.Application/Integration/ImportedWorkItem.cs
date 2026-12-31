@@ -2,10 +2,9 @@ namespace ScrumPulse.Application.Integration;
 
 using ScrumPulse.Domain.Enums;
 
-// The single contract both import routes produce, so sync and file import cannot drift apart.
-public sealed class ImportedWorkItem
+// Used by the sync and the file import.
+public sealed record ImportedWorkItem
 {
-    /// <summary>Identifier on the source board. Used to match on re-import.</summary>
     public required string ExternalId { get; init; }
 
     public required string Key { get; init; }
@@ -18,7 +17,6 @@ public sealed class ImportedWorkItem
 
     public WorkItemType Type { get; init; } = WorkItemType.UserStory;
 
-    /// <summary>Resolved through the board state mapping.</summary>
     public WorkItemStatus Status { get; init; } = WorkItemStatus.Backlog;
 
     public PriorityLevel Priority { get; init; } = PriorityLevel.Medium;
@@ -29,11 +27,28 @@ public sealed class ImportedWorkItem
 
     public string? IterationPath { get; init; }
 
+    /// <summary>Dates of the iteration. A sprint that does not exist yet is created from them.</summary>
+    public DateTime? IterationStart { get; init; }
+
+    public DateTime? IterationEnd { get; init; }
+
+    public double? EstimatedHours { get; init; }
+
+    public string? ParentKey { get; init; }
+
+    public WorkItemType? ParentType { get; init; }
+
+    public WorkItemStatus? ParentStatus { get; init; }
+
+    public string? ParentBoardState { get; init; }
+
+    public string? TitleFingerprint { get; init; }
+
     public DateTime CreatedAtUtc { get; init; }
 
-    // Sparse on the file-import path, where there is no revision history to read.
+    // Mostly empty for files, they have no history.
     public StageTimeline Timeline { get; init; } = new();
 
-    /// <summary>Retained so an unmapped column can be reported by name.</summary>
+    /// <summary>Needed to report unmapped columns by name.</summary>
     public string? BoardState { get; init; }
 }

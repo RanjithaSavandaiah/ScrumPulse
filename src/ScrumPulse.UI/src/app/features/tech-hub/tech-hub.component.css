@@ -48,7 +48,7 @@
 
 .count-badge {
   background: rgba(245, 158, 11, 0.15);
-  color: var(--accent-warning);
+  color: var(--warning-text);
   font-size: 0.75rem;
   font-weight: 700;
   padding: 0.15rem 0.5rem;
@@ -58,7 +58,7 @@
 
 .count-badge.badge-cyan {
   background: rgba(6, 182, 212, 0.15);
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
   border-color: rgba(6, 182, 212, 0.3);
 }
 
@@ -77,7 +77,7 @@
 .btn-add-debt {
   background: rgba(245, 158, 11, 0.15);
   border: 1px solid rgba(245, 158, 11, 0.35);
-  color: #fbbf24;
+  color: var(--warning-text);
 }
 
 .btn-add-debt:hover {
@@ -89,7 +89,7 @@
 .btn-add-talk {
   background: rgba(6, 182, 212, 0.15);
   border: 1px solid rgba(6, 182, 212, 0.35);
-  color: #38bdf8;
+  color: var(--secondary-text);
 }
 
 .btn-add-talk:hover {
@@ -98,7 +98,7 @@
   transform: translateY(-1px);
 }
 
-/* Filter Pills */
+/* Filter pills */
 .filter-pills-row {
   display: flex;
   gap: 0.4rem;
@@ -128,11 +128,11 @@
 
 .hub-pill.active {
   background: rgba(245, 158, 11, 0.25);
-  color: #fbbf24;
+  color: var(--warning-text);
   font-weight: 700;
 }
 
-/* Card Lists */
+/* Card lists */
 .card-list {
   display: flex;
   flex-direction: column;
@@ -142,8 +142,8 @@
 .hub-card {
   padding: 1.1rem;
   border-radius: 0.85rem;
-  background: rgba(17, 24, 39, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-glass);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
   transition: all 0.2s ease;
   display: flex;
   flex-direction: column;
@@ -151,7 +151,7 @@
 }
 
 .hub-card:hover {
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: color-mix(in srgb, var(--text-primary) 20%, transparent);
   transform: translateY(-2px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
 }
@@ -187,11 +187,11 @@
 }
 
 .card-title:hover {
-  color: var(--accent-warning);
+  color: var(--warning-text);
 }
 
 .talk-topic:hover {
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
 }
 
 .badges-row {
@@ -213,65 +213,65 @@
 
 .severity-critical {
   background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
+  color: var(--danger-text);
   border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 .severity-high {
   background: rgba(249, 115, 22, 0.15);
-  color: #fb923c;
+  color: var(--warning-text);
   border: 1px solid rgba(249, 115, 22, 0.3);
 }
 
 .severity-medium {
   background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
+  color: var(--warning-text);
   border: 1px solid rgba(245, 158, 11, 0.3);
 }
 
 .severity-low {
   background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
+  color: var(--success-text);
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
 .badge-hours {
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   color: var(--text-secondary);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
 .status-identified {
   background: rgba(59, 130, 246, 0.12);
-  color: #60a5fa;
+  color: var(--primary-text);
   border: 1px solid rgba(59, 130, 246, 0.25);
 }
 
 .status-in-progress {
   background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
+  color: var(--warning-text);
   border: 1px solid rgba(245, 158, 11, 0.3);
 }
 
 .status-resolved {
   background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
+  color: var(--success-text);
   border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
 .badge-assignee {
   background: rgba(6, 182, 212, 0.12);
-  color: #67e8f9;
+  color: var(--secondary-text);
   border: 1px solid rgba(6, 182, 212, 0.25);
 }
 
 .badge-sprint {
   background: rgba(99, 102, 241, 0.15);
-  color: #a5b4fc;
+  color: var(--primary-text);
   border: 1px solid rgba(99, 102, 241, 0.3);
 }
 
-/* Card Actions */
+/* Card actions */
 .card-actions {
   display: flex;
   align-items: center;
@@ -279,8 +279,8 @@
 }
 
 .btn-icon-sm {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
   border-radius: 0.45rem;
   padding: 0.35rem;
   display: inline-flex;
@@ -291,7 +291,7 @@
 }
 
 .btn-icon-sm:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
   transform: scale(1.08);
 }
 
@@ -307,7 +307,7 @@
   margin: 0;
 }
 
-/* Talk Card Specifics */
+/* Talk card specifics */
 .talk-meta-row {
   display: flex;
   flex-wrap: wrap;
@@ -329,20 +329,20 @@
 
 .duration-pill {
   background: rgba(6, 182, 212, 0.1);
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
   padding: 0.1rem 0.45rem;
   border-radius: 0.35rem;
   font-weight: 600;
 }
 
 .talk-takeaways {
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--bg-glass);
   padding: 0.6rem 0.75rem;
   border-radius: 0.5rem;
   border-left: 2px solid var(--accent-secondary);
 }
 
-/* Empty State */
+/* Empty state */
 .empty-state {
   padding: 2.5rem 1.5rem;
   display: flex;

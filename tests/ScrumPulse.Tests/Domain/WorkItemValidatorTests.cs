@@ -9,9 +9,9 @@ public class WorkItemValidatorTests
     [Fact]
     public void Validate_WithValidTitle_ReturnsSuccess()
     {
-        var result = WorkItemValidator.ValidateTitle("Implement login page");
+        var problem = WorkItemValidator.ValidateTitle("Implement login page");
 
-        Assert.True(result.IsSuccess);
+        Assert.Null(problem);
     }
 
     [Theory]
@@ -20,96 +20,93 @@ public class WorkItemValidatorTests
     [InlineData("   ")]
     public void Validate_WithEmptyTitle_ReturnsFailure(string? title)
     {
-        var result = WorkItemValidator.ValidateTitle(title);
+        var problem = WorkItemValidator.ValidateTitle(title);
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("MISSING_TITLE", result.ErrorCode);
+        Assert.Equal(new Invalid("Work item title is mandatory"), problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_ForTask_AlwaysSucceeds()
     {
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.TaskPbi, null);
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.TaskPbi, null);
 
-        Assert.True(result.IsSuccess);
+        Assert.Null(problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_ForBug_AlwaysSucceeds()
     {
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.Bug, "Some bug description");
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.Bug, "Some bug description");
 
-        Assert.True(result.IsSuccess);
+        Assert.Null(problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_ForUserStory_WithCriteria_Succeeds()
     {
         var description = "As a user I want to login\n**Acceptance Criteria (DoR):**\n- Given valid credentials, when I click login, then I should see the dashboard";
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, description);
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, description);
 
-        Assert.True(result.IsSuccess);
+        Assert.Null(problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_ForUserStory_WithoutCriteria_ReturnsFailure()
     {
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, "Just a description without AC");
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, "Just a description without AC");
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("MISSING_ACCEPTANCE_CRITERIA", result.ErrorCode);
+        Assert.Equal(new Invalid("Acceptance criteria is mandatory to add user story"), problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_ForUserStory_WithEmptyMarker_ReturnsFailure()
     {
         var description = "Description\n**Acceptance Criteria (DoR):**\n   ";
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, description);
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, description);
 
-        Assert.True(result.IsFailure);
+        Assert.NotNull(problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_ForUserStory_WithNullDescription_ReturnsFailure()
     {
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, null);
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, null);
 
-        Assert.True(result.IsFailure);
+        Assert.NotNull(problem);
     }
 
     [Fact]
     public void Validate_CombinesAllRules_ReturnsFirstFailure()
     {
-        // Empty title fails first
-        var result = WorkItemValidator.Validate("", WorkItemType.UserStory, "No AC either");
+        var problem = WorkItemValidator.Validate("", WorkItemType.UserStory, "No AC either");
 
-        Assert.True(result.IsFailure);
-        Assert.Contains("title", result.Error!, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(problem);
+        Assert.Contains("title", problem.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void Validate_WithValidTitleAndMissingAC_ReturnsACFailure()
     {
-        var result = WorkItemValidator.Validate("Valid Title", WorkItemType.UserStory, "No acceptance criteria");
+        var problem = WorkItemValidator.Validate("Valid Title", WorkItemType.UserStory, "No acceptance criteria");
 
-        Assert.True(result.IsFailure);
-        Assert.Contains("Acceptance criteria", result.Error!, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(problem);
+        Assert.Contains("Acceptance criteria", problem.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void Validate_WithValidTaskAndNoAC_Succeeds()
     {
-        var result = WorkItemValidator.Validate("Fix login bug", WorkItemType.TaskPbi, "Just fix it");
+        var problem = WorkItemValidator.Validate("Fix login bug", WorkItemType.TaskPbi, "Just fix it");
 
-        Assert.True(result.IsSuccess);
+        Assert.Null(problem);
     }
 
     [Fact]
     public void ValidateAcceptanceCriteria_CaseInsensitiveMarkerMatch()
     {
         var description = "Story\n**acceptance criteria (dor):**\n- criterion 1";
-        var result = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, description);
+        var problem = WorkItemValidator.ValidateAcceptanceCriteria(WorkItemType.UserStory, description);
 
-        Assert.True(result.IsSuccess);
+        Assert.Null(problem);
     }
 }

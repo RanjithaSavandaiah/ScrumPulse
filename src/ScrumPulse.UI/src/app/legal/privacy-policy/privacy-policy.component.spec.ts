@@ -1,26 +1,18 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PrivacyPolicyComponent } from './privacy-policy.component';
 
 describe('PrivacyPolicyComponent', () => {
-  let component: PrivacyPolicyComponent;
-  let fixture: ComponentFixture<PrivacyPolicyComponent>;
-
-  beforeEach(async () => {
-    (window as any).adsbygoogle = [];
-
-    await TestBed.configureTestingModule({
-      imports: [PrivacyPolicyComponent],
-      providers: [provideRouter([])]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(PrivacyPolicyComponent);
-    component = fixture.componentInstance;
+  it('covers what the site has to say about data', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(PrivacyPolicyComponent);
     fixture.detectChanges();
-  });
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
 
-  it('should create the privacy policy component and display lastUpdated date', () => {
-    expect(component).toBeTruthy();
-    expect(component.lastUpdated).toContain('2026');
+    // The first three are wording Google requires from every site that shows its ads.
+    for (const topic of ['use cookies to serve ads based on your prior visits', 'enables it and its partners to serve ads', 'opt out of personalised advertising', 'Groq', 'How long data is kept', 'Your rights']) {
+      expect(text).toContain(topic);
+    }
+    expect(document.title).toContain('Privacy policy');
   });
 });

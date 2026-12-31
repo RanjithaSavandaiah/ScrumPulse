@@ -1,9 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MeetingAudioCaptureService } from '../../../../core/services/meeting-audio-capture.service';
 
-/** What the server reports after writing the transcript to the standup feed. */
 interface AutoLoggedStandupsResponse {
   savedCount: number;
   savedMemberNames: string[];
@@ -11,42 +10,22 @@ interface AutoLoggedStandupsResponse {
   wasModelGenerated: boolean;
 }
 
-/** Steps the scribe moves through, which decide what the dialog shows. */
 type ScribeStage = 'consent' | 'capture' | 'result';
 
 /**
- * Captures a standup from the meeting audio and logs it to the feed.
- *
- * The updates it produces are ordinary standup records: same fields, same entity, same
- * timestamp as one typed by hand. Nothing about the stored row marks it as different except
- * its audit trail, which records that it was transcribed rather than typed so a mistake can
- * be traced and corrected later.
- *
- * Logging is unattended by design - the facilitator is running a ceremony, not filling in a
- * form. The safety is in what the server refuses to write rather than in a review gate: only
- * updates matched to a real roster member are saved, and anyone who could not be matched is
- * reported back so the gap is visible instead of silent.
- *
- * The consent step is not a formality. This records colleagues speaking and sends that audio
- * to a transcription provider, and in most jurisdictions recording people requires telling
- * them first. The dialog cannot start capturing until the facilitator confirms the squad has
- * been told, and a recording indicator stays visible for as long as it runs.
+ * Records a standup and saves the updates. Asks first whether everybody knows about the recording, and lists
+ * people whose update could not be matched.
  */
 @Component({
   selector: 'app-standup-scribe-modal',
-  standalone: true,
   templateUrl: './standup-scribe-modal.component.html',
-  styleUrl: './standup-scribe-modal.component.css',
-  changeDetection: ChangeDetectionStrategy.OnPush
+  styleUrl: './standup-scribe-modal.component.css'
 })
 export class StandupScribeModalComponent {
-  /** Sprint the logged updates belong to, when one is active. */
   readonly sprintId = input<string | null>(null);
 
-  /** Emitted once standups have been written, so the parent can refresh the feed. */
   readonly standupsLogged = output<number>();
 
-  /** Emitted when the dialog is dismissed. */
   readonly closed = output<void>();
 
   protected readonly capture = inject(MeetingAudioCaptureService);
@@ -64,7 +43,7 @@ export class StandupScribeModalComponent {
   protected readonly skippedSpeakers = signal<string[]>([]);
   protected readonly wasModelGenerated = signal(true);
 
-  /** Shortest transcript worth sending, matching the server-side minimum. */
+  /** Same minimum as the server. */
   private static readonly MinimumTranscriptLength = 40;
 
   protected get canStartCapture(): boolean {
@@ -87,7 +66,6 @@ export class StandupScribeModalComponent {
     await this.capture.start();
   }
 
-  /** Moves straight to the transcript box, for pasting or for browsers without capture. */
   protected beginManualEntry(): void {
     this.stage.set('capture');
   }
@@ -105,14 +83,12 @@ export class StandupScribeModalComponent {
     this.capture.overwriteTranscript(text);
   }
 
-  /** Splits the transcript and writes the standups, with no review step. */
   protected logStandups(): void {
     if (!this.canLogStandups) {
       return;
     }
 
-    // Stop capturing first. Posting while recording continues means the transcript keeps
-    // growing behind the request, and the updates describe a stale conversation.
+    // Stop first, otherwise the transcript keeps growing.
     this.capture.stop();
 
     this.isLogging.set(true);

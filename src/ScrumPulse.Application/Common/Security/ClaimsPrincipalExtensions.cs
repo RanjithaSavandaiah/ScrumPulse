@@ -3,48 +3,44 @@ namespace ScrumPulse.Application.Common.Security;
 using System.Security.Claims;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Reads the ScrumPulse session out of a validated <see cref="ClaimsPrincipal"/>.
-/// </summary>
 public static class ClaimsPrincipalExtensions
 {
-    /// <summary>
-    /// Returns the team session carried by the principal, or null when the caller is
-    /// unauthenticated or the token is missing the claims that make it usable.
-    /// </summary>
-    /// <remarks>
-    /// Returning null rather than a default session is deliberate: every caller is forced
-    /// to decide what an anonymous request means for its endpoint, instead of silently
-    /// inheriting a team or a role.
-    /// </remarks>
-    public static TeamSession? GetTeamSession(this ClaimsPrincipal? principal)
+    extension(ClaimsPrincipal? principal)
     {
-        if (principal?.Identity?.IsAuthenticated != true)
+        /// <summary>The team session, or null when the caller is not signed in.</summary>
+        public TeamSession? GetTeamSession()
         {
-            return null;
+            if (principal?.Identity?.IsAuthenticated != true)
+            {
+                return null;
+            }
+
+            var teamIdClaim = principal.FindFirst(ScrumPulseClaimTypes.TeamId)?.Value;
+            if (!Guid.TryParse(teamIdClaim, out var teamId) || teamId == Guid.Empty)
+            {
+                return null;
+            }
+
+            // Unknown roles become Developer, so renaming a role does not lock anybody out.
+            var roleClaim = principal.FindFirst(ScrumPulseClaimTypes.TeamRole)?.Value;
+            var role = Enum.TryParse<RoleType>(roleClaim, ignoreCase: true, out var parsedRole)
+                ? parsedRole
+                : RoleType.Developer;
+
+            var displayName = principal.FindFirst(ScrumPulseClaimTypes.DisplayName)?.Value;
+
+            return new TeamSession(
+                teamId,
+                role,
+                string.IsNullOrWhiteSpace(displayName) ? "Member" : displayName,
+                Guid.TryParse(principal.FindFirst(ScrumPulseClaimTypes.SignInCodeId)?.Value, out var codeId) ? codeId : null);
         }
 
-        var teamIdClaim = principal.FindFirstValue(ScrumPulseClaimTypes.TeamId);
-        if (!Guid.TryParse(teamIdClaim, out var teamId) || teamId == Guid.Empty)
-        {
-            return null;
-        }
-
-        // An unparseable role is treated as the least privileged role rather than rejected,
-        // so that a future role rename degrades access instead of locking members out.
-        var roleClaim = principal.FindFirstValue(ScrumPulseClaimTypes.TeamRole);
-        var role = Enum.TryParse<RoleType>(roleClaim, ignoreCase: true, out var parsedRole)
-            ? parsedRole
-            : RoleType.Developer;
-
-        var displayName = principal.FindFirstValue(ScrumPulseClaimTypes.DisplayName);
-
-        return new TeamSession(
-            teamId,
-            role,
-            string.IsNullOrWhiteSpace(displayName) ? "Member" : displayName);
+        /// <summary>
+        /// Adds the squad and the kind of record to a request key. Otherwise the key of another squad would return its
+        /// data.
+        /// </summary>
+        public string? OwnRequestKey(string kind, string? key) =>
+            string.IsNullOrWhiteSpace(key) ? null : $"request:{principal.GetTeamSession()?.TeamId}:{kind}:{key}";
     }
-
-    private static string? FindFirstValue(this ClaimsPrincipal principal, string claimType) =>
-        principal.FindFirst(claimType)?.Value;
 }

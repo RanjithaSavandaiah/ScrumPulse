@@ -3,14 +3,9 @@ namespace ScrumPulse.Application.Integration;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Applies an imported work item onto the stored row. Three rules govern it: a manually created
-/// item is never touched, free text crosses only as far as the content policy allows, and a file
-/// import may fill gaps but never erase.
-/// </summary>
+/// <summary>Copies an imported item onto the stored one. Items created by hand are never changed.</summary>
 public static class WorkItemImportMerger
 {
-    /// <summary>Why an item was left alone, for reporting rather than silent skipping.</summary>
     public enum MergeOutcome
     {
         Created,
@@ -32,8 +27,7 @@ public static class WorkItemImportMerger
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(imported);
 
-        // Hand-typed items belong to whoever typed them. An unrelated board reusing the same
-        // identifier must not destroy that work, so the import yields.
+        // Another board can use the same number as an item somebody created here.
         if (!isNewItem && target.Origin == WorkItemOrigin.Manual)
         {
             return MergeOutcome.SkippedManualItem;
@@ -48,13 +42,28 @@ public static class WorkItemImportMerger
         target.StoryPoints = imported.StoryPoints;
         target.BoardState = imported.BoardState;
         target.LastSyncedAtUtc = utcNow;
+        target.TitleFingerprint = imported.TitleFingerprint ?? target.TitleFingerprint;
 
         ApplyContent(target, imported, contentPolicy);
 
-        ApplyTimeline(target, imported.Timeline, canClearExistingValues: origin == WorkItemOrigin.AzureDevOps);
+        // In a file an empty value only means that it was not exported.
+        var canClearExistingValues = origin == WorkItemOrigin.AzureDevOps;
+        ApplyTimeline(target, imported.Timeline, canClearExistingValues);
 
-        // Keeping the row's own insertion time would make pickup latency measure how long ago
-        // the sync ran.
+        if (canClearExistingValues || imported.EstimatedHours is not null)
+        {
+            target.EstimatedHours = imported.EstimatedHours;
+        }
+
+        if (canClearExistingValues || imported.ParentKey is not null)
+        {
+            target.ParentKey = imported.ParentKey;
+            target.ParentType = imported.ParentType;
+            target.ParentStatus = imported.ParentStatus;
+            target.ParentBoardState = imported.ParentBoardState;
+        }
+
+        // The date of the import would distort the pickup time.
         if (imported.CreatedAtUtc != default)
         {
             target.CreatedAtUtc = imported.CreatedAtUtc;
@@ -63,7 +72,6 @@ public static class WorkItemImportMerger
         return isNewItem ? MergeOutcome.Created : MergeOutcome.Updated;
     }
 
-    /// <summary>Copies as much free text as the policy allows, and no more.</summary>
     private static void ApplyContent(
         WorkItem target,
         ImportedWorkItem imported,
@@ -75,7 +83,7 @@ public static class WorkItemImportMerger
                 target.Title = imported.Key;
                 target.Description = string.Empty;
 
-                // The board URL names the client's organisation and project.
+                // The address contains the name of the client.
                 target.ExternalUrl = null;
                 break;
 
@@ -92,28 +100,22 @@ public static class WorkItemImportMerger
                 break;
 
             default:
-                // The enum grew and this switch did not. Strictest option wins.
+                // Unknown policies are treated as the strictest one.
                 target.Title = imported.Key;
                 target.Description = string.Empty;
                 target.ExternalUrl = null;
                 break;
         }
 
-        // Keeps a long board title from failing the whole sync on a column constraint.
         if (target.Title.Length > MaximumTitleLength)
         {
             target.Title = target.Title[..MaximumTitleLength];
         }
     }
 
-    /// <summary>Matches the Title column length in the persistence configuration.</summary>
+    /// <summary>Length of the column.</summary>
     private const int MaximumTitleLength = 300;
 
-    /// <param name="canClearExistingValues">
-    /// True for a live sync, whose history is complete enough that a null means the stage was
-    /// never reached. False for a file import, where absence means "not exported" rather than
-    /// "did not happen" and would otherwise wipe timestamps an earlier sync established.
-    /// </param>
     private static void ApplyTimeline(WorkItem target, StageTimeline timeline, bool canClearExistingValues)
     {
         target.PickedUpAtUtc = Choose(target.PickedUpAtUtc, timeline.PickedUpAtUtc, canClearExistingValues);

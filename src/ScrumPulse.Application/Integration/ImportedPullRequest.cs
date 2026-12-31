@@ -1,8 +1,5 @@
 namespace ScrumPulse.Application.Integration;
 
-/// <summary>
-/// A pull request and its review signals as read from an external Git provider.
-/// </summary>
 public sealed record ImportedPullRequest(
     string ExternalPrId,
     string PrNumber,

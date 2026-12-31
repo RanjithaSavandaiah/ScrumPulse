@@ -1,8 +1,3 @@
-/*
- * Floating dictation control. Present on every page, so it must stay out of the way until
- * wanted: bottom-right, compact, and never covering the primary action of a form.
- */
-
 .voice-bar {
   position: fixed;
   right: 1.25rem;
@@ -21,9 +16,7 @@
   backdrop-filter: blur(12px);
 }
 
-/* While recording the control becomes conspicuous on purpose. Someone whose voice is being
-   captured should be able to tell at a glance, and so should anyone looking over a shoulder
-   during a screen share. */
+/* Hard to miss while recording. */
 .voice-bar.is-live {
   border-color: var(--accent-danger);
   box-shadow: 0 0 0 1px var(--accent-danger), var(--shadow-md);
@@ -48,8 +41,7 @@
   }
 }
 
-/* The pulse signals an open microphone, so it must stay legible for anyone who has asked for
-   reduced motion. The dot remains; only the animation stops. */
+/* Only the animation stops, the dot stays. */
 @media (prefers-reduced-motion: reduce) {
   .live-dot {
     animation: none;
@@ -72,9 +64,7 @@
   color: var(--text-secondary);
 }
 
-/* Live, uncommitted speech. Italic and dimmed so it reads as provisional rather than as text
-   that has already been written into the field, and clipped to one line so a long sentence
-   cannot stretch the bar across the screen. */
+/* Text that can still change */
 .voice-status small.interim {
   max-width: 22ch;
   overflow: hidden;
@@ -86,7 +76,7 @@
 
 .transcribing {
   font-size: 0.74rem;
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
 }
 
 .voice-button {
@@ -97,7 +87,7 @@
   font-weight: 600;
   color: #fff;
   cursor: pointer;
-  background: var(--accent-primary);
+  background: var(--primary-fill);
   border: 1px solid transparent;
   border-radius: var(--radius-full);
 }
@@ -130,7 +120,7 @@
   background: var(--accent-danger);
 }
 
-/* --- Consent dialog ------------------------------------------------------ */
+/* Consent dialog */
 
 .consent-backdrop {
   position: fixed;
@@ -197,8 +187,6 @@
   border-radius: var(--radius-sm);
 }
 
-/* On a phone the bar spans the width rather than floating in a corner, where it would cover
-   form controls on a narrow screen. */
 @media (max-width: 640px) {
   .voice-bar {
     right: 0.75rem;

@@ -1,126 +1,105 @@
-import { Component, effect, inject, OnInit, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { Observable } from 'rxjs';
+
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { InsightsService } from '../../core/services/insights.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { AiInsightsCardComponent } from './components/ai-insights-card/ai-insights-card.component';
 import { CopilotChatComponent } from './components/copilot-chat/copilot-chat.component';
-import { AiSuggestionResponse, CopilotChatResponse } from '../../core/models/scrum.models';
+import { AiSuggestionResponse } from '../../core/models/scrum.models';
 
 @Component({
   selector: 'app-ai-coach',
-  standalone: true,
-  imports: [CommonModule, AiInsightsCardComponent, CopilotChatComponent],
+  imports: [AiInsightsCardComponent, CopilotChatComponent],
   templateUrl: './ai-coach.component.html',
   styleUrl: './ai-coach.component.css'
 })
 export class AiCoachComponent implements OnInit {
-  state = inject(ScrumStateService);
-  private readonly cdr = inject(ChangeDetectorRef);
+  readonly state = inject(ScrumStateService);
+  private readonly insights = inject(InsightsService);
+  private readonly notification = inject(NotificationService);
 
-  aiTier = 'individual';
-  aiData: AiSuggestionResponse | null = null;
-  selectedMemberId: string = '';
-  selectedSprintId: string = '';
+  readonly aiTier = signal('project');
+  readonly aiData = signal<AiSuggestionResponse | null>(null);
+  readonly selectedMemberId = signal('');
+  readonly selectedSprintId = signal('');
 
-  chatMessages: { isUser: boolean; text: string }[] = [
-    { isUser: false, text: 'Hello! I am your Microsoft Agent Framework Agile Coach. Ask me about sprint risks, developer cycle times, or 1:1 coaching plans.' }
-  ];
+  readonly chatMessages = signal<{ isUser: boolean; text: string }[]>([
+    { isUser: false, text: 'Ask me about sprint risks, blockers, or delivery trends. I only cover the squad as a whole, not individual people.' }
+  ]);
 
   constructor() {
     effect(() => {
-      const members = this.state.squadMembers();
-      if (members.length > 0 && !this.selectedMemberId && this.aiTier === 'individual') {
-        this.selectedMemberId = members[0].id;
-        this.state.getIndividualAi(members[0].id).subscribe({
-          next: (aiSuggestion: AiSuggestionResponse) => {
-            this.aiData = aiSuggestion;
-            this.cdr.markForCheck();
-          },
-          error: err => console.error('[AiCoachComponent] Failed to load individual AI suggestions:', err)
-        });
-      }
+      const canViewIndividual = this.state.isScrumMaster();
+      const hasMembers = this.state.squadMembers().length > 0;
+      const hasSprints = this.state.sprints().length > 0;
+
+      untracked(() => {
+        const isIndividual = this.aiTier() === 'individual';
+        if (isIndividual && !canViewIndividual) {
+          // The analysis is only for a Scrum Master.
+          this.aiData.set(null);
+          this.loadAiSuggestion('project');
+        } else if (isIndividual && hasMembers && !this.selectedMemberId()) {
+          this.loadAiSuggestion('individual');
+        } else if (this.aiTier() === 'project' && hasSprints && !this.selectedSprintId()) {
+          this.loadAiSuggestion('project');
+        }
+      });
     });
   }
 
-  ngOnInit() {
-    this.loadAiSuggestion('individual');
+  ngOnInit(): void {
+    this.loadAiSuggestion(this.state.isScrumMaster() ? 'individual' : 'project');
   }
 
-  loadAiSuggestion(tier: string) {
-    this.aiTier = tier;
+  loadAiSuggestion(tier: string): void {
+    this.aiTier.set(tier);
     if (tier === 'individual') {
-      const targetId = this.selectedMemberId || this.state.squadMembers()[0]?.id;
-      if (targetId) {
-        this.selectedMemberId = targetId;
-        this.state.getIndividualAi(targetId).subscribe({
-          next: (aiSuggestion: AiSuggestionResponse) => {
-            this.aiData = aiSuggestion;
-            this.cdr.markForCheck();
-          },
-          error: err => console.error('[AiCoachComponent] Failed to load individual AI suggestions:', err)
-        });
-      }
+      const memberId = this.selectedMemberId() || this.state.squadMembers()[0]?.id;
+      if (memberId) this.onMemberChange(memberId);
     } else if (tier === 'project') {
-      const targetSprintId = this.selectedSprintId || this.state.activeSprint()?.id || this.state.sprints()[0]?.id;
-      if (targetSprintId) {
-        this.selectedSprintId = targetSprintId;
-        this.state.getProjectAi(targetSprintId).subscribe({
-          next: (aiSuggestion: AiSuggestionResponse) => {
-            this.aiData = aiSuggestion;
-            this.cdr.markForCheck();
-          },
-          error: err => console.error('[AiCoachComponent] Failed to load project AI suggestions:', err)
-        });
-      }
+      const sprintId = this.selectedSprintId() || this.state.activeSprint()?.id || this.state.sprints()[0]?.id;
+      if (sprintId) this.onSprintChange(sprintId);
     } else {
-      this.state.getCompanyAi().subscribe({
-        next: (aiSuggestion: AiSuggestionResponse) => {
-          this.aiData = aiSuggestion;
-          this.cdr.markForCheck();
-        },
-        error: err => console.error('[AiCoachComponent] Failed to load company AI suggestions:', err)
-      });
+      this.show(this.insights.getCompanyAi());
     }
   }
 
   onMemberChange(memberId: string): void {
-    this.selectedMemberId = memberId;
-    this.state.getIndividualAi(memberId).subscribe({
-      next: (aiSuggestion: AiSuggestionResponse) => {
-        this.aiData = aiSuggestion;
-        this.cdr.markForCheck();
-      },
-      error: err => console.error('[AiCoachComponent] Failed to load individual AI suggestions for member:', err)
-    });
+    this.selectedMemberId.set(memberId);
+    this.show(this.insights.getIndividualAi(memberId));
   }
 
   onSprintChange(sprintId: string): void {
-    this.selectedSprintId = sprintId;
-    this.state.getProjectAi(sprintId).subscribe({
-      next: (aiSuggestion: AiSuggestionResponse) => {
-        this.aiData = aiSuggestion;
-        this.cdr.markForCheck();
-      },
-      error: err => console.error('[AiCoachComponent] Failed to load project AI suggestions for sprint:', err)
+    this.selectedSprintId.set(sprintId);
+    this.show(this.insights.getProjectAi(sprintId));
+  }
+
+  sendChat(promptMessage: string): void {
+    this.addChatMessage(true, promptMessage);
+
+    this.insights.askCopilot(promptMessage, this.state.currentRole()).subscribe({
+      next: response => this.addChatMessage(false, response.answer),
+      error: error => {
+        console.error('[AiCoachComponent] Chat failed:', error);
+        this.addChatMessage(false, 'That did not work. Please try again.');
+      }
     });
   }
 
-  sendChat(promptMessage: string) {
-    this.chatMessages.push({ isUser: true, text: promptMessage });
-    this.cdr.markForCheck();
-
-    this.state.askCopilot(promptMessage, this.state.currentRole()).subscribe({
-      next: (chatResponse: CopilotChatResponse) => {
-        this.chatMessages.push({ isUser: false, text: chatResponse.answer });
-        this.cdr.markForCheck();
-      },
-      error: err => {
-        console.error('[AiCoachComponent] Copilot request failed:', err);
-        this.chatMessages.push({
-          isUser: false,
-          text: 'Sorry, I encountered an issue processing your query. Please review the logs.'
-        });
-        this.cdr.markForCheck();
+  private show(analysis: Observable<AiSuggestionResponse>): void {
+    analysis.subscribe({
+      next: suggestion => this.aiData.set(suggestion),
+      error: (failure: Error) => {
+        // Belongs to the previous choice.
+        this.aiData.set(null);
+        this.notification.showError('Analysis Not Available', failure.message);
       }
     });
+  }
+
+  private addChatMessage(isUser: boolean, text: string): void {
+    this.chatMessages.update(messages => [...messages, { isUser, text }]);
   }
 }

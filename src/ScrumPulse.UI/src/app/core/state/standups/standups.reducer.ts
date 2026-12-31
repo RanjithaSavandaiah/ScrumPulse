@@ -30,9 +30,5 @@ export const standupsReducer = createReducer(
   on(StandupActions.deleteStandupSuccess, (state, { id }) => ({
     ...state,
     standups: state.standups.filter(standupItem => standupItem.id !== id)
-  })),
-  on(StandupActions.clearAllStandupsSuccess, state => ({
-    ...state,
-    standups: []
   }))
 );

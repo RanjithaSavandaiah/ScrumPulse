@@ -44,13 +44,13 @@ describe('QualityGatesModalComponent', () => {
 
     fixture = TestBed.createComponent(QualityGatesModalComponent);
     component = fixture.componentInstance;
-    component.item = mockItem;
+    fixture.componentRef.setInput('item', mockItem);
     fixture.detectChanges();
   });
 
   it('should create and receive item input', () => {
     expect(component).toBeTruthy();
-    expect(component.item.key).toBe('SP-10');
+    expect(component.item().key).toBe('SP-10');
   });
 
   it('should emit save and close events', () => {
@@ -58,7 +58,7 @@ describe('QualityGatesModalComponent', () => {
     spyOn(component.close, 'emit');
 
     component.onSave();
-    expect(component.save.emit).toHaveBeenCalledWith(mockItem);
+    expect(component.save.emit).toHaveBeenCalledWith(jasmine.objectContaining(mockItem));
 
     component.close.emit();
     expect(component.close.emit).toHaveBeenCalled();
@@ -68,14 +68,17 @@ describe('QualityGatesModalComponent', () => {
     expect(component.getDorMetCount()).toBeGreaterThan(0);
   });
 
-  it('should toggle criterion state and keep legacy booleans in sync', () => {
+  it('should keep changes to itself until they are saved', () => {
+    let saved: WorkItem | undefined;
+    component.save.subscribe(item => (saved = item));
+
     component.onToggleCriterion('dor-ac', false);
     expect(component.isCriterionChecked('dor-ac')).toBeFalse();
-    expect(component.item.dorAcceptanceCriteriaDefined).toBeFalse();
+    expect(mockItem.dorAcceptanceCriteriaDefined).toBeTrue();
 
-    component.onToggleCriterion('dor-ac', true);
-    expect(component.isCriterionChecked('dor-ac')).toBeTrue();
-    expect(component.item.dorAcceptanceCriteriaDefined).toBeTrue();
+    component.onSave();
+    expect(saved?.dorAcceptanceCriteriaDefined).toBeFalse();
+    expect(mockItem.dorAcceptanceCriteriaDefined).toBeTrue();
   });
 
   it('should emit openConfigure event when openConfigure is called', () => {
@@ -98,17 +101,15 @@ describe('QualityGatesModalComponent', () => {
     expect(component.getCriterionDomId({ id: 'dor-sec-audit', label: '', isRequired: true })).toBe('gate-dor-sec-audit');
   });
 
-  it('should track custom criteria checks and update results dictionary on save', () => {
-    component.onToggleCriterion('custom-gate-1', true);
-    expect(component.isCriterionChecked('custom-gate-1')).toBeTrue();
+  it('should save the checks of criteria the squad added', () => {
+    const saved: (boolean | undefined)[] = [];
+    component.save.subscribe(item => saved.push(item.qualityGateResults?.['custom-gate-1']));
 
-    component.onSave();
-    expect(component.item.qualityGateResults?.['custom-gate-1']).toBeTrue();
+    for (const isMet of [true, false]) {
+      component.onToggleCriterion('custom-gate-1', isMet);
+      component.onSave();
+    }
 
-    component.onToggleCriterion('custom-gate-1', false);
-    expect(component.isCriterionChecked('custom-gate-1')).toBeFalse();
-
-    component.onSave();
-    expect(component.item.qualityGateResults?.['custom-gate-1']).toBeFalse();
+    expect(saved).toEqual([true, false]);
   });
 });

@@ -1,15 +1,18 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
-import { of } from 'rxjs';
+import { concat, of } from 'rxjs';
 import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
 import { KudosActions } from './kudos.actions';
 import { KudosCard } from '../../models/scrum.models';
+import { NotificationService } from '../../services/notification.service';
+import { saveFailed } from '../save-failed';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class KudosEffects {
   private actions$ = inject(Actions);
   private http = inject(HttpClient);
+  private notification = inject(NotificationService);
   private apiUrl = '/api';
 
   loadKudos$ = createEffect(() =>
@@ -18,7 +21,7 @@ export class KudosEffects {
       switchMap(() =>
         this.http.get<KudosCard[]>(`${this.apiUrl}/kudos`).pipe(
           map(kudos => KudosActions.loadKudosSuccess({ kudos })),
-          catchError(err => of(KudosActions.loadKudosFailure({ error: err.message })))
+          catchError(error => of(KudosActions.loadKudosFailure({ error: error.message })))
         )
       )
     )
@@ -30,10 +33,7 @@ export class KudosEffects {
       mergeMap(({ kudos }) =>
         this.http.post<KudosCard>(`${this.apiUrl}/kudos`, kudos).pipe(
           map(saved => KudosActions.giveKudosSuccess({ kudos: saved })),
-          catchError(err => {
-            console.error('[KudosEffects] Failed to give kudos:', err);
-            return of();
-          })
+          catchError(saveFailed(this.notification, 'Kudos Not Sent', KudosActions.giveKudosSuccess))
         )
       )
     )
@@ -45,10 +45,8 @@ export class KudosEffects {
       mergeMap(({ id, reactionKey }) =>
         this.http.post<KudosCard>(`${this.apiUrl}/kudos/${id}/react`, { reactionType: reactionKey }).pipe(
           map(updated => KudosActions.addKudosReactionSuccess({ kudos: updated })),
-          catchError(err => {
-            console.error('[KudosEffects] Failed to add kudos reaction:', err);
-            return of();
-          })
+          // The reaction is on screen already, so load the real number.
+          catchError(error => concat(saveFailed(this.notification, 'Reaction Not Saved', KudosActions.addKudosReactionSuccess)(error), of(KudosActions.loadKudos())))
         )
       )
     )

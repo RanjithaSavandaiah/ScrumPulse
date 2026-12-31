@@ -1,42 +1,41 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
 import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
 import { PullRequestActions } from './pull-requests.actions';
 import { DeveloperPrMetrics, PullRequestLog } from '../../models/scrum.models';
+import { NotificationService } from '../../services/notification.service';
+import { saveFailed } from '../save-failed';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class PullRequestsEffects {
   private actions$ = inject(Actions);
   private http = inject(HttpClient);
+  private notification = inject(NotificationService);
   private apiUrl = '/api';
 
   loadPullRequests$ = createEffect(() =>
     this.actions$.pipe(
       ofType(PullRequestActions.loadPullRequests),
-      switchMap(({ sprintId }) => {
-        const url = sprintId ? `${this.apiUrl}/pullrequests?sprintId=${sprintId}` : `${this.apiUrl}/pullrequests`;
-        return this.http.get<PullRequestLog[]>(url).pipe(
+      switchMap(() =>
+        this.http.get<PullRequestLog[]>(`${this.apiUrl}/pullrequests`).pipe(
           map(prLogs => PullRequestActions.loadPullRequestsSuccess({ prLogs })),
-          catchError(err => of(PullRequestActions.loadPullRequestsFailure({ error: err.message })))
-        );
-      })
+          catchError(error => of(PullRequestActions.loadPullRequestsFailure({ error: error.message })))
+        )
+      )
     )
   );
 
   loadDeveloperPrMetrics$ = createEffect(() =>
     this.actions$.pipe(
       ofType(PullRequestActions.loadDeveloperPrMetrics),
-      switchMap(({ sprintId }) => {
-        const url = sprintId
-          ? `${this.apiUrl}/pullrequests/developer-metrics?sprintId=${sprintId}`
-          : `${this.apiUrl}/pullrequests/developer-metrics`;
-        return this.http.get<DeveloperPrMetrics[]>(url).pipe(
+      switchMap(() =>
+        this.http.get<DeveloperPrMetrics[]>(`${this.apiUrl}/pullrequests/developer-metrics`).pipe(
           map(metrics => PullRequestActions.loadDeveloperPrMetricsSuccess({ metrics })),
-          catchError(err => of(PullRequestActions.loadDeveloperPrMetricsFailure({ error: err.message })))
-        );
-      })
+          catchError(error => of(PullRequestActions.loadDeveloperPrMetricsFailure({ error: error.message })))
+        )
+      )
     )
   );
 
@@ -46,10 +45,7 @@ export class PullRequestsEffects {
       mergeMap(({ request }) =>
         this.http.post<PullRequestLog>(`${this.apiUrl}/pullrequests`, request).pipe(
           map(created => PullRequestActions.createPullRequestLogSuccess({ log: created })),
-          catchError(err => {
-            console.error('[PullRequestsEffects] Failed to create pull request log:', err);
-            return of();
-          })
+          catchError(saveFailed(this.notification, 'Pull Request Not Logged', PullRequestActions.createPullRequestLogSuccess))
         )
       )
     )
@@ -61,10 +57,7 @@ export class PullRequestsEffects {
       mergeMap(({ id }) =>
         this.http.delete(`${this.apiUrl}/pullrequests/${id}`).pipe(
           map(() => PullRequestActions.deletePullRequestLogSuccess({ id })),
-          catchError(err => {
-            console.error('[PullRequestsEffects] Failed to delete pull request log:', err);
-            return of();
-          })
+          catchError(saveFailed(this.notification, 'Pull Request Not Deleted', PullRequestActions.deletePullRequestLogSuccess))
         )
       )
     )

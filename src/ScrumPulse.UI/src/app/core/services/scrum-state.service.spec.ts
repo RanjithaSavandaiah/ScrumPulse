@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { Store, provideStore } from '@ngrx/store';
 import { ScrumStateService } from './scrum-state.service';
+import { InsightsService } from './insights.service';
 import { appReducers } from '../state';
 import { BlockerActions } from '../state/blockers/blockers.actions';
 import { Team, TeamMember } from '../models/scrum.models';
@@ -26,9 +27,9 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
     httpMock = TestBed.inject(HttpTestingController);
     store = TestBed.inject(Store);
 
-    // Flush initial loadTeams() call triggered by constructor
-    const req = httpMock.expectOne('/api/teams');
-    req.flush([]);
+    service.loadTeams();
+    const request = httpMock.expectOne('/api/teams');
+    request.flush([]);
   });
 
   afterEach(() => {
@@ -44,7 +45,6 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
     expect(service.prLogs()).toEqual([]);
     expect(service.currentRole()).toBe('Developer');
     expect(service.isDarkMode()).toBeTrue();
-    expect(service.sayDoRatio()).toBeGreaterThanOrEqual(0);
   });
 
   it('should update role and persist to state when setCurrentRole is called', () => {
@@ -70,9 +70,9 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
       expect(service.currentRole()).toBe('ScrumMaster');
     });
 
-    const req = httpMock.expectOne('/api/auth/verify-pin');
-    expect(req.request.method).toBe('POST');
-    req.flush({ success: true, message: 'Authenticated' });
+    const request = httpMock.expectOne('/api/auth/verify-pin');
+    expect(request.request.method).toBe('POST');
+    request.flush({ success: true, message: 'Authenticated' });
 
     service.lockSmSession();
     expect(service.isSmAuthenticated()).toBeFalse();
@@ -90,8 +90,8 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
       createdAtUtc: '2026-09-01T00:00:00Z'
     };
 
-    service.createTeam({ name: 'Phoenix Squad', description: 'Core platform engineering' }).subscribe(res => {
-      expect(res.name).toBe('Phoenix Squad');
+    service.createTeam({ name: 'Phoenix Squad', description: 'Core platform engineering' }).subscribe(response => {
+      expect(response.name).toBe('Phoenix Squad');
       expect(service.teams()).toContain(mockTeam);
       expect(service.currentTeam()).toEqual(mockTeam);
     });
@@ -99,66 +99,69 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
     const createReq = httpMock.expectOne('/api/teams');
     expect(createReq.request.method).toBe('POST');
     createReq.flush(mockTeam);
+    httpMock.expectOne('/api/auth/session').flush({ isAuthenticated: false });
 
-    service.joinTeam({ joinCode: 'PHX-101' }).subscribe(res => {
-      expect(res.joinCode).toBe('PHX-101');
+    service.joinTeam({ joinCode: 'PHX-101', displayName: 'Anna' }).subscribe(response => {
+      expect(response.joinCode).toBe('PHX-101');
     });
 
-    const joinReq = httpMock.expectOne('/api/teams/join');
+    // auth/join is the endpoint that creates a session; without one every later call is refused.
+    const joinReq = httpMock.expectOne('/api/auth/join');
     expect(joinReq.request.method).toBe('POST');
-    joinReq.flush(mockTeam);
+    joinReq.flush({ isAuthenticated: true, teamId: mockTeam.id, memberName: null });
+    httpMock.expectOne('/api/teams').flush([mockTeam]);
   });
 
   it('should call compareSprints and team performance API endpoints', () => {
-    service.compareSprints('sp-1', 'sp-2').subscribe();
+    TestBed.inject(InsightsService).compareSprints('sp-1', 'sp-2').subscribe();
     const compReq = httpMock.expectOne('/api/executive-reports/compare?sprintA=sp-1&sprintB=sp-2');
     expect(compReq.request.method).toBe('GET');
     compReq.flush({});
 
-    service.getTeamPerformanceSummary(6).subscribe();
+    TestBed.inject(InsightsService).getTeamPerformanceSummary(6).subscribe();
     const perfReq = httpMock.expectOne('/api/team-performance/summary?sprintCount=6');
     expect(perfReq.request.method).toBe('GET');
     perfReq.flush({});
 
-    service.getTeamHighlights(6).subscribe();
+    TestBed.inject(InsightsService).getTeamHighlights(6).subscribe();
     const highReq = httpMock.expectOne('/api/team-performance/highlights?sprintCount=6');
     expect(highReq.request.method).toBe('GET');
     highReq.flush([]);
 
-    service.getGrowthTrend(8).subscribe();
+    TestBed.inject(InsightsService).getGrowthTrend(8).subscribe();
     const growthReq = httpMock.expectOne('/api/team-performance/growth-trend?sprintCount=8');
     expect(growthReq.request.method).toBe('GET');
     growthReq.flush([]);
 
-    service.getVelocityTrend(6).subscribe();
+    TestBed.inject(InsightsService).getVelocityTrend(6).subscribe();
     const velReq = httpMock.expectOne('/api/executive-reports/velocity-trend?count=6');
     expect(velReq.request.method).toBe('GET');
     velReq.flush({});
 
-    service.getSprintHealth('sp-1').subscribe();
+    TestBed.inject(InsightsService).getSprintHealth('sp-1').subscribe();
     const healthReq = httpMock.expectOne('/api/executive-reports/sprint/sp-1/health');
     expect(healthReq.request.method).toBe('GET');
     healthReq.flush({});
   });
 
-  it('should call AI copilot and suggestion API endpoints', () => {
-    service.askCopilot('Suggest sprint goal').subscribe();
+  it('calls the chat and suggestion endpoints', () => {
+    TestBed.inject(InsightsService).askCopilot('Suggest sprint goal').subscribe();
     const askReq = httpMock.expectOne('/api/aicoach/ask');
     expect(askReq.request.method).toBe('POST');
     askReq.flush({ answer: 'Deliver high value', suggestedFollowUps: [], timestampUtc: '' });
 
-    service.generateAiSuggestions('Individual', 'm-1').subscribe();
+    TestBed.inject(InsightsService).generateAiSuggestions('Individual', 'm-1').subscribe();
     const sugReq = httpMock.expectOne('/api/aicoach/suggest');
     expect(sugReq.request.method).toBe('POST');
     sugReq.flush({});
 
-    service.getIndividualAi('m-1').subscribe();
+    TestBed.inject(InsightsService).getIndividualAi('m-1').subscribe();
     httpMock.expectOne('/api/aicoach/suggest').flush({});
 
-    service.getProjectAi('sp-1').subscribe();
+    TestBed.inject(InsightsService).getProjectAi('sp-1').subscribe();
     httpMock.expectOne('/api/aicoach/suggest').flush({});
 
-    service.getCompanyAi().subscribe();
+    TestBed.inject(InsightsService).getCompanyAi().subscribe();
     httpMock.expectOne('/api/aicoach/suggest').flush({});
   });
 
@@ -176,8 +179,8 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
       teamId: 'team-phoenix'
     };
 
-    service.assignMemberSquad('m-1', 'team-phoenix').subscribe(res => {
-      expect(res.teamId).toBe('team-phoenix');
+    service.assignMemberSquad('m-1', 'team-phoenix').subscribe(response => {
+      expect(response.teamId).toBe('team-phoenix');
       expect(store.dispatch).toHaveBeenCalled();
     });
 
@@ -189,52 +192,48 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
   it('should dispatch store actions for CRUD operations cleanly', () => {
     spyOn(store, 'dispatch');
 
-    service.createWorkItem({ title: 'Task 1' });
-    service.updateWorkItem('wi-1', { title: 'Task 1 Updated' });
+    service.createWorkItem({ title: 'Task 1' } as never);
+    service.updateWorkItem('wi-1', { title: 'Task 1 Updated' } as never);
     service.deleteWorkItem('wi-1');
     service.advanceStage('wi-1', 'Done');
-    service.updateQualityGates('wi-1', {});
+    service.updateQualityGates('wi-1', {} as never);
 
-    service.createBlocker({ title: 'Blocker 1' });
-    service.updateBlocker('blk-1', { title: 'Updated' });
+    service.createBlocker({ title: 'Blocker 1' } as never);
+    service.updateBlocker('blk-1', { title: 'Updated' } as never);
     service.deleteBlocker('blk-1');
     service.resolveBlocker('blk-1', 'Fixed');
 
-    service.submitStandup({});
-    service.updateStandup('std-1', {});
+    service.submitStandup({} as never);
+    service.updateStandup('std-1', {} as never);
     service.deleteStandup('std-1');
-    service.clearAllStandups();
 
-    service.submitLeave({});
-    service.updateLeave('lv-1', {});
+    service.submitLeave({} as never);
+    service.updateLeave('lv-1', {} as never);
     service.deleteLeave('lv-1');
 
-    service.submitFeedback({});
-    service.submitMonthlyFeedback({});
-    service.updateMonthlyFeedback('fb-1', {});
+    service.submitFeedback({} as never);
+    service.updateMonthlyFeedback('fb-1', {} as never);
     service.deleteMonthlyFeedback('fb-1');
 
-    service.createRetroCard({});
-    service.updateRetroCard('rc-1', {});
+    service.createRetroCard({} as never);
+    service.updateRetroCard('rc-1', {} as never);
     service.deleteRetroCard('rc-1');
     service.voteRetroCard('rc-1');
-    service.createRetroAction({});
-    service.updateRetroAction('ra-1', {});
+    service.createRetroAction({} as never);
+    service.updateRetroAction('ra-1', {} as never);
     service.deleteRetroAction('ra-1');
     service.toggleRetroAction('ra-1');
 
-    service.giveKudos({});
-    service.sendKudos({});
+    service.giveKudos({} as never);
     service.addKudosReaction('kd-1', 'like');
 
-    service.createTechDebt({});
-    service.updateTechDebt('td-1', {});
+    service.createTechDebt({} as never);
+    service.updateTechDebt('td-1', {} as never);
     service.deleteTechDebt('td-1');
     service.resolveTechDebt('td-1');
 
-    service.logTechTalk({});
-    service.createTechTalk({});
-    service.updateTechTalk('tt-1', {});
+    service.logTechTalk({} as never);
+    service.updateTechTalk('tt-1', {} as never);
     service.deleteTechTalk('tt-1');
 
     expect(store.dispatch).toHaveBeenCalled();
@@ -261,17 +260,16 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
       dodCriteria
     };
 
-    service.configureTeamQualityGates('team-omega', dorCriteria, dodCriteria).subscribe(res => {
-      expect(res.dorCriteria?.length).toBe(1);
-      expect(res.dorCriteria?.[0].label).toBe('Custom Ready Gate');
+    service.configureTeamQualityGates('team-omega', dorCriteria, dodCriteria).subscribe(response => {
+      expect(response.dorCriteria?.length).toBe(1);
+      expect(response.dorCriteria?.[0].label).toBe('Custom Ready Gate');
     });
 
-    const req = httpMock.expectOne('/api/teams/team-omega/quality-gates');
-    expect(req.request.method).toBe('PUT');
-    expect(req.request.body).toEqual({ dorCriteria, dodCriteria });
-    req.flush(updatedTeam);
+    const request = httpMock.expectOne('/api/teams/team-omega/quality-gates');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ dorCriteria, dodCriteria });
+    request.flush(updatedTeam);
 
-    // Verify computed signals update
     expect(service.currentTeam()?.id).toBe('team-omega');
     expect(service.currentTeamDorCriteria().length).toBe(1);
     expect(service.currentTeamDorCriteria()[0].label).toBe('Custom Ready Gate');
@@ -315,7 +313,7 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
     expect(report).toBeTruthy();
     expect(report?.totalBlockedHours).toBe(24);
     expect(report?.lostStoryPointsCapacity).toBe(3); // 24 / 8 = 3 pts
-    expect(report?.blockerCapacityImpactSummary).toContain('Because of blockers for 24 hours, our capacity went down by 24h');
+    expect(report?.blockerCapacityImpactSummary).toContain('Blockers cost 24 hours');
   });
 
   it('should compute executiveReport with zero blocker drag when no blockers have blocked hours', () => {
@@ -325,7 +323,7 @@ describe('ScrumStateService (Modular NgRx Facade)', () => {
     expect(report).toBeTruthy();
     expect(report?.totalBlockedHours).toBe(0);
     expect(report?.lostStoryPointsCapacity).toBe(0);
-    expect(report?.blockerCapacityImpactSummary).toContain('No blocker hours recorded this sprint');
+    expect(report?.blockerCapacityImpactSummary).toContain('No hours were lost');
   });
 
   it('should reset in-memory items when clearAllData is called', () => {

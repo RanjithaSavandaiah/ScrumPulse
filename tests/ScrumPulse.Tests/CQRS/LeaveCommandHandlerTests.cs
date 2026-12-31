@@ -1,6 +1,7 @@
 namespace ScrumPulse.Tests.CQRS;
 
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Domain.Common;
 using ScrumPulse.Application.CQRS.Leaves;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Domain.Entities;
@@ -21,18 +22,18 @@ public class LeaveCommandHandlerTests
     [Fact]
     public async Task GetLeavesQueryHandler_FiltersByMemberAndDates()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var member1 = new TeamMember { Name = "Alice", Role = RoleType.Developer };
         var member2 = new TeamMember { Name = "Bob", Role = RoleType.Developer };
-        db.TeamMembers.AddRange(member1, member2);
+        dbContext.TeamMembers.AddRange(member1, member2);
 
-        db.TeamLeaves.AddRange(
+        dbContext.TeamLeaves.AddRange(
             new TeamLeave { TeamMember = member1, StartDate = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc), EndDate = new DateTime(2026, 6, 5, 0, 0, 0, DateTimeKind.Utc), Reason = "Vacation" },
             new TeamLeave { TeamMember = member2, StartDate = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc), EndDate = new DateTime(2026, 7, 3, 0, 0, 0, DateTimeKind.Utc), Reason = "Conference" }
         );
-        await db.SaveChangesAsync();
+        await dbContext.SaveChangesAsync();
 
-        var handler = new GetLeavesQueryHandler(db);
+        var handler = new GetLeavesQueryHandler(dbContext);
         var result = (await handler.HandleAsync(new GetLeavesQuery(MemberId: member1.Id))).ToList();
 
         Assert.Single(result);
@@ -42,12 +43,12 @@ public class LeaveCommandHandlerTests
     [Fact]
     public async Task SubmitLeaveCommandHandler_Success_CreatesLeave()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var member = new TeamMember { Name = "Charlie", Role = RoleType.Developer };
-        db.TeamMembers.Add(member);
-        await db.SaveChangesAsync();
+        dbContext.TeamMembers.Add(member);
+        await dbContext.SaveChangesAsync();
 
-        var handler = new SubmitLeaveCommandHandler(db);
+        var handler = new SubmitLeaveCommandHandler(dbContext);
         var request = new SubmitLeaveRequest(
             TeamMemberId: member.Id,
             StartDate: new DateTime(2026, 8, 10),
@@ -61,17 +62,16 @@ public class LeaveCommandHandlerTests
 
         var result = await handler.HandleAsync(new SubmitLeaveCommand(request, "Charlie"));
 
-        Assert.True(result.IsSuccess);
-        Assert.NotNull(result.Value);
-        Assert.Equal("Charlie", result.Value.TeamMemberName);
-        Assert.Equal("Sick Leave", result.Value.LeaveType);
+        var leaveDto = Assert.IsType<TeamLeaveDto>(result.Value);
+        Assert.Equal("Charlie", leaveDto.TeamMemberName);
+        Assert.Equal("Sick Leave", leaveDto.LeaveType);
     }
 
     [Fact]
     public async Task SubmitLeaveCommandHandler_EmptyMember_ReturnsBadRequest()
     {
-        using var db = CreateInMemoryDbContext();
-        var handler = new SubmitLeaveCommandHandler(db);
+        using var dbContext = CreateInMemoryDbContext();
+        var handler = new SubmitLeaveCommandHandler(dbContext);
         var request = new SubmitLeaveRequest(
             Guid.Empty,
             DateTime.UtcNow,
@@ -85,14 +85,13 @@ public class LeaveCommandHandlerTests
 
         var result = await handler.HandleAsync(new SubmitLeaveCommand(request));
 
-        Assert.True(result.IsFailure);
-        Assert.Equal("BAD_REQUEST", result.ErrorCode);
+        Assert.IsType<Invalid>(result.Value);
     }
 
     [Fact]
     public async Task UpdateLeaveCommandHandler_Success_UpdatesLeave()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var member = new TeamMember { Name = "Dana", Role = RoleType.Developer };
         var leave = new TeamLeave
         {
@@ -101,10 +100,10 @@ public class LeaveCommandHandlerTests
             EndDate = DateTime.UtcNow.AddDays(1),
             Reason = "Old Reason"
         };
-        db.TeamLeaves.Add(leave);
-        await db.SaveChangesAsync();
+        dbContext.TeamLeaves.Add(leave);
+        await dbContext.SaveChangesAsync();
 
-        var handler = new UpdateLeaveCommandHandler(db);
+        var handler = new UpdateLeaveCommandHandler(dbContext);
         var updateRequest = new SubmitLeaveRequest(
             TeamMemberId: member.Id,
             StartDate: DateTime.UtcNow,
@@ -118,23 +117,22 @@ public class LeaveCommandHandlerTests
 
         var result = await handler.HandleAsync(new UpdateLeaveCommand(leave.Id, updateRequest, "Lead"));
 
-        Assert.True(result.IsSuccess);
-        Assert.NotNull(result.Value);
-        Assert.Equal("Updated Reason", result.Value.Reason);
+        var leaveDto = Assert.IsType<TeamLeaveDto>(result.Value);
+        Assert.Equal("Updated Reason", leaveDto.Reason);
     }
 
     [Fact]
     public async Task DeleteLeaveCommandHandler_Success_RemovesLeave()
     {
-        using var db = CreateInMemoryDbContext();
+        using var dbContext = CreateInMemoryDbContext();
         var leave = new TeamLeave { StartDate = DateTime.UtcNow, EndDate = DateTime.UtcNow.AddDays(1) };
-        db.TeamLeaves.Add(leave);
-        await db.SaveChangesAsync();
+        dbContext.TeamLeaves.Add(leave);
+        await dbContext.SaveChangesAsync();
 
-        var handler = new DeleteLeaveCommandHandler(db);
+        var handler = new DeleteLeaveCommandHandler(dbContext);
         var success = await handler.HandleAsync(new DeleteLeaveCommand(leave.Id));
 
         Assert.True(success);
-        Assert.Empty(await db.TeamLeaves.ToListAsync());
+        Assert.Empty(await dbContext.TeamLeaves.ToListAsync());
     }
 }

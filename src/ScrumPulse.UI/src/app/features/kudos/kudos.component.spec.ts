@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore } from '@ngrx/store';
 import { KudosComponent } from './kudos.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers } from '../../core/state';
 
 describe('KudosComponent', () => {
@@ -22,6 +23,7 @@ describe('KudosComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(KudosComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -33,23 +35,17 @@ describe('KudosComponent', () => {
   });
 
   it('should map badge types to correct Lucide icon names', () => {
-    expect(component.getBadgeIcon(0)).toBe('rocket');
-    expect(component.getBadgeIcon(1)).toBe('users');
-    expect(component.getBadgeIcon(2)).toBe('target');
-    expect(component.getBadgeIcon(3)).toBe('shield');
-    expect(component.getBadgeIcon(4)).toBe('sparkles');
-    expect(component.getBadgeIcon(5)).toBe('trophy');
-    expect(component.getBadgeIcon(99)).toBe('award');
-    expect(component.getBadgeIcon(null)).toBe('award');
+    const badges = ['ProblemSolver', 'TeamPlayer', 'GoalCrusher', 'QualityGuardian', 'InnovationStar', 'ClientShoutout'] as const;
+    expect(badges.map(badge => component.getBadgeIcon(badge))).toEqual(['rocket', 'users', 'target', 'shield', 'sparkles', 'trophy']);
+    expect(component.getBadgeIcon('FromAFutureVersion' as never)).toBe('award');
   });
 
   it('should safely read reaction emoji counts', () => {
-    expect(component.getReactionCount(null, 'clap')).toBe(0);
-    expect(component.getReactionCount({}, 'clap')).toBe(0);
+    expect(component.getReactionCount({} as never, 'clap')).toBe(0);
 
     const cardWithReactions = {
       reactionEmojis: { clap: 4, heart: 2 }
-    };
+    } as never;
     expect(component.getReactionCount(cardWithReactions, 'clap')).toBe(4);
     expect(component.getReactionCount(cardWithReactions, 'fire')).toBe(0);
   });
@@ -60,21 +56,21 @@ describe('KudosComponent', () => {
     expect(component.showKudosModal()).toBeTrue();
   });
 
-  it('should dispatch sendKudos when onSaveKudos is called', () => {
-    const sendSpy = spyOn(stateService, 'sendKudos');
+  it('should dispatch giveKudos when onSaveKudos is called', () => {
+    const sendSpy = spyOn(stateService, 'giveKudos');
     component.showKudosModal.set(true);
 
     component.onSaveKudos({
       senderId: 'm1',
       receiverId: 'm2',
-      badge: 1,
+      badge: 'TeamPlayer',
       message: 'Great collaboration on code reviews!'
     });
 
     expect(sendSpy).toHaveBeenCalledWith({
       senderId: 'm1',
       receiverId: 'm2',
-      badge: 1,
+      badge: 'TeamPlayer',
       message: 'Great collaboration on code reviews!'
     });
     expect(component.showKudosModal()).toBeFalse();

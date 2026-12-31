@@ -1,38 +1,33 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { AdBannerComponent } from './ad-banner.component';
 
 describe('AdBannerComponent', () => {
-  let component: AdBannerComponent;
-  let fixture: ComponentFixture<AdBannerComponent>;
+  const page = window as unknown as { adsbygoogle?: { push: (advert: object) => void } };
+  afterEach(() => delete page.adsbygoogle);
 
-  beforeEach(async () => {
-    (window as any).adsbygoogle = [];
-
-    await TestBed.configureTestingModule({
-      imports: [AdBannerComponent]
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(AdBannerComponent);
-    component = fixture.componentInstance;
+  const render = (slot: string) => {
+    const fixture = TestBed.createComponent(AdBannerComponent);
+    fixture.componentRef.setInput('slot', slot);
     fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  };
+
+  it('shows nothing until there is an ad unit', () => {
+    expect(render('').textContent).toBe('');
+    expect(page.adsbygoogle).toBeUndefined();
   });
 
-  it('should create the component', () => {
-    expect(component).toBeTruthy();
+  it('requests one ad and labels it the way Google asks for', () => {
+    const element = render('1234567890');
+
+    expect(element.querySelector('.ad-label')?.textContent).toBe('Advertisements');
+    expect(element.querySelector('ins')?.getAttribute('data-ad-slot')).toBe('1234567890');
+    expect(page.adsbygoogle as unknown).toEqual([{}]);
   });
 
-  it('should have default publisher ID and responsive format', () => {
-    expect(component.publisherId).toBe('ca-pub-1773214213114642');
-    expect(component.adFormat).toBe('auto');
-    expect(component.fullWidthResponsive).toBeTrue();
-    expect(component.showLabel).toBeTrue();
-  });
+  it('leaves the article alone when the ad cannot be shown', () => {
+    page.adsbygoogle = { push: () => { throw new Error('No slot size for availableWidth=0'); } };
 
-  it('should trigger adsbygoogle push in ngAfterViewInit', () => {
-    const adsArr: any[] = [];
-    (window as any).adsbygoogle = adsArr;
-
-    component.ngAfterViewInit();
-    expect(adsArr.length).toBe(1);
+    expect(() => render('1234567890')).not.toThrow();
   });
 });

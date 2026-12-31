@@ -1,13 +1,5 @@
 import { TypewriterQueue } from './typewriter-queue';
 
-/**
- * Covers the progressive reveal that sits between transcription and the form field.
- *
- * The risk this guards is drift. A reveal that runs at a fixed rate falls further behind the
- * longer someone talks, so by the end of a standup the field would be showing a sentence from
- * minutes ago. The drain bound is the mechanism that prevents it, and most of these tests exist
- * to prove it still holds.
- */
 describe('TypewriterQueue', () => {
   /** Matches the production tick, so character budgets here reflect real behaviour. */
   const tickMs = 40;
@@ -41,8 +33,6 @@ describe('TypewriterQueue', () => {
   });
 
   it('emits nothing until the first tick', () => {
-    // Enqueueing must not write synchronously, otherwise the first phrase would appear in a
-    // block and only later text would be revealed - visibly inconsistent.
     queue.enqueue('Deployed to staging');
 
     expect(received).toEqual([]);
@@ -68,8 +58,6 @@ describe('TypewriterQueue', () => {
   });
 
   it('speeds up when a backlog builds', () => {
-    // The anti-drift mechanism itself: the rate is derived from how much is waiting, so a long
-    // passage catches up while a few words still arrive at reading speed.
     function charactersInFirstTick(text: string): number {
       const emitted: string[] = [];
       const measured = new TypewriterQueue((slice) => emitted.push(slice), { tickMs, maximumDrainMs });
@@ -85,8 +73,6 @@ describe('TypewriterQueue', () => {
   });
 
   it('appends text arriving mid-reveal without interleaving it', () => {
-    // Speech recognition commits a phrase whenever the speaker pauses, which routinely lands
-    // while the previous one is still being typed.
     queue.enqueue('First phrase. ');
     jasmine.clock().tick(tickMs);
     queue.enqueue('Second phrase.');
@@ -106,8 +92,6 @@ describe('TypewriterQueue', () => {
   });
 
   it('releases everything still queued when flushed', () => {
-    // Clicking Stop must hand over the text immediately. Making the user watch the animation
-    // finish would be the effect serving itself rather than them.
     queue.enqueue('Everything said during the call');
 
     queue.flush();
@@ -133,8 +117,6 @@ describe('TypewriterQueue', () => {
   });
 
   it('discards queued text when disposed', () => {
-    // Teardown happens on navigation away. Emitting into a destroyed component's field would
-    // throw, or worse, silently write into a field the user can no longer see.
     queue.enqueue('Text that should never land');
 
     queue.dispose();

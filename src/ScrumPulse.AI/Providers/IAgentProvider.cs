@@ -3,25 +3,13 @@ namespace ScrumPulse.AI.Providers;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
-/// <summary>
-/// Supplies ready-to-run agents, hiding which upstream provider is currently serving them.
-/// </summary>
+/// <summary>Creates agents for the configured providers.</summary>
 public interface IAgentProvider
 {
-    /// <summary>
-    /// True when at least one provider has an API key configured. False means the deployment
-    /// is running without inference and callers should expect the deterministic analysis.
-    /// </summary>
+    /// <summary>False when no provider has an API key. The rule-based analysis is used then.</summary>
     bool IsLiveInferenceAvailable { get; }
 
-    /// <summary>
-    /// Builds an agent with the supplied persona and optional tools, in priority order across
-    /// the configured providers.
-    /// </summary>
-    /// <param name="instructions">System instructions defining the agent's persona and output contract.</param>
-    /// <param name="agentName">Name recorded in telemetry for this agent.</param>
-    /// <param name="tools">Functions the agent may call to retrieve data for itself.</param>
-    /// <returns>Agents in the order they should be attempted, primary first.</returns>
+    /// <summary>One agent per configured provider, in the order they should be tried.</summary>
     IReadOnlyList<ProvisionedAgent> BuildAgentChain(
         string instructions,
         string agentName,

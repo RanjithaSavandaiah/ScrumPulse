@@ -1,74 +1,17 @@
-.scrum-ad-container {
-  margin: 1.5rem auto;
-  width: 100%;
-  max-width: 1200px;
-  border-radius: 12px;
-  padding: 0.85rem 1.25rem;
-  background: var(--bg-card, rgba(30, 41, 59, 0.45));
-  border: 1px dashed var(--border-subtle, rgba(255, 255, 255, 0.08));
-  overflow: hidden;
-  transition: border-color 0.2s ease;
-  position: relative;
-  z-index: 1;
-}
-
-.scrum-ad-container:hover {
-  border-color: var(--border-focus, rgba(99, 102, 241, 0.3));
-}
-
-.scrum-ad-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.65rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.05));
-}
-
-.scrum-ad-badge {
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--text-muted, #94a3b8);
-  text-transform: uppercase;
-}
-
-.scrum-ad-hint {
-  font-size: 0.68rem;
-  color: var(--text-muted, #64748b);
-}
-
-.scrum-ad-body {
-  min-height: 90px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.ad {
+  /* Reserves the space, so the text does not jump when an ad arrives. */
+  min-height: 300px;
+  margin: 2.5rem 0;
   text-align: center;
 }
 
+.ad-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
 .adsbygoogle {
-  width: 100%;
-}
-
-/* Light Theme Styling */
-[data-theme="light"] .scrum-ad-container {
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px dashed rgba(0, 0, 0, 0.12);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-}
-
-[data-theme="light"] .scrum-ad-container:hover {
-  border-color: rgba(99, 102, 241, 0.4);
-}
-
-[data-theme="light"] .scrum-ad-header {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-[data-theme="light"] .scrum-ad-badge {
-  color: #475569;
-}
-
-[data-theme="light"] .scrum-ad-hint {
-  color: #94a3b8;
+  display: block;
 }

@@ -16,4 +16,3 @@ src/ScrumPulse.Api/wwwroot/*
 *.db-shm
 *.db-wal
 *.log
-.system_generated

@@ -1,14 +1,7 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import {
-  BoardAssigneeFilter,
-  BoardConnection,
-  BoardConnectionService,
-  ContentSensitivityPolicy,
-  SaveBoardConnectionRequest,
-  WorkItemStatus
-} from './board-connection.service';
+import { BoardConnection, BoardConnectionService, SaveBoardConnectionRequest, WorkItemStatus } from './board-connection.service';
 
 describe('BoardConnectionService', () => {
   let service: BoardConnectionService;
@@ -62,9 +55,6 @@ describe('BoardConnectionService', () => {
     });
 
     it('maps the 204 for an unconfigured squad to null', () => {
-      // The distinction the whole screen hangs on. A 204 arriving as an empty object would
-      // render as a connection whose organisation URL happens to be blank, which is a
-      // different and much more confusing thing than "no board connected".
       let received: BoardConnection | null | undefined = storedConnection;
 
       service.getConnection().subscribe((connection) => (received = connection));
@@ -77,8 +67,6 @@ describe('BoardConnectionService', () => {
     });
 
     it('propagates a failure rather than reporting no connection', () => {
-      // Swallowing this would show "no board connected" to a squad that has one, and invite
-      // them to re-enter a token they did not need to re-enter.
       let failure: HttpErrorResponse | undefined;
 
       service.getConnection().subscribe({ error: (error: HttpErrorResponse) => (failure = error) });
@@ -104,9 +92,6 @@ describe('BoardConnectionService', () => {
     });
 
     it('omits the token entirely when the field was left blank', () => {
-      // Absence is what tells the server to keep the stored credential. Sending null or an
-      // empty string would be read the same way today, but omitting it keeps the credential
-      // out of the request body altogether.
       service.saveConnection(baseRequest).subscribe();
 
       const request = httpTesting.expectOne('/api/board-connections');
@@ -191,8 +176,6 @@ describe('BoardConnectionService', () => {
 
   describe('importFile', () => {
     it('posts the file as multipart under the field name "file"', () => {
-      // The controller binds an IFormFile named `file`. Any other field name arrives as null
-      // and the upload is rejected as empty, with nothing to indicate why.
       const file = new File(['ID,Title\n1,Thing'], 'query.csv', { type: 'text/csv' });
 
       service.importFile(file).subscribe();
@@ -269,8 +252,6 @@ describe('BoardConnectionService', () => {
   });
 
   it('propagates a 403 from any endpoint rather than presenting it as an empty result', () => {
-    // These endpoints are Scrum Master only. A developer who reaches the page must be told
-    // they are not permitted, not shown a blank form that silently fails to save.
     let failure: HttpErrorResponse | undefined;
 
     service.testConnection().subscribe({ error: (error: HttpErrorResponse) => (failure = error) });

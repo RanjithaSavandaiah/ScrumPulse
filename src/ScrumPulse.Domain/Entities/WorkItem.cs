@@ -4,6 +4,8 @@ using ScrumPulse.Domain.Enums;
 
 public class WorkItem : BaseEntity
 {
+    public const string KeyPrefix = "SP-";
+
     public string Key { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
@@ -45,32 +47,31 @@ public class WorkItem : BaseEntity
     public bool IsEscapedDefect { get; set; } = false;
     public string? DefectRootCause { get; set; }
 
-    // -- Delivery board origin --------------------------------------------------------------
-
-    /// <summary>
-    /// Anything other than Manual is owned by the source board; local edits are overwritten by
-    /// the next sync and leave two answers to the same question.
-    /// </summary>
+    /// <summary>Imported items are overwritten by the next sync, so they cannot be edited here.</summary>
     public WorkItemOrigin Origin { get; set; } = WorkItemOrigin.Manual;
 
-    /// <summary>
-    /// Source board identifier. Matching on this rather than the title keeps repeated syncs
-    /// idempotent, since a renamed story would otherwise import twice.
-    /// </summary>
+    /// <summary>Id on the source board. Titles change, so they are not used for matching.</summary>
     public string? ExternalId { get; set; }
 
-    // Stored only when the content policy permits: the URL carries the client's organisation
-    // and project names.
+    // Only stored when the content policy allows it.
     public string? ExternalUrl { get; set; }
 
-    /// <summary>The board's own state name, so an unmapped column can be reported by name.</summary>
+    /// <summary>Name of the state on the board.</summary>
     public string? BoardState { get; set; }
 
     public DateTime? LastSyncedAtUtc { get; set; }
 
-    public bool IsReadOnlyFromBoard => Origin != WorkItemOrigin.Manual;
+    /// <summary>Key of the story or bug this item is part of.</summary>
+    public string? ParentKey { get; set; }
 
-    // Computed Latencies (Working Hours Only)
+    // The parent often belongs to somebody outside the squad and is not imported itself.
+    public WorkItemType? ParentType { get; set; }
+    public WorkItemStatus? ParentStatus { get; set; }
+    public string? ParentBoardState { get; set; }
+
+    /// <summary>Recognises an item that was closed and created again, also when titles are not imported.</summary>
+    public string? TitleFingerprint { get; set; }
+
     public double? PickupLatencyHours => PickedUpAtUtc.HasValue 
         ? WorkingHoursCalculator.CalculateWorkingHours(CreatedAtUtc, PickedUpAtUtc.Value, Sprint?.DailyWorkingHours ?? WorkingHoursCalculator.DefaultDailyWorkingHours) 
         : null;
@@ -90,7 +91,6 @@ public class WorkItem : BaseEntity
         ? WorkingHoursCalculator.CalculateWorkingHours(PickedUpAtUtc.Value, CompletedAtUtc.Value, Sprint?.DailyWorkingHours ?? WorkingHoursCalculator.DefaultDailyWorkingHours) 
         : null;
 
-    // Status Aging & Bottleneck Tracking
     public DateTime StatusEnteredAtUtc => Status switch
     {
         WorkItemStatus.Done => CompletedAtUtc ?? UpdatedAtUtc ?? CreatedAtUtc,

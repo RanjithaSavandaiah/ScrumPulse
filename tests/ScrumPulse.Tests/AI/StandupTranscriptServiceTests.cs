@@ -5,7 +5,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ScrumPulse.AI.Configuration;
 using ScrumPulse.AI.Providers;
 using ScrumPulse.AI.Services;
-using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
@@ -13,28 +12,11 @@ using ScrumPulse.Infrastructure.Persistence;
 using ScrumPulse.Infrastructure.Services;
 using Xunit;
 
-/// <summary>
-/// Covers the standup scribe's behaviour when no model is available.
-/// </summary>
-/// <remarks>
-/// <para>
-/// Tests never reach a real provider: that would need an API key, spend the daily free-tier
-/// allowance, and return different text on each run. These exercise the path a deployment
-/// takes once the allowance is gone or no key is configured, which is the behaviour that has
-/// to stay correct without anyone noticing it has engaged.
-/// </para>
-/// <para>
-/// The guarantee being protected is that nothing is written unless it can be attributed to a
-/// real roster member. A transcript filed under the wrong colleague is worse than one not
-/// filed at all, because a reviewer reads it as that person's own words.
-/// </para>
-/// </remarks>
 public class StandupTranscriptServiceTests
 {
     private const string Transcript =
         "Priya here. Yesterday I raised the PR for partial refunds. Today I am chasing the client answer.";
 
-    /// <summary>Provider reporting no inference, as when no API key is configured.</summary>
     private sealed class OfflineAgentProvider : IAgentProvider
     {
         public bool IsLiveInferenceAvailable => false;
@@ -75,7 +57,7 @@ public class StandupTranscriptServiceTests
         var service = new StandupTranscriptService(
             dbContext,
             new OfflineAgentProvider(),
-            new DailyRequestBudget(dailyLimit: 0, TimeProvider.System, NullLogger<DailyRequestBudget>.Instance),
+            new ProviderRequestBudgets([], TimeProvider.System, NullLoggerFactory.Instance),
             new AgentConfiguration(),
             tenantContext,
             NullLogger<StandupTranscriptService>.Instance);
@@ -86,8 +68,6 @@ public class StandupTranscriptServiceTests
     [Fact]
     public async Task DraftFromTranscript_WithoutInference_ReportsItWasNotModelGenerated()
     {
-        // The UI uses this flag to tell the Scrum Master the transcript was not split by
-        // speaker, so a silent false would leave them assuming attribution had happened.
         var (service, _, _) = CreateService();
 
         var result = await service.DraftFromTranscriptAsync(
@@ -99,8 +79,6 @@ public class StandupTranscriptServiceTests
     [Fact]
     public async Task DraftFromTranscript_WithoutInference_DoesNotGuessAnAttribution()
     {
-        // "Priya here" appears verbatim in the transcript, so naive string matching would
-        // attribute it. Guessing is exactly what must not happen without a model.
         var (service, _, _) = CreateService();
 
         var result = await service.DraftFromTranscriptAsync(
@@ -138,8 +116,6 @@ public class StandupTranscriptServiceTests
     [Fact]
     public async Task DraftFromTranscript_UsesNeutralMood_WhenNothingWasInferred()
     {
-        // Zero would read as the lowest possible wellbeing score rather than "not measured",
-        // and that figure feeds the happiness trend shown to leadership.
         var (service, _, _) = CreateService();
 
         var result = await service.DraftFromTranscriptAsync(
@@ -190,8 +166,6 @@ public class StandupTranscriptServiceTests
     [Fact]
     public async Task DraftFromTranscript_OnlyConsidersTheRequestingSquadsRoster()
     {
-        // The roster bounds who the scribe may attribute to. If it leaked across squads, a
-        // name shared between two teams could file an update against the wrong person.
         var dbOptions = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase($"transcript-tests-{Guid.NewGuid()}")
             .Options;

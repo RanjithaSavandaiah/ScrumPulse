@@ -1,32 +1,31 @@
 <header class="glass-panel navbar-header">
   <div class="navbar-brand">
     <div class="brand-logo">
-      <app-icon name="zap" [size]="24" color="#ffffff"></app-icon>
+      <app-icon name="zap" [size]="24" color="#ffffff" />
     </div>
     <div>
       <div class="brand-title-wrap">
         <h2 class="brand-title">ScrumPulse</h2>
       </div>
-      <p class="brand-subtitle">Distributed Velocity & Microsoft AI Agile Intelligence</p>
+      <p class="brand-subtitle">Sprint tracking for Scrum teams</p>
     </div>
   </div>
 
   <div class="navbar-actions">
     <div class="metric-block">
       <span class="metric-subtitle">Active Blockers</span>
-      <div class="metric-number" [style.color]="state.activeBlockersCount() > 0 ? 'var(--accent-danger)' : 'var(--text-secondary)'">
+      <div class="metric-number" [style.color]="state.activeBlockersCount() > 0 ? 'var(--danger-text)' : 'var(--text-secondary)'">
         {{ state.activeBlockersCount() }}
       </div>
     </div>
 
-    <!-- Multi-Squad Tenant Switcher -->
     <div class="role-selector squad-selector">
-      <app-icon name="users" [size]="14" color="var(--accent-secondary)"></app-icon>
+      <app-icon name="users" [size]="14" color="var(--secondary-text)" />
       <label for="squadSelect" class="role-label">Squad:</label>
-      <select id="squadSelect" name="squadSelect" [value]="state.currentTeam()?.id || ''" (change)="onSquadChange($event)" persistSelection="navbar.squad" class="role-select" data-testid="squad-select" title="Switch squad tenant">
-        <option value="">All Squads (Default)</option>
+      <select id="squadSelect" name="squadSelect" (change)="onSquadChange($event)" class="role-select" data-testid="squad-select" title="Switch squad">
+        <option value="" [selected]="!state.currentTeam()">All Squads (Default)</option>
         @for (team of state.teams(); track team.id) {
-          <option [value]="team.id">{{ team.name }}</option>
+          <option [value]="team.id" [selected]="team.id === state.currentTeam()?.id">{{ team.name }}</option>
         }
         @if (!state.canEditOrDelete()) {
           <option value="__join__">&rarr; Join Squad with Code...</option>
@@ -34,13 +33,13 @@
       </select>
       @if (state.canEditOrDelete()) {
         <button (click)="openSquadModal('create')" class="btn-squad-action" title="Create New Squad">
-          <app-icon name="plus" [size]="12"></app-icon>
+          <app-icon name="plus" [size]="12" />
         </button>
       }
     </div>
 
     <div class="role-selector">
-      <app-icon name="user" [size]="14" color="var(--text-secondary)"></app-icon>
+      <app-icon name="user" [size]="14" color="var(--text-secondary)" />
       <label for="roleSelect" class="role-label">Role:</label>
       <select id="roleSelect" name="roleSelect" [value]="state.currentRole()" (change)="onRoleChange($event)" class="role-select" data-testid="role-select">
         <option value="ScrumMaster">Scrum Master</option>
@@ -52,8 +51,8 @@
       </select>
 
       @if (state.isSmAuthenticated() && state.currentRole() === 'ScrumMaster') {
-        <button (click)="lockSm()" class="btn-sm-locked" title="Scrum Master Mode Active. Click to lock session.">
-          <app-icon name="shield-check" [size]="13" color="#10b981"></app-icon>
+        <button (click)="lockSm()" class="btn-sm-locked" title="Leave Scrum Master mode">
+          <app-icon name="shield-check" [size]="13" color="var(--success-text)" />
           <span>Unlocked (Lock)</span>
         </button>
       }
@@ -62,10 +61,10 @@
     <a
       routerLink="/app/board-connection"
       class="btn-secondary nav-azure-btn"
-      title="Azure DevOps Board Connection, Live Sync & CSV Import"
+      title="Azure DevOps connection and CSV import"
       data-testid="nav-azure-btn"
     >
-      <app-icon name="git-branch" [size]="14" color="var(--accent-primary)"></app-icon>
+      <app-icon name="git-branch" [size]="14" color="var(--primary-text)" />
       <span>Azure DevOps</span>
     </a>
 
@@ -75,151 +74,24 @@
       [attr.title]="isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
       [attr.aria-label]="isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
     >
-      <app-icon [name]="isDark() ? 'moon' : 'sun'" [size]="16"></app-icon>
+      <app-icon [name]="isDark() ? 'moon' : 'sun'" [size]="16" />
     </button>
 
     <button (click)="state.refreshAllData()" class="btn-secondary icon-btn" title="Refresh Data">
-      <app-icon name="refresh-cw" [size]="16"></app-icon>
+      <app-icon name="refresh-cw" [size]="16" />
     </button>
   </div>
 </header>
 
-<!-- Multi-Team Squad Modal -->
 @if (showSquadModal()) {
-  <div class="modal-overlay animate-fade-in" (click)="closeSquadModal()">
-    <div class="glass-panel modal-card" (click)="$event.stopPropagation()">
-      <div class="modal-header">
-        <div class="modal-title-row">
-          <app-icon name="users" [size]="20" color="var(--accent-secondary)"></app-icon>
-          <h3>{{ state.canEditOrDelete() ? 'Squad Hub & Multi-Team Context' : 'Join Squad with Invite Code' }}</h3>
-        </div>
-        <button (click)="closeSquadModal()" class="btn-close">&times;</button>
-      </div>
-
-      @if (state.canEditOrDelete()) {
-        <div class="modal-tabs">
-          <button
-            type="button"
-            class="modal-tab-btn"
-            [class.active]="squadModalTab() === 'create'"
-            (click)="squadModalTab.set('create'); squadError.set(null)"
-          >
-            Create New Squad
-          </button>
-          <button
-            type="button"
-            class="modal-tab-btn"
-            [class.active]="squadModalTab() === 'join'"
-            (click)="squadModalTab.set('join'); squadError.set(null)"
-          >
-            Join with Code
-          </button>
-        </div>
-      }
-
-      @if (squadError()) {
-        <div class="error-banner">
-          <app-icon name="alert-circle" [size]="14" color="#f87171"></app-icon>
-          <span>{{ squadError() }}</span>
-        </div>
-      }
-
-      @if (squadModalTab() === 'create') {
-        @if (state.canEditOrDelete()) {
-        <div class="modal-body">
-          <div class="form-group">
-            <label for="newSquadNameInput">Squad Name *</label>
-            <input
-              id="newSquadNameInput"
-              name="newSquadNameInput"
-              type="text"
-              [ngModel]="newSquadName()"
-              (ngModelChange)="newSquadName.set($event)"
-              placeholder="e.g. Phoenix Squad, Checkout Core"
-              class="form-input"
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="newSquadDescInput">Description (Optional)</label>
-            <textarea
-              id="newSquadDescInput"
-              name="newSquadDescInput"
-              [ngModel]="newSquadDesc()"
-              (ngModelChange)="newSquadDesc.set($event)"
-              placeholder="Brief summary of squad purpose, client focus, or domain"
-              class="form-textarea"
-              rows="3"
-            ></textarea>
-          </div>
-
-          @if (state.currentTeam(); as current) {
-            <div class="current-squad-info">
-              <span class="info-label">Active Squad:</span>
-              <strong class="info-name">{{ current.name }}</strong>
-              <span class="info-code-label">Invite Code:</span>
-              <span class="code-badge" (click)="copySquadCode(current.joinCode)" title="Click to copy invite code">
-                {{ current.joinCode }}
-                <app-icon name="copy" [size]="12"></app-icon>
-              </span>
-              @if (copySuccess()) {
-                <span class="copied-indicator">Copied!</span>
-              }
-            </div>
-          }
-        </div>
-
-        <div class="modal-actions">
-          <button (click)="closeSquadModal()" [disabled]="isSubmittingSquad()" class="btn-secondary">Cancel</button>
-          <button (click)="handleCreateSquad()" [disabled]="isSubmittingSquad()" class="btn-primary">
-            <app-icon [name]="isSubmittingSquad() ? 'loader' : 'plus'" [size]="14"></app-icon>
-            {{ isSubmittingSquad() ? 'Creating Squad...' : 'Create Squad' }}
-          </button>
-        </div>
-        } @else {
-          <div class="modal-body">
-            <div class="error-banner">
-              <app-icon name="alert-circle" [size]="14" color="#f87171"></app-icon>
-              <span>Only authenticated Scrum Masters can create new squads.</span>
-            </div>
-          </div>
-          <div class="modal-actions">
-            <button (click)="closeSquadModal()" class="btn-secondary">Close</button>
-          </div>
-        }
-      } @else {
-        <div class="modal-body">
-          <div class="form-group">
-            <label for="joinCodeInputField">Squad Join Code *</label>
-            <input
-              id="joinCodeInputField"
-              name="joinCodeInputField"
-              type="text"
-              [ngModel]="joinCodeInput()"
-              (ngModelChange)="joinCodeInput.set($event.toUpperCase())"
-              placeholder="e.g. ALPHA1, SP9X2Q"
-              class="form-input code-input"
-              maxlength="20"
-            />
-            <small class="form-hint">Ask your Scrum Master or Squad Lead for the 6-character team invite code.</small>
-          </div>
-        </div>
-
-        <div class="modal-actions">
-          <button (click)="closeSquadModal()" [disabled]="isJoiningSquad()" class="btn-secondary">Cancel</button>
-          <button (click)="handleJoinSquad()" [disabled]="isJoiningSquad()" class="btn-primary">
-            <app-icon [name]="isJoiningSquad() ? 'loader' : 'check-circle'" [size]="14"></app-icon>
-            {{ isJoiningSquad() ? 'Joining Squad...' : 'Join Squad' }}
-          </button>
-        </div>
-      }
-    </div>
-  </div>
+  <app-squad-modal [initialTab]="squadModalTab()"
+    [reason]="squadModalReason()"
+    (closed)="showSquadModal.set(false)"
+   />
 }
 
 @if (showPinModal()) {
-  <app-sm-pin-modal
-    (authenticated)="onPinAuthenticated()"
+  <app-sm-pin-modal (authenticated)="onPinAuthenticated()"
     (cancelled)="onPinCancelled()"
-  ></app-sm-pin-modal>
+   />
 }

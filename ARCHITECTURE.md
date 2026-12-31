@@ -1,108 +1,69 @@
-# ScrumPulse Architecture
+# Architecture
 
-> Enterprise Scrum Management Platform — .NET 10 API + Angular 22 SPA + AI Coaching
+ScrumPulse is an ASP.NET Core API and an Angular single-page app, deployed together as one container.
 
-## System Overview
+## Projects
 
-```
-┌─────────────────────────────────────────────────────────────────────────┐
-│                          Browser (Angular 22 SPA)                       │
-│  NgRx Store ← Effects ← Services ← HttpClient ← Interceptors           │
-└───────────────────────────────────┬──────────────────────────────────────┘
-                                    │ HTTP/REST
-┌───────────────────────────────────▼──────────────────────────────────────┐
-│                          ASP.NET 10 API Layer                           │
-│  SecurityHeaders → Tenant → RateLimiting → ExceptionHandler → Routing  │
-│                                                                         │
-│  ┌──────────────┐  ┌──────────────────────────────────────────────────┐ │
-│  │  Controllers  │→│  IMediator (CQRS) → Handlers → UoW → SaveChanges│ │
-│  │  (thin)       │  │  ISaga → Steps → Compensate                     │ │
-│  └──────────────┘  └──────────────────────────────────────────────────┘ │
-└──────────────────────────────────────────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼──────────────────────────────────────┐
-│                          Infrastructure Layer                           │
-│  EfRepository<T> → AppDbContext → SQLite/PostgreSQL                     │
-│  MetricsCalculatorService │ TeamPerformanceService │ DomainEventDispatch │
-└──────────────────────────────────────────────────────────────────────────┘
-                                    │
-┌───────────────────────────────────▼──────────────────────────────────────┐
-│                          Domain Layer (Zero Dependencies)               │
-│  Entities │ Value Objects │ Enums │ Domain Events │ Result Monad         │
-│  WorkItemValidator │ BaseEntity (soft-delete, audit)                     │
-└──────────────────────────────────────────────────────────────────────────┘
-```
-
-## Layer Responsibilities
-
-### Domain (`ScrumPulse.Domain`)
-- **Entities**: `WorkItem`, `Sprint`, `Team`, `TeamMember`, `Blocker`, `DailyStandup`, `TeamLeave`, `Monthly1on1Feedback`, `RetroCard`, `RetroActionItem`, `KudosCard`, `TechDebtItem`, `TechTalkLog`, `PullRequestReviewLog`
-- **Base Entity**: Provides `Id`, `CreatedAtUtc`, `UpdatedAtUtc`, `IsDeleted` (soft-delete), `DomainEvents` collection
-- **Enums**: `WorkItemStatus` (Created→PickedUp→PrCreated→PrApproved→PrMerged→QaTesting→Completed), `WorkItemType`, `PriorityLevel`, `RoleType`, `BlockerCategory`
-- **Validators**: `WorkItemValidator` — centralized validation for acceptance criteria, title requirements
-- **Result Monad**: Railway-oriented error handling without exceptions
-
-### Application (`ScrumPulse.Application`)
-- **CQRS**: Commands (Create/Update/Delete mutations) and Queries (read-only) with typed handlers
-- **Sagas**: `WorkItemCompletionSaga` with compensating transactions for multi-step workflows
-- **DTOs**: Immutable records with `[Required]`, `[StringLength]`, `[Range]` validation attributes
-- **Specifications**: Composable query filters with paging, ordering, and includes
-- **Mapping**: `MappingExtensions` for Entity↔DTO projection
-
-### Infrastructure (`ScrumPulse.Infrastructure`)
-- **Persistence**: EF Core `AppDbContext` with global query filters (soft-delete), `DbInitializer` with schema migration
-- **Repositories**: Generic `EfRepository<T>` with Specification pattern, `EfUnitOfWork` with domain event dispatch
-- **Services**: `MetricsCalculatorService`, `TeamPerformanceService`, `MemoryIdempotencyStore`
-- **Registration**: `CqrsHandlerScanner` for auto-discovery of handlers (OCP)
-
-### API (`ScrumPulse.Api`)
-- **Controllers**: Thin orchestrators — parse request → dispatch command → return result
-- **Middleware Pipeline**: `SecurityHeaders` → `Tenant` → `RateLimiting` → `ExceptionHandler` → Routing
-- **Filters**: `RequireScrumMasterAttribute` for role-based endpoint protection
-- **Health**: `/health` endpoint backed by EF Core DbContext health check
-
-### AI (`ScrumPulse.AI`)
-- **MicrosoftAgentService**: Orchestrates AI coaching with RAG-like context building
-- **Strategies**: `IInsightGenerator` implementations for different analysis types
-- **Prompt**: Configurable prompt templates for copilot chat
-
-## Design Patterns
-
-| Pattern | Implementation | Location |
+| Project | Contains | Depends on |
 |---|---|---|
-| CQRS | `ICommandHandler<TCmd, TRes>`, `IQueryHandler<TQry, TRes>` | Application/CQRS |
-| Mediator | `AppMediator` dispatching to typed handlers | Infrastructure/Services |
-| Repository | `EfRepository<T>` with Specification pattern | Infrastructure/Repositories |
-| Unit of Work | `EfUnitOfWork` with domain event dispatch | Infrastructure/Repositories |
-| Saga | `ISagaStep<TContext>` with compensating transactions | Application/Sagas |
-| Strategy | `IInsightGenerator` for AI analysis strategies | AI/Strategies |
-| Result Monad | `Result<T>` with Map/Bind/Tap for functional composition | Domain/Common |
-| Specification | `ISpecification<T>` with criteria, includes, ordering, paging | Application/Specifications |
-| Domain Events | `IDomainEvent` dispatched post-commit via `DomainEventDispatcher` | Domain/Events |
+| `ScrumPulse.Domain` | Entities, enums, validation and working-hours rules | Nothing |
+| `ScrumPulse.Application` | Commands, queries, DTOs, service interfaces, board import rules | Domain |
+| `ScrumPulse.Infrastructure` | EF Core, metrics, exports, token signing, Azure DevOps client | Application, Domain |
+| `ScrumPulse.AI` | Model providers, prompts, retrieval tools, output checks, rule-based fallback | Application, Domain |
+| `ScrumPulse.Api` | Controllers, middleware, rate limits, static file hosting | All of the above |
+| `ScrumPulse.UI` | Angular app | API over HTTP |
 
-## Security Architecture
+## Request pipeline
 
-1. **OWASP Security Headers**: CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy
-2. **Rate Limiting**: `System.Threading.RateLimiting` with 60 req/min per IP
-3. **Idempotency**: `X-Idempotency-Key` header for POST endpoints with `MemoryIdempotencyStore`
-4. **Tenant Isolation**: `TenantMiddleware` resolves team context from headers/query/cookies
-5. **Role Authorization**: `[RequireScrumMaster]` filter for SM/CDL/AgileCoach-only endpoints
-6. **Error Sanitization**: Production responses scrub SQL, EF Core, and stack trace details
-7. **Server Fingerprint Suppression**: `X-Powered-By` and `Server` headers removed
+Each concern is set up in its own file under `Startup`. The order in `Program.cs` matters:
 
-## Data Flow
+1. Exception handler, which returns problem details
+2. Security headers and request logging
+3. Authentication, from a signed token in an `HttpOnly` cookie
+4. Rate limiting, after authentication so the AI limit can apply per squad
+5. Authorization, which requires a session unless an endpoint opts out
+6. Session context, which passes the squad to the data layer
+7. Output cache, keyed by squad and privilege
 
+## Squad isolation
+
+Every entity except `Team` has a `TeamId`. A global query filter in `AppDbContext` limits reads to the squad in the session, and inserts are stamped with that squad whatever the request says. Code that needs to cross squads has to call `IgnoreQueryFilters()`.
+
+Caches sit in front of the database, so the filter can't protect them. Anything cached must include the squad in its key, and the privilege level too if the content depends on it.
+
+## Commands and queries
+
+Newer features use small command and query handlers, found by `CqrsHandlerScanner` at startup. Simple CRUD controllers use `IAppDbContext` directly. Completing a work item runs as a saga, because it updates several records and has to undo them if a step fails.
+
+A handler that can be refused returns `Result<T>`, a union of the value and a `Failure`. `Failure` is a closed record with three kinds (`Invalid`, `Missing` and `AlreadyExists`), and `BaseApiController` turns each into its HTTP status in one place.
+
+## AI coach
+
+1. Read squad-level figures from the database.
+2. Ask Groq, then Gemini if Groq fails or has used its daily budget.
+3. Reject the reply if it isn't valid, quotes a figure that isn't in the source data, or scores too low.
+4. If nothing passes, use the rule-based analysis.
+
+The UI labels which kind of analysis is shown. Insights about one person are always rule-based and never leave the application. See [Security](wiki/Security-Architecture.md) for what is sent to providers.
+
+## Frontend
+
+Standalone components without zone.js: a component redraws when a signal it reads changes, so anything set after a response or a timer has to be a signal. Shared data lives in NgRx, behind `ScrumStateService`; screen-specific state uses signals. Forms are signal forms: a model, and next to it the rules with their messages, most of them from `core/forms/rules.ts`. What is sent to the API is typed in `core/models/requests.ts`. Public pages are at the root, and the app itself is under `/app`.
+
+## Database
+
+SQLite for development and PostgreSQL in production, each with its own EF Core migrations in `ScrumPulse.Migrations.Sqlite` and `ScrumPulse.Migrations.PostgreSql`. They run when the application starts, one instance at a time.
+
+After changing an entity or its configuration, add a migration for both. A test fails when one is missing.
+
+```bash
+dotnet tool restore
+dotnet ef migrations add NameOfTheChange --project src/ScrumPulse.Migrations.PostgreSql --startup-project src/ScrumPulse.Migrations.PostgreSql
+dotnet ef migrations add NameOfTheChange --project src/ScrumPulse.Migrations.Sqlite --startup-project src/ScrumPulse.Migrations.Sqlite
 ```
-User Action → Angular Component → NgRx Action → Effect → HTTP Service
-    → API Controller → IMediator.SendAsync(Command) → CommandHandler
-    → IUnitOfWork.Repository<T>() → EfRepository → AppDbContext
-    → SaveChangesAsync → DomainEventDispatcher → Response DTO
-    → Controller → HTTP Response → Effect → Reducer → Selector → Component
-```
 
-## Deployment
+Databases from before migrations are recognised by the missing list of migrations. `DatabaseMigrator` brings them to the state of the first migration once, with `SchemaUpdater`. If that isn't possible, the application doesn't start and says what is missing. Both classes can shrink when no such database is left.
 
-- **Hosting**: Render.com (free tier) at `https://scrumpulse.onrender.com`
-- **CI/CD**: GitHub Actions → Backend Tests → Frontend Tests → E2E → Deploy webhook
-- **Database**: SQLite (dev/demo), PostgreSQL-ready via `SchemaDialect` abstraction
-- **Frontend**: Angular SPA built and deployed to API's `wwwroot/` directory
+## Several people, several instances
+
+Values that build on the stored one, such as votes, sprint points and item numbers, are saved with `SaveWithRetryAsync`: when somebody else saved first, the change is repeated on the new value. Sessions need no shared state. With more than one instance, set `MultipleInstances`, because each keeps its own response cache.

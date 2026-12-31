@@ -5,10 +5,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
-/// <summary>
-/// Supplies the symmetric key used to sign and validate session tokens. Read from the
-/// SESSION_SIGNING_KEY environment variable so it never lands in this public repository.
-/// </summary>
+/// <summary>Key for signing session tokens, from SESSION_SIGNING_KEY.</summary>
 public sealed class SessionSigningKey
 {
     private const int MinimumKeyLengthBytes = 32;
@@ -17,7 +14,7 @@ public sealed class SessionSigningKey
 
     public SymmetricSecurityKey Key { get; }
 
-    // Ephemeral keys mean sessions die on restart.
+    // Sessions end on restart.
     public bool IsEphemeral { get; }
 
     private SessionSigningKey(SymmetricSecurityKey key, bool isEphemeral)
@@ -26,8 +23,7 @@ public sealed class SessionSigningKey
         IsEphemeral = isEphemeral;
     }
 
-    // Throws outside development rather than generating a key: a generated one would invalidate
-    // every session on restart, and across instances leave one node rejecting another's tokens.
+    // A generated key would sign everybody out on restart, and would differ between instances.
     public static SessionSigningKey Resolve(IConfiguration configuration, bool isDevelopment)
     {
         var configuredKey = Environment.GetEnvironmentVariable(EnvironmentVariableName)

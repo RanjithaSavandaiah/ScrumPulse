@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { signal, Service } from '@angular/core';
 import { IconName } from '../components/icon/icon.component';
 
 export type NotificationVariant = 'success' | 'info' | 'warning' | 'danger';
@@ -16,9 +16,7 @@ export interface ActionNotification {
 export const DEFAULT_NOTIFICATION_DURATION_MS = 3500;
 export const ERROR_NOTIFICATION_DURATION_MS = 5000;
 
-@Injectable({
-  providedIn: 'root'
-})
+@Service()
 export class NotificationService {
   readonly notifications = signal<ActionNotification[]>([]);
 

@@ -4,18 +4,9 @@ using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using ScrumPulse.Application.CQRS;
 
-/// <summary>
-/// Assembly-scanning CQRS handler registration following the Open-Closed Principle.
-/// New command/query handlers are automatically discovered and registered without
-/// modifying the DI configuration (no manual <c>services.AddScoped&lt;ICommandHandler&lt;...&gt;&gt;</c> needed).
-/// </summary>
+/// <summary>Registers all command and query handlers of an assembly.</summary>
 public static class CqrsHandlerScanner
 {
-    /// <summary>
-    /// Scans the specified assembly for all implementations of
-    /// <see cref="ICommandHandler{TCommand, TResponse}"/> and <see cref="IQueryHandler{TQuery, TResponse}"/>
-    /// and registers them as scoped services.
-    /// </summary>
     public static IServiceCollection AddCqrsHandlersFromAssembly(
         this IServiceCollection services, Assembly assembly)
     {

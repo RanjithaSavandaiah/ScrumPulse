@@ -2,10 +2,7 @@ namespace ScrumPulse.AI.Agents;
 
 using System.Text.Json.Serialization;
 
-/// <summary>
-/// The shape an insight agent must return. Everything is nullable because model output is
-/// untrusted however firmly the schema was requested.
-/// </summary>
+/// <summary>What an insight agent should return. All nullable, because models do not always follow the schema.</summary>
 public sealed class GeneratedInsight
 {
     [JsonPropertyName("title")]
@@ -23,7 +20,7 @@ public sealed class GeneratedInsight
     [JsonPropertyName("riskLevel")]
     public string? RiskLevel { get; set; }
 
-    // An empty findings list honours the schema while saying nothing, so it counts as failure.
+    // An answer without findings is useless.
     public bool IsUsable() =>
         !string.IsNullOrWhiteSpace(Summary) &&
         KeyFindings is { Count: > 0 } &&

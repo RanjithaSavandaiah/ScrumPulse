@@ -32,48 +32,44 @@ describe('EstimationMatrixModalComponent', () => {
   });
 
   it('should adopt configured daily working hours in formula', () => {
-    // Default 8.5
     expect(component.benchmarkHoursFormatted).toBe('8.5');
 
-    // Configured 8.0
-    component.dailyWorkingHours = 8.0;
+    fixture.componentRef.setInput('dailyWorkingHours', 8.0);
     fixture.detectChanges();
     expect(component.benchmarkHoursFormatted).toBe('8.0');
     expect(fixture.nativeElement.querySelector('.formula-box').textContent).toContain('8.0 hrs/pt');
 
-    // Configured 8.5
-    component.dailyWorkingHours = 8.5;
+    fixture.componentRef.setInput('dailyWorkingHours', 8.5);
     fixture.detectChanges();
     expect(component.benchmarkHoursFormatted).toBe('8.5');
     expect(fixture.nativeElement.querySelector('.formula-box').textContent).toContain('8.5 hrs/pt');
 
-    // Configured 9.0
-    component.dailyWorkingHours = 9.0;
+    fixture.componentRef.setInput('dailyWorkingHours', 9.0);
     fixture.detectChanges();
     expect(component.benchmarkHoursFormatted).toBe('9.0');
     expect(fixture.nativeElement.querySelector('.formula-box').textContent).toContain('9.0 hrs/pt');
   });
 
   it('should calculate points from hours correctly', () => {
-    component.inputHours = 0.5;
+    component.inputHours.set(0.5);
     expect(component.calculatedPointFromHours.points).toBe(0);
 
-    component.inputHours = 3;
+    component.inputHours.set(3);
     expect(component.calculatedPointFromHours.points).toBe(1);
 
-    component.inputHours = 6;
+    component.inputHours.set(6);
     expect(component.calculatedPointFromHours.points).toBe(2);
 
-    component.inputHours = 12;
+    component.inputHours.set(12);
     expect(component.calculatedPointFromHours.points).toBe(3);
 
-    component.inputHours = 20;
+    component.inputHours.set(20);
     expect(component.calculatedPointFromHours.points).toBe(5);
 
-    component.inputHours = 32;
+    component.inputHours.set(32);
     expect(component.calculatedPointFromHours.points).toBe(8);
 
-    component.inputHours = 60;
+    component.inputHours.set(60);
     expect(component.calculatedPointFromHours.points).toBe(13);
   });
 
@@ -96,7 +92,7 @@ describe('EstimationMatrixModalComponent', () => {
     spyOn(component.close, 'emit');
 
     component.calculatorMode = 'hoursToPoints';
-    component.inputHours = 16;
+    component.inputHours.set(16);
 
     component.applyToItem();
     expect(component.selectEstimation.emit).toHaveBeenCalledWith({ points: 3, hours: 16 });

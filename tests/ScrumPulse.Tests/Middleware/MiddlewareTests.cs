@@ -1,8 +1,6 @@
 namespace ScrumPulse.Tests.Middleware;
 
 using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
 using System.Security.Claims;
 using ScrumPulse.Api.Middleware;
 using ScrumPulse.Application.Common.Security;
@@ -23,7 +21,8 @@ public class SecurityHeadersMiddlewareTests
         var headers = context.Response.Headers;
         Assert.Equal("nosniff", headers["X-Content-Type-Options"]);
         Assert.Equal("DENY", headers["X-Frame-Options"]);
-        Assert.Equal("1; mode=block", headers["X-XSS-Protection"]);
+        Assert.Equal("0", headers["X-XSS-Protection"]);
+        Assert.Equal("same-origin", headers["Cross-Origin-Opener-Policy"]);
         Assert.Contains("max-age=31536000", headers["Strict-Transport-Security"].ToString());
         Assert.Equal("strict-origin-when-cross-origin", headers["Referrer-Policy"]);
         Assert.Contains("default-src 'self'", headers["Content-Security-Policy"].ToString());
@@ -32,13 +31,50 @@ public class SecurityHeadersMiddlewareTests
         Assert.Contains("geolocation=()", headers["Permissions-Policy"].ToString());
     }
 
+    [Theory]
+    [InlineData("/app")]
+    [InlineData("/app/board-connection")]
+    [InlineData("/demo")]
+    [InlineData("/api/workitems")]
+    [InlineData("/")]
+    [InlineData("/no-such-page")]
+    public async Task InvokeAsync_KeepsOtherSitesOut(string path)
+    {
+        var policy = await PolicyForAsync(path);
+
+        Assert.Contains("script-src 'self' 'sha256-abc=';", policy);
+        Assert.Contains("connect-src 'self' blob: data:;", policy);
+        Assert.Contains("require-trusted-types-for 'script';", policy);
+        Assert.DoesNotContain("https:", policy);
+        Assert.DoesNotContain("unsafe-eval", policy);
+    }
+
+    [Theory]
+    [InlineData("/api/workitems", "no-store")]
+    [InlineData("/about", "")]
+    public async Task InvokeAsync_KeepsAnswersOfTheApiOutOfTheBrowserCache(string path, string expected)
+    {
+        var context = new DefaultHttpContext { Request = { Path = path } };
+
+        await new SecurityHeadersMiddleware(_ => Task.CompletedTask).InvokeAsync(context);
+
+        Assert.Equal(expected, context.Response.Headers.CacheControl.ToString());
+        Assert.Equal("same-origin", context.Response.Headers["Cross-Origin-Resource-Policy"]);
+    }
+
+    private static async Task<string> PolicyForAsync(string path)
+    {
+        var context = new DefaultHttpContext { Request = { Path = path } };
+        await new SecurityHeadersMiddleware(_ => Task.CompletedTask, "'sha256-abc='").InvokeAsync(context);
+        return context.Response.Headers["Content-Security-Policy"].ToString();
+    }
+
     [Fact]
     public async Task InvokeAsync_SuppressesServerFingerprinting()
     {
         var middleware = new SecurityHeadersMiddleware(_ => Task.CompletedTask);
         var context = new DefaultHttpContext();
 
-        // Pre-set headers that should be removed
         context.Response.Headers["X-Powered-By"] = "ASP.NET";
         context.Response.Headers["Server"] = "Kestrel";
 
@@ -64,16 +100,6 @@ public class SecurityHeadersMiddlewareTests
     }
 }
 
-/// <summary>
-/// Covers tenant and audit identity resolution.
-/// </summary>
-/// <remarks>
-/// The suite this replaces asserted that the team came from an X-Team-Id header, the audit
-/// name from X-User-Name, and that an anonymous caller defaulted to the identity "Developer".
-/// All three were true, and all three were the bug: any visitor could name any squad and
-/// attribute their writes to any colleague. Tenant and identity now come only from a
-/// validated session token.
-/// </remarks>
 public class SessionContextMiddlewareTests
 {
     private static ClaimsPrincipal CreateSessionPrincipal(Guid teamId, string displayName) =>
@@ -102,7 +128,7 @@ public class SessionContextMiddlewareTests
     [Fact]
     public async Task InvokeAsync_IgnoresTeamIdHeader()
     {
-        // The old escalation path: naming someone else's squad in a header.
+        // Naming someone else's squad in a header must have no effect.
         var sessionTeamId = Guid.NewGuid();
         var otherTeamId = Guid.NewGuid();
         var tenantContext = new TenantContext();
@@ -136,8 +162,6 @@ public class SessionContextMiddlewareTests
     [Fact]
     public async Task InvokeAsync_LeavesTenantUnsetForAnonymousCaller()
     {
-        // A null team makes the DbContext query filter match nothing, so an unauthenticated
-        // request reads an empty dataset rather than the first squad it can name.
         var tenantContext = new TenantContext();
         var middleware = new SessionContextMiddleware(_ => Task.CompletedTask);
 

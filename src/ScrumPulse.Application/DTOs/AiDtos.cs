@@ -7,7 +7,8 @@ public record AiSuggestionResponse(
     List<string> KeyFindings,
     List<string> ActionableRecommendations,
     string RiskLevel, // Low, Medium, High, Critical
-    DateTime GeneratedAtUtc
+    DateTime GeneratedAtUtc,
+    bool WasModelGenerated = false // False means the rule-based analysis was served
 );
 
 public record CopilotChatRequest(string Prompt, string? RoleContext = "ScrumMaster", Guid? SprintId = null);

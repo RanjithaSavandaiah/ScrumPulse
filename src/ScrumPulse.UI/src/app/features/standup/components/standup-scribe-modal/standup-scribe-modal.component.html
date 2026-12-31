@@ -10,7 +10,6 @@
       <h2 id="scribe-title">Log standup from the call</h2>
 
       @if (capture.isCapturing()) {
-        <!-- Always visible while recording, so nobody is captured unknowingly. -->
         <span class="recording-indicator" role="status" aria-live="polite">
           <span class="recording-dot" aria-hidden="true"></span>
           Recording
@@ -31,12 +30,13 @@
           <div class="notice notice-warning">
             <h3>Before you start</h3>
             <p>
-              This records the meeting audio and sends it for transcription. Tell your squad you
-              are recording, and give anyone who would rather not be recorded the chance to send
+              This records the meeting audio and sends it to Groq, an external AI provider, for
+              transcription. The transcript, including names, then goes to Groq or Google Gemini to
+              be split by person. Tell your squad this and that you are recording, and give anyone who would rather not be recorded the chance to send
               their update in writing instead.
             </p>
             <p>
-              The audio is transcribed and discarded, never stored. The updates are saved
+              ScrumPulse never stores the audio. The updates are saved
               automatically once the standup ends, and you can edit any of them afterwards from
               the standup feed.
             </p>
@@ -71,7 +71,8 @@
             <input
               type="checkbox"
               [checked]="hasConfirmedSquadWasTold()"
-              (change)="hasConfirmedSquadWasTold.set($any($event.target).checked)"
+              #toldCheckbox
+              (change)="hasConfirmedSquadWasTold.set(toldCheckbox.checked)"
             />
             <span>I have told the squad that this standup is being transcribed.</span>
           </label>
@@ -95,11 +96,6 @@
           </p>
 
           @if (capture.isCapturing() && !capture.isMicrophoneIncluded()) {
-            <!--
-              System audio carries the other participants but not the local speaker, so without
-              the microphone the facilitator's own update would go missing with no visible sign
-              until the feed came back a person short.
-            -->
             <div class="notice notice-warning">
               Your microphone is not being captured, so anything <strong>you</strong> say will not
               be logged. Everyone else on the call is captured normally. Allow microphone access
@@ -125,7 +121,8 @@
             class="transcript-area"
             rows="12"
             [value]="capture.transcript()"
-            (input)="onTranscriptEdited($any($event.target).value)"
+            #transcriptField
+            (input)="onTranscriptEdited(transcriptField.value)"
             placeholder="Transcribed speech appears here as your squad talks, or paste a transcript from Teams."
           ></textarea>
 
@@ -169,10 +166,6 @@
           }
 
           @if (skippedSpeakers().length > 0) {
-            <!--
-              The one failure mode the facilitator has to know about: an update that was heard
-              but never saved. Reported rather than dropped quietly.
-            -->
             <div class="notice notice-warning">
               <h3>Not logged</h3>
               <p>

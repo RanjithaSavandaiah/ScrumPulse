@@ -1,123 +1,109 @@
 <div class="modal-backdrop animate-fade-in" (click)="close.emit()">
   <div class="modal-box glass-panel glow-border animate-slide-up" (click)="$event.stopPropagation()">
-    <!-- Header -->
     <div class="modal-header">
       <div class="header-title-wrap">
-        <app-icon name="calendar" [size]="22" color="var(--accent-primary)"></app-icon>
+        <app-icon name="calendar" [size]="22" color="var(--primary-text)" />
         <div>
-          <h3 class="modal-title">{{ sprint ? 'Edit Sprint & Define Goal' : 'Create New Sprint Board' }}</h3>
-          <p class="modal-subtitle">Configure sprint timeline, business deliverables, and velocity targets</p>
+          <h3 class="modal-title">{{ sprint() ? 'Edit sprint' : 'New sprint' }}</h3>
+          <p class="modal-subtitle">Dates, goal and commitment</p>
         </div>
       </div>
       <button (click)="close.emit()" class="close-btn" title="Close">&times;</button>
     </div>
 
-    <!-- Body -->
-    <form (ngSubmit)="onSubmit()" class="modal-body form-grid">
+    <form [formRoot]="fields" (submit)="onSubmit()" class="modal-body form-grid">
       @if (validationError()) {
         <div class="validation-alert-banner animate-fade-in" style="grid-column: 1 / -1;">
-          <app-icon name="alert-circle" [size]="16" color="#f87171"></app-icon>
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
           <span>{{ validationError() }}</span>
         </div>
       }
 
-      <!-- Sprint Name & Status -->
       <div class="form-row">
         <div class="form-group">
-          <label for="sprintNameInput" class="form-label">Sprint Board Name <span class="required-star">*</span></label>
+          <label for="sprintNameInput" class="form-label">Name <span class="required-star">*</span></label>
           <input
             id="sprintNameInput"
             type="text"
-            [(ngModel)]="name"
-            name="name"
-            required
-            placeholder="e.g. Sprint 3 - Checkout Velocity"
+            [formField]="fields.name"
+            placeholder="e.g. Sprint 3"
             class="interactive-input"
           />
         </div>
 
         <div class="form-group">
-          <label class="form-label">Active Status</label>
+          <label class="form-label">Status</label>
           <div class="toggle-row">
             <label class="switch-container">
-              <input id="sprintActiveCheckbox" type="checkbox" [(ngModel)]="isActive" name="isActive" />
+              <input id="sprintActiveCheckbox" type="checkbox" [formField]="fields.isActive" />
               <span class="slider"></span>
             </label>
-            <span class="toggle-txt">{{ isActive ? 'Set as Active Sprint' : 'Draft / Completed' }}</span>
+            <span class="toggle-txt">{{ plan().isActive ? 'Active' : 'Not active' }}</span>
           </div>
         </div>
       </div>
 
-      <!-- Sprint Goal (Optional) -->
       <div class="form-group full-width">
         <div class="goal-label-row">
           <label for="sprintGoalTextarea" class="form-label">
-            <app-icon name="target" [size]="15" color="var(--accent-warning)"></app-icon>
-            <strong>Sprint Goal & Value Proposition</strong> <span class="optional-hint" style="opacity: 0.7; font-size: 0.85em; font-weight: 400;">(Optional)</span>
+            <app-icon name="target" [size]="15" color="var(--warning-text)" />
+            <strong>Sprint goal</strong> <span class="optional-hint" style="font-size: 0.85em; font-weight: 400;">(Optional)</span>
           </label>
-          <span class="goal-hint">Clearly articulates the core business deliverable for this sprint</span>
+          <span class="goal-hint">What will be possible after this sprint?</span>
         </div>
         <textarea
           id="sprintGoalTextarea"
-          [(ngModel)]="goal"
-          name="goal"
+          [formField]="fields.goal"
           rows="3"
-          placeholder="e.g. Deliver payment gateway migration and checkout microservice resilience with zero critical defects and full unit test coverage."
+          placeholder="e.g. Customers can pay by invoice"
           class="interactive-textarea goal-textarea"
         ></textarea>
       </div>
 
-      <!-- Timeline Dates -->
       <div class="form-row">
         <div class="form-group">
-          <label for="sprintStartDateInput" class="form-label">Sprint Start Date</label>
+          <label for="sprintStartDateInput" class="form-label">Start</label>
           <input
             id="sprintStartDateInput"
             type="date"
-            [(ngModel)]="startDate"
-            (ngModelChange)="onStartDateChange()"
-            name="startDate"
-            required
+            [formField]="fields.startDate"
+            (input)="onStartDateChange()"
             class="interactive-input"
           />
         </div>
 
         <div class="form-group">
-          <label for="sprintEndDateInput" class="form-label">Sprint End Date (Target)</label>
+          <label for="sprintEndDateInput" class="form-label">End</label>
           <input
             id="sprintEndDateInput"
             type="date"
-            [(ngModel)]="endDate"
-            name="endDate"
-            [min]="startDate"
+            [formField]="fields.endDate"
             [class.input-error]="isInvalidDateRange"
-            required
             class="interactive-input"
           />
         </div>
       </div>
 
-      <!-- Working Days & Work Hours Configuration -->
       <div class="form-row capacity-config-row">
         <div class="form-group">
           <label class="form-label">
             Working Days (Mon – Fri)
-            <span class="badge-auto">Excludes Weekends</span>
+            <span class="badge-auto">Without weekends</span>
           </label>
           <div class="working-days-box">
-            <app-icon name="calendar" [size]="16" color="var(--accent-primary)"></app-icon>
+            <app-icon name="calendar" [size]="16" color="var(--primary-text)" />
             <span class="days-val">{{ calculatedWorkingDays }} working days</span>
-            <span class="days-hint">({{ startDate | date:'mediumDate' }} &rarr; {{ endDate | date:'mediumDate' }})</span>
+            <span class="days-hint">({{ plan().startDate | date:'mediumDate' }} &rarr; {{ plan().endDate | date:'mediumDate' }})</span>
           </div>
         </div>
 
         <div class="form-group">
           <div class="label-with-presets">
-            <label for="sprintDailyHoursInput" class="form-label">Working & Leave Hours / Day</label>
+            <label for="sprintDailyHoursInput" class="form-label">Hours per day</label>
             <div class="hours-presets-pill-group">
-              <button type="button" class="preset-pill" [class.active]="dailyWorkingHours === 8.0" (click)="setDailyHours(8.0)">8.0h</button>
-              <button type="button" class="preset-pill" [class.active]="dailyWorkingHours === 8.5" (click)="setDailyHours(8.5)">8.5h</button>
-              <button type="button" class="preset-pill" [class.active]="dailyWorkingHours === 9.0" (click)="setDailyHours(9.0)">9.0h</button>
+              <button type="button" class="preset-pill" [class.active]="plan().dailyWorkingHours === 8.0" (click)="setDailyHours(8.0)">8.0h</button>
+              <button type="button" class="preset-pill" [class.active]="plan().dailyWorkingHours === 8.5" (click)="setDailyHours(8.5)">8.5h</button>
+              <button type="button" class="preset-pill" [class.active]="plan().dailyWorkingHours === 9.0" (click)="setDailyHours(9.0)">9.0h</button>
             </div>
           </div>
           <div class="hours-input-container">
@@ -125,38 +111,32 @@
               id="sprintDailyHoursInput"
               type="number"
               step="0.5"
-              min="1"
-              max="24"
-              [(ngModel)]="dailyWorkingHours"
-              (ngModelChange)="onDailyHoursChange()"
-              name="dailyWorkingHours"
+              [formField]="fields.dailyWorkingHours"
+              (input)="onDailyHoursChange()"
               class="interactive-input hours-field"
             />
             <span class="hours-suffix">hrs / day</span>
           </div>
           <span class="hours-helper-text">
-            Standard working day: {{ dailyWorkingHours }}h/dev. Approved leaves deduct -{{ dailyWorkingHours }}h/day.
+            Standard working day: {{ plan().dailyWorkingHours }}h/dev. Approved leaves deduct -{{ plan().dailyWorkingHours }}h/day.
           </span>
         </div>
       </div>
 
-      <!-- Date Range Validation Warning Banner -->
       @if (isInvalidDateRange) {
         <div class="date-validation-banner animate-fade-in">
-          <app-icon name="alert-circle" [size]="16" color="var(--accent-danger)"></app-icon>
-          <span>Sprint End Date must be on or after Sprint Start Date.</span>
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
+          <span>The end must not be before the start.</span>
         </div>
       }
 
-      <!-- Dual Target Commitment Card (Story Points vs Hours) -->
       <div class="target-commitment-card">
         <div class="commitment-header">
           <div class="commitment-title-wrap">
-            <app-icon name="bar-chart" [size]="16" color="var(--accent-primary)"></app-icon>
-            <label class="commitment-title">Committed Sprint Target</label>
+            <app-icon name="bar-chart" [size]="16" color="var(--primary-text)" />
+            <label class="commitment-title">Commitment</label>
           </div>
 
-          <!-- Mode Switcher -->
           <div class="unit-switcher">
             <button
               type="button"
@@ -179,7 +159,6 @@
 
         <div class="commitment-body">
           <div class="commitment-input-row">
-            <!-- Points Input Mode -->
             @if (targetMode === 'storyPoints') {
               <div class="input-with-live-conv">
                 <div class="form-group flex-1">
@@ -187,57 +166,49 @@
                   <input
                     id="committedStoryPointsInput"
                     type="number"
-                    [(ngModel)]="committedStoryPoints"
-                    (ngModelChange)="onPointsChange()"
-                    name="committedStoryPoints"
-                    min="1"
-                    max="500"
+                    [formField]="fields.committedStoryPoints"
+                    (input)="onPointsChange()"
                     placeholder="30"
                     class="interactive-input large-number-input"
                   />
                 </div>
                 <div class="live-conversion-badge">
-                  <span class="conv-label">Equivalent Workload</span>
-                  <span class="conv-value">&asymp; {{ committedHours }} Team Hours</span>
+                  <span class="conv-label">In hours</span>
+                  <span class="conv-value">&asymp; {{ plan().committedHours }} Team Hours</span>
                   <span class="conv-sub">(@ {{ hoursPerPointRatio }}h / point)</span>
                 </div>
               </div>
             } @else {
-              <!-- Hours Input Mode -->
               <div class="input-with-live-conv">
                 <div class="form-group flex-1">
-                  <label for="committedHoursInput" class="form-label-mini">Committed Team Workload (Hours)</label>
+                  <label for="committedHoursInput" class="form-label-mini">Hours</label>
                   <input
                     id="committedHoursInput"
                     type="number"
-                    [(ngModel)]="committedHours"
-                    (ngModelChange)="onHoursChange()"
-                    name="committedHours"
-                    min="1"
-                    max="5000"
+                    [formField]="fields.committedHours"
+                    (input)="onHoursChange()"
                     step="5"
                     placeholder="240"
                     class="interactive-input large-number-input"
                   />
                 </div>
                 <div class="live-conversion-badge">
-                  <span class="conv-label">Converted Velocity</span>
-                  <span class="conv-value">&asymp; {{ committedStoryPoints }} Story Points</span>
+                  <span class="conv-label">In points</span>
+                  <span class="conv-value">&asymp; {{ plan().committedStoryPoints }} Story Points</span>
                   <span class="conv-sub">(@ {{ hoursPerPointRatio }}h / point)</span>
                 </div>
               </div>
             }
           </div>
 
-          <!-- Capacity Actions & Ratio Adjustment -->
           <div class="commitment-actions-bar">
             <button
               type="button"
               (click)="autoCalculateFromCapacity()"
               class="btn-calc-capacity"
-              title="Calculates committed hours and story points dynamically from active developers in Team Roster, working days, and approved leaves"
+              title="From developers, working days and leave"
             >
-              <app-icon name="sparkles" [size]="14" color="var(--accent-warning)"></app-icon>
+              <app-icon name="sparkles" [size]="14" color="var(--warning-text)" />
               Auto-Calculate from Team Roster ({{ rosterDeveloperCount() }} Devs) & Leaves
             </button>
 
@@ -246,35 +217,33 @@
               (click)="showMatrixModal = true"
               class="btn-guide-link"
             >
-              <app-icon name="book-open" [size]="14" color="var(--accent-secondary)"></app-icon>
-              Fibonacci Matrix Guide
+              <app-icon name="book-open" [size]="14" color="var(--secondary-text)" />
+              Guide
             </button>
           </div>
 
-          <!-- Auto-Capacity Summary Toast -->
           @if (capacityCalculationSummary) {
             <div class="capacity-summary-alert animate-fade-in">
-              <app-icon name="check-circle" [size]="15" color="#10b981"></app-icon>
-              <span [innerHTML]="capacityCalculationSummary"></span>
+              <app-icon name="check-circle" [size]="15" color="var(--success-text)" />
+              <span>{{ capacityCalculationSummary }}</span>
             </div>
           }
         </div>
-        <span class="field-hint">Used as the starting baseline for burndown graphs, velocity tracking, and capacity radar.</span>
+        <span class="field-hint">Where the burndown starts.</span>
       </div>
 
-      <!-- Footer Buttons -->
       <div class="modal-footer footer-split">
         <div class="footer-left">
-          @if (sprint) {
+          @if (sprint()) {
             <button type="button" (click)="onDelete()" class="btn-danger">
-              <app-icon name="trash" [size]="16"></app-icon> Delete Sprint
+              <app-icon name="trash" [size]="16" /> Delete Sprint
             </button>
           }
         </div>
         <div class="footer-right">
           <button type="button" (click)="close.emit()" [disabled]="isSubmitting()" class="btn-secondary">Cancel</button>
           <button type="submit" [disabled]="isInvalidDateRange || isSubmitting()" class="btn-primary">
-            <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16"></app-icon> {{ isSubmitting() ? 'Saving...' : (sprint ? 'Save Sprint & Goal' : 'Create Sprint') }}
+            <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" /> {{ isSubmitting() ? 'Saving...' : (sprint() ? 'Save sprint' : 'Create Sprint') }}
           </button>
         </div>
       </div>
@@ -282,28 +251,24 @@
   </div>
 </div>
 
-<!-- Fibonacci Estimation Reference Matrix Modal -->
 @if (showMatrixModal) {
-  <app-estimation-matrix-modal
-    [initialPoints]="committedStoryPoints"
-    [initialHours]="committedHours"
-    [dailyWorkingHours]="dailyWorkingHours"
+  <app-estimation-matrix-modal [initialPoints]="plan().committedStoryPoints"
+    [initialHours]="plan().committedHours"
+    [dailyWorkingHours]="plan().dailyWorkingHours"
     [isSelectionMode]="false"
     (close)="showMatrixModal = false"
-  ></app-estimation-matrix-modal>
+   />
 }
 
-<!-- Custom Delete Sprint Confirmation Modal -->
-@if (showDeleteConfirm() && sprint) {
-  <app-confirm-modal
-    title="Delete Sprint Board"
-    [message]="'Are you sure you want to delete \u0022' + sprint.name + '\u0022?'"
-    subMessage="This will unlink work items associated with this sprint and remove sprint velocity metrics."
+@if (showDeleteConfirm() && sprint()) {
+  <app-confirm-modal title="Delete sprint?"
+    [message]="'Are you sure you want to delete \u0022' + sprint()?.name + '\u0022?'"
+    subMessage="Its work items stay, without a sprint."
     confirmText="Delete Sprint"
     cancelText="Keep Sprint"
     confirmVariant="danger"
     icon="trash-2"
     (confirm)="onConfirmDeleteSprint()"
     (cancel)="onCancelDeleteSprint()"
-  ></app-confirm-modal>
+   />
 }

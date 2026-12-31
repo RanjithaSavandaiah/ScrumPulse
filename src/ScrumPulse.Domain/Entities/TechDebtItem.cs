@@ -3,9 +3,6 @@ namespace ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Tracks technical debt items with severity classification and resolution lifecycle.
-/// </summary>
 public class TechDebtItem : BaseEntity
 {
     public string Title { get; set; } = string.Empty;

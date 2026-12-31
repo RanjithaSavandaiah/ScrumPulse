@@ -4,22 +4,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ScrumPulse.Domain.Events;
 
-/// <summary>
-/// Interface for domain event handlers. Register concrete implementations
-/// in the DI container to handle specific domain events.
-/// </summary>
 public interface IDomainEventHandler<in TEvent> where TEvent : IDomainEvent
 {
-    Task HandleAsync(TEvent domainEvent, CancellationToken ct = default);
+    Task HandleAsync(TEvent domainEvent, CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Dispatches domain events to all registered handlers via the DI container.
-/// Uses structured logging for observability.
-/// </summary>
 public class DomainEventDispatcher(IServiceProvider serviceProvider, ILogger<DomainEventDispatcher> logger)
 {
-    public async Task DispatchAsync(IDomainEvent domainEvent, CancellationToken ct = default)
+    public async Task DispatchAsync(IDomainEvent domainEvent, CancellationToken cancellationToken = default)
     {
         var eventType = domainEvent.GetType();
         var handlerInterfaceType = typeof(IDomainEventHandler<>).MakeGenericType(eventType);
@@ -38,16 +30,16 @@ public class DomainEventDispatcher(IServiceProvider serviceProvider, ILogger<Dom
                 var method = handlerInterfaceType.GetMethod("HandleAsync");
                 if (method != null)
                 {
-                    var task = (Task)method.Invoke(handler, [domainEvent, ct])!;
+                    var task = (Task)method.Invoke(handler, [domainEvent, cancellationToken])!;
                     await task;
                 }
             }
-            catch (Exception ex)
+            catch (Exception exception)
             {
-                logger.LogError(ex,
+                logger.LogError(exception,
                     "Domain event handler failed for {EventType} (ID: {EventId})",
                     eventType.Name, domainEvent.EventId);
-                // Don't rethrow domain event handler failures should not break the primary flow
+                // The change has already been saved.
             }
         }
     }

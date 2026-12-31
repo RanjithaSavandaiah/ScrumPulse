@@ -1,9 +1,9 @@
 namespace ScrumPulse.Domain.Enums;
 
-/// <summary>How much free text a board sync is permitted to bring across.</summary>
+/// <summary>How much text of a board is imported.</summary>
 public enum ContentSensitivityPolicy
 {
-    // Default: client free text is a liability in a hosted database and adds nothing to the metrics.
+    // Only what the metrics need.
     MetricsOnly = 0,
 
     RedactedTitles = 1,

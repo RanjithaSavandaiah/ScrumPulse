@@ -34,8 +34,8 @@ describe('BlockerCardComponent', () => {
 
   it('should create and bind blocker details', () => {
     expect(component).toBeTruthy();
-    expect(component.blocker.title).toBe('Database connection pool exhausted');
-    expect(component.blocker.isResolved).toBeFalse();
+    expect(component.blocker().title).toBe('Database connection pool exhausted');
+    expect(component.blocker().isResolved).toBeFalse();
   });
 
   it('should emit resolve, edit, and delete events', () => {
@@ -43,14 +43,15 @@ describe('BlockerCardComponent', () => {
     spyOn(component.edit, 'emit');
     spyOn(component.delete, 'emit');
 
-    component.resolve.emit(component.blocker);
-    expect(component.resolve.emit).toHaveBeenCalledWith(component.blocker);
+    const blocker = component.blocker();
+    component.resolve.emit(blocker);
+    expect(component.resolve.emit).toHaveBeenCalledWith(blocker);
 
-    component.edit.emit(component.blocker);
-    expect(component.edit.emit).toHaveBeenCalledWith(component.blocker);
+    component.edit.emit(blocker);
+    expect(component.edit.emit).toHaveBeenCalledWith(blocker);
 
-    component.delete.emit(component.blocker);
-    expect(component.delete.emit).toHaveBeenCalledWith(component.blocker);
+    component.delete.emit(blocker);
+    expect(component.delete.emit).toHaveBeenCalledWith(blocker);
   });
 
   it('should render blocked-hours-badge when blockedHours > 0', () => {

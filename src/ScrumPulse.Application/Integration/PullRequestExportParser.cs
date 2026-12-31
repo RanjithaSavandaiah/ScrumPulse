@@ -3,7 +3,6 @@ namespace ScrumPulse.Application.Integration;
 using System.Globalization;
 using System.Text;
 
-/// <summary>A single row parsed from a PR CSV export.</summary>
 public sealed record ParsedPullRequestRow(
     string PrNumber,
     string Title,
@@ -18,15 +17,11 @@ public sealed record ParsedPullRequestRow(
     DateTime? CreatedAtUtc
 );
 
-/// <summary>Result of parsing a PR CSV export.</summary>
 public sealed record PullRequestExportParseResult(
     IReadOnlyList<ParsedPullRequestRow> Items,
     IReadOnlyList<string> Warnings
 );
 
-/// <summary>
-/// Reads a CSV export of pull requests into structured records for review quality metrics.
-/// </summary>
 public static class PullRequestExportParser
 {
     public const int MaximumRowCount = 2_000;
@@ -75,8 +70,8 @@ public static class PullRequestExportParser
             return new PullRequestExportParseResult([], ["Neither an 'Author' nor 'Title' column was found in the CSV header."]);
         }
 
-        var items = new List<ParsedPullRequestRow>(rows.Count - 1);
-        var warnings = new List<string>();
+        List<ParsedPullRequestRow> items = [with(capacity: rows.Count - 1)];
+        List<string> warnings = [];
 
         var rowCount = Math.Min(rows.Count, MaximumRowCount + 1);
         if (rows.Count > MaximumRowCount + 1)
@@ -84,9 +79,9 @@ public static class PullRequestExportParser
             warnings.Add($"File contained {rows.Count - 1} rows; only the first {MaximumRowCount} were processed.");
         }
 
-        for (var i = 1; i < rowCount; i++)
+        for (var index = 1; index < rowCount; index++)
         {
-            var row = rows[i];
+            var row = rows[index];
             if (row.Length == 0 || (row.Length == 1 && string.IsNullOrWhiteSpace(row[0])))
             {
                 continue;
@@ -97,14 +92,14 @@ public static class PullRequestExportParser
 
             if (string.IsNullOrWhiteSpace(author) && string.IsNullOrWhiteSpace(title))
             {
-                warnings.Add($"Row {i + 1} skipped: both author and title were empty.");
+                warnings.Add($"Row {index + 1} skipped: both author and title were empty.");
                 continue;
             }
 
             var prNumber = prNumberCol.HasValue ? ReadCell(row, prNumberCol.Value) : string.Empty;
             if (string.IsNullOrWhiteSpace(prNumber))
             {
-                prNumber = $"#{i}";
+                prNumber = $"#{index}";
             }
             else if (!prNumber.StartsWith('#'))
             {
@@ -167,7 +162,7 @@ public static class PullRequestExportParser
     private static List<string[]> ReadCsvRows(string content)
     {
         var rows = new List<string[]>();
-        var currentRow = new List<string>();
+        List<string> currentRow = [];
         var currentCell = new StringBuilder();
         var isInsideQuotes = false;
         var text = content.TrimStart('\uFEFF');

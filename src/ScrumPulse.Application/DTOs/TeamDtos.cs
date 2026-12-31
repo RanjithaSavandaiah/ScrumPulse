@@ -21,6 +21,9 @@ public record TeamDto(
     List<QualityGateCriterionDto>? DodCriteria = null
 );
 
+/// <param name="Code">Shown once. Only a hash is kept, so a lost code has to be replaced.</param>
+public record MemberSignInCodeResponse(string Code);
+
 public record CreateTeamRequest(
     [Required][StringLength(100, MinimumLength = 2)] string Name,
     [StringLength(300)] string? Description = null,

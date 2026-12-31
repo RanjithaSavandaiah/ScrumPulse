@@ -2,7 +2,6 @@ namespace ScrumPulse.Tests.Integration;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Integration;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
@@ -22,9 +21,9 @@ public class PullRequestSyncServiceTests
     private sealed class FakeBoardSyncClient : IBoardSyncClient
     {
         public IReadOnlyList<ImportedPullRequest> PullRequests { get; set; } = [];
-        public Task<string?> TestConnectionAsync(BoardConnection connection, CancellationToken ct = default) => Task.FromResult<string?>(null);
-        public Task<IReadOnlyList<ImportedWorkItem>> FetchWorkItemsAsync(BoardConnection connection, IReadOnlyCollection<string> rosterIdentities, DateTime? changedSince, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ImportedWorkItem>>([]);
-        public Task<IReadOnlyList<ImportedPullRequest>> FetchPullRequestsAsync(BoardConnection connection, IReadOnlyCollection<string> rosterIdentities, CancellationToken ct = default) => Task.FromResult(PullRequests);
+        public Task<string?> TestConnectionAsync(BoardConnection connection, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
+        public Task<IReadOnlyList<ImportedWorkItem>> FetchWorkItemsAsync(BoardConnection connection, IReadOnlyCollection<string> rosterIdentities, DateTime? changedSince, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ImportedWorkItem>>([]);
+        public Task<IReadOnlyList<ImportedPullRequest>> FetchPullRequestsAsync(BoardConnection connection, IReadOnlyCollection<string> rosterIdentities, CancellationToken cancellationToken = default) => Task.FromResult(PullRequests);
     }
 
     [Fact]
@@ -74,9 +73,9 @@ public class PullRequestSyncServiceTests
     [Fact]
     public async Task SyncFromAzureDevOps_ThrowsInvalidOp_WhenNoBoardConnectionConfigured()
     {
-        using var db = CreateInMemoryDb();
+        using var dbContext = CreateInMemoryDb();
         var client = new FakeBoardSyncClient();
-        var service = new PullRequestSyncService(db, client, TimeProvider.System, NullLogger<PullRequestSyncService>.Instance);
+        var service = new PullRequestSyncService(dbContext, client, TimeProvider.System, NullLogger<PullRequestSyncService>.Instance);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.SyncFromAzureDevOpsAsync());
     }
@@ -84,7 +83,7 @@ public class PullRequestSyncServiceTests
     [Fact]
     public async Task SyncFromAzureDevOps_ImportsAndAttributesToRosterMembers()
     {
-        using var db = CreateInMemoryDb();
+        using var dbContext = CreateInMemoryDb();
 
         var author = new TeamMember { Name = "Ranjitha", Email = "r.savandaiah@devon.nl", Role = RoleType.Developer };
         var reviewer = new TeamMember { Name = "Bob", Email = "bob@devon.nl", Role = RoleType.Developer };
@@ -95,13 +94,14 @@ public class PullRequestSyncServiceTests
             OrganizationUrl = "https://dev.azure.com/contoso",
             ProjectName = "Delivery Platform",
             EncryptedCredential = "dummy-token",
+            ContentPolicy = ContentSensitivityPolicy.RedactedTitles,
             IsEnabled = true
         };
 
-        db.TeamMembers.AddRange(author, reviewer);
-        db.Sprints.Add(sprint);
-        db.BoardConnections.Add(connection);
-        await db.SaveChangesAsync();
+        dbContext.TeamMembers.AddRange(author, reviewer);
+        dbContext.Sprints.Add(sprint);
+        dbContext.BoardConnections.Add(connection);
+        await dbContext.SaveChangesAsync();
 
         var client = new FakeBoardSyncClient
         {
@@ -127,14 +127,14 @@ public class PullRequestSyncServiceTests
             ]
         };
 
-        var service = new PullRequestSyncService(db, client, TimeProvider.System, NullLogger<PullRequestSyncService>.Instance);
+        var service = new PullRequestSyncService(dbContext, client, TimeProvider.System, NullLogger<PullRequestSyncService>.Instance);
         var result = await service.SyncFromAzureDevOpsAsync();
 
         Assert.Equal(1, result.ImportedCount);
         Assert.Equal(1, result.CreatedCount);
         Assert.Equal(0, result.UpdatedCount);
 
-        var saved = await db.PullRequestReviewLogs.SingleAsync();
+        var saved = await dbContext.PullRequestReviewLogs.SingleAsync();
         Assert.Equal("#501", saved.PrNumber);
         Assert.Equal("Implement resilient message handler", saved.PrTitle);
         Assert.Equal(author.Id, saved.AuthorId);
@@ -144,7 +144,6 @@ public class PullRequestSyncServiceTests
         Assert.Equal(6, saved.TotalCommentsCount);
         Assert.Equal(3, saved.ActionableCommentsCount);
 
-        // Re-sync idempotency test
         client.PullRequests =
         [
             new ImportedPullRequest(
@@ -171,7 +170,7 @@ public class PullRequestSyncServiceTests
         Assert.Equal(0, resyncResult.CreatedCount);
         Assert.Equal(1, resyncResult.UpdatedCount);
 
-        var updated = await db.PullRequestReviewLogs.SingleAsync();
+        var updated = await dbContext.PullRequestReviewLogs.SingleAsync();
         Assert.Equal("Implement resilient message handler (updated)", updated.PrTitle);
         Assert.Equal(10, updated.TotalCommentsCount);
         Assert.Equal(5, updated.ActionableCommentsCount);
@@ -180,14 +179,14 @@ public class PullRequestSyncServiceTests
     [Fact]
     public async Task ImportFromCsv_ImportsAndAttributesPullRequestsIdempotently()
     {
-        using var db = CreateInMemoryDb();
+        using var dbContext = CreateInMemoryDb();
 
         var author = new TeamMember { Name = "Alice Dev", Email = "alice@example.com", Role = RoleType.Developer };
         var sprint = new Sprint { Name = "Sprint 42", StartDate = DateTime.UtcNow.AddDays(-7), EndDate = DateTime.UtcNow.AddDays(7), IsActive = true };
 
-        db.TeamMembers.Add(author);
-        db.Sprints.Add(sprint);
-        await db.SaveChangesAsync();
+        dbContext.TeamMembers.Add(author);
+        dbContext.Sprints.Add(sprint);
+        await dbContext.SaveChangesAsync();
 
         var csv = """
             "PR Number","Title","Author","Sprint","Total Comments","Actionable Comments","Status","URL"
@@ -195,16 +194,16 @@ public class PullRequestSyncServiceTests
             """;
 
         var client = new FakeBoardSyncClient();
-        var service = new PullRequestSyncService(db, client, TimeProvider.System, NullLogger<PullRequestSyncService>.Instance);
+        var service = new PullRequestSyncService(dbContext, client, TimeProvider.System, NullLogger<PullRequestSyncService>.Instance);
 
         var result = await service.ImportFromCsvAsync(csv);
 
         Assert.Equal(1, result.ImportedCount);
         Assert.Equal(1, result.CreatedCount);
 
-        var log = await db.PullRequestReviewLogs.SingleAsync();
+        var log = await dbContext.PullRequestReviewLogs.SingleAsync();
         Assert.Equal("#888", log.PrNumber);
-        Assert.Equal("Add telemetry middleware", log.PrTitle);
+        Assert.Equal("Pull request #888", log.PrTitle);
         Assert.Equal(author.Id, log.AuthorId);
         Assert.Equal(sprint.Id, log.SprintId);
         Assert.Equal(7, log.TotalCommentsCount);

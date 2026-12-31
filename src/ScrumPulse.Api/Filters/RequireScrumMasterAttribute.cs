@@ -4,21 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using ScrumPulse.Application.Common.Security;
 
-/// <summary>
-/// Restricts an endpoint to sessions holding a privileged role: Scrum Master, CDL, or Agile Coach.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The previous implementation read the role from an <c>X-User-Role</c> request header, which
-/// the caller controls, and let the request through whenever that header was absent or did not
-/// parse. A plain curl with no headers therefore passed every check it guarded.
-/// </para>
-/// <para>
-/// Authorisation now derives from the signed session token and denies by default: no session,
-/// or a session without a privileged role, is rejected. That role can only have been written
-/// into the token by the server, after the caller supplied the correct squad PIN.
-/// </para>
-/// </remarks>
+/// <summary>Allows Scrum Master, CDL and Agile Coach. The role comes from the signed session.</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false)]
 public sealed class RequireScrumMasterAttribute : Attribute, IAuthorizationFilter
 {

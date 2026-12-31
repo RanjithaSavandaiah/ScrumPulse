@@ -23,15 +23,15 @@ public class GlobalExceptionHandlerMiddlewareTests
     public async Task InvokeAsync_WhenNoException_PassesThroughToNext()
     {
         var nextExecuted = false;
-        RequestDelegate next = (HttpContext context) =>
+        Task Next(HttpContext context)
         {
             nextExecuted = true;
             return Task.CompletedTask;
-        };
+        }
 
         var logger = LoggerFactory.Create(builder => {}).CreateLogger<GlobalExceptionHandlerMiddleware>();
         var env = new MiddlewareTestHostEnvironment { EnvironmentName = Environments.Production };
-        var middleware = new GlobalExceptionHandlerMiddleware(next, logger, env);
+        var middleware = new GlobalExceptionHandlerMiddleware(Next, logger, env);
 
         var context = new DefaultHttpContext();
         await middleware.InvokeAsync(context);
@@ -40,14 +40,27 @@ public class GlobalExceptionHandlerMiddlewareTests
     }
 
     [Fact]
+    public async Task InvokeAsync_WhenSomebodyElseChangedTheRecord_ReturnsConflict()
+    {
+        var middleware = new GlobalExceptionHandlerMiddleware(
+            _ => throw new Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<GlobalExceptionHandlerMiddleware>.Instance,
+            new MiddlewareTestHostEnvironment { EnvironmentName = Environments.Production });
+        var context = new DefaultHttpContext();
+
+        await middleware.InvokeAsync(context);
+
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+    }
+
+    [Fact]
     public async Task InvokeAsync_WhenExceptionOccursInDevelopment_ReturnsProblemDetailsWithStackTrace()
     {
-        // Use a generic Exception which maps to 500 (InternalServerError)
-        RequestDelegate next = (HttpContext context) => throw new Exception("Test dev failure");
+        static Task Next(HttpContext context) => throw new Exception("Test dev failure");
 
         var logger = LoggerFactory.Create(builder => {}).CreateLogger<GlobalExceptionHandlerMiddleware>();
         var env = new MiddlewareTestHostEnvironment { EnvironmentName = Environments.Development };
-        var middleware = new GlobalExceptionHandlerMiddleware(next, logger, env);
+        var middleware = new GlobalExceptionHandlerMiddleware(Next, logger, env);
 
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
@@ -61,7 +74,7 @@ public class GlobalExceptionHandlerMiddlewareTests
         using var reader = new StreamReader(context.Response.Body);
         var responseBody = await reader.ReadToEndAsync();
 
-        var problemDetails = JsonSerializer.Deserialize<ProblemDetails>(responseBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        var problemDetails = JsonSerializer.Deserialize<ProblemDetails>(responseBody, JsonSerializerOptions.Web);
         Assert.NotNull(problemDetails);
         Assert.Equal(500, problemDetails.Status);
         Assert.Equal("Test dev failure", problemDetails.Detail);
@@ -70,12 +83,11 @@ public class GlobalExceptionHandlerMiddlewareTests
     [Fact]
     public async Task InvokeAsync_WhenExceptionOccursInProduction_HidesStackTrace()
     {
-        // Use a generic Exception which maps to 500
-        RequestDelegate next = (HttpContext context) => throw new Exception("Sensitive DB Connection String");
+        static Task Next(HttpContext context) => throw new Exception("Sensitive DB Connection String");
 
         var logger = LoggerFactory.Create(builder => {}).CreateLogger<GlobalExceptionHandlerMiddleware>();
         var env = new MiddlewareTestHostEnvironment { EnvironmentName = Environments.Production };
-        var middleware = new GlobalExceptionHandlerMiddleware(next, logger, env);
+        var middleware = new GlobalExceptionHandlerMiddleware(Next, logger, env);
 
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
@@ -88,7 +100,7 @@ public class GlobalExceptionHandlerMiddlewareTests
         using var reader = new StreamReader(context.Response.Body);
         var responseBody = await reader.ReadToEndAsync();
 
-        var problemDetails = JsonSerializer.Deserialize<ProblemDetails>(responseBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        var problemDetails = JsonSerializer.Deserialize<ProblemDetails>(responseBody, JsonSerializerOptions.Web);
         Assert.NotNull(problemDetails);
         Assert.Equal("An internal error occurred. Please contact system support.", problemDetails.Detail);
         Assert.DoesNotContain("Sensitive DB Connection String", responseBody);
@@ -132,10 +144,10 @@ public class GlobalExceptionHandlerMiddlewareTests
     [Fact]
     public async Task InvokeAsync_IncludesCorrelationId_InResponse()
     {
-        RequestDelegate next = _ => throw new Exception("corr test");
+        static Task Next(HttpContext _) => throw new Exception("corr test");
         var logger = LoggerFactory.Create(builder => {}).CreateLogger<GlobalExceptionHandlerMiddleware>();
         var env = new MiddlewareTestHostEnvironment { EnvironmentName = Environments.Development };
-        var middleware = new GlobalExceptionHandlerMiddleware(next, logger, env);
+        var middleware = new GlobalExceptionHandlerMiddleware(Next, logger, env);
 
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
@@ -151,10 +163,10 @@ public class GlobalExceptionHandlerMiddlewareTests
     [Fact]
     public async Task InvokeAsync_SanitizesSqlAndEfCoreDetails_InProduction()
     {
-        RequestDelegate next = _ => throw new Exception("SELECT * FROM Users WHERE Password='admin' at System.Data.SqlClient");
+        static Task Next(HttpContext _) => throw new Exception("SELECT * FROM Users WHERE Password='admin' at System.Data.SqlClient");
         var logger = LoggerFactory.Create(builder => {}).CreateLogger<GlobalExceptionHandlerMiddleware>();
         var env = new MiddlewareTestHostEnvironment { EnvironmentName = Environments.Production };
-        var middleware = new GlobalExceptionHandlerMiddleware(next, logger, env);
+        var middleware = new GlobalExceptionHandlerMiddleware(Next, logger, env);
 
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
@@ -164,7 +176,6 @@ public class GlobalExceptionHandlerMiddlewareTests
         context.Response.Body.Seek(0, SeekOrigin.Begin);
         var body = await new StreamReader(context.Response.Body).ReadToEndAsync();
 
-        // Must NOT contain SQL or internal details
         Assert.DoesNotContain("SELECT", body);
         Assert.DoesNotContain("Password", body);
         Assert.Contains("internal error", body, StringComparison.OrdinalIgnoreCase);

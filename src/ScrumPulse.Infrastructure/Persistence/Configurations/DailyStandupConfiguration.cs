@@ -8,15 +8,14 @@ public class DailyStandupConfiguration : IEntityTypeConfiguration<DailyStandup>
 {
     public void Configure(EntityTypeBuilder<DailyStandup> builder)
     {
-        builder.HasKey(s => s.Id);
+        builder.HasKey(standup => standup.Id);
 
-        builder.HasOne(s => s.TeamMember)
+        builder.HasOne(standup => standup.TeamMember)
             .WithMany()
-            .HasForeignKey(s => s.TeamMemberId)
+            .HasForeignKey(standup => standup.TeamMemberId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Performance & Standup History Indexes
-        builder.HasIndex(s => new { s.SprintId, s.StandupDate });
-        builder.HasIndex(s => new { s.TeamMemberId, s.StandupDate });
+        builder.HasIndex(standup => new { standup.SprintId, standup.StandupDate });
+        builder.HasIndex(standup => new { standup.TeamMemberId, standup.StandupDate });
     }
 }

@@ -4,47 +4,18 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-/// <summary>One review comment as read from the board. Never persisted.</summary>
-/// <param name="PullRequestId">Pull request the comment belongs to.</param>
-/// <param name="Text">Comment body. Lives only for the duration of the analysis.</param>
-/// <param name="IsFromRosterMember">
-/// Whether the author is on this squad's roster. Comments from the client's reviewers are
-/// counted but not attributed, so the squad sees the volume without profiling outsiders.
-/// </param>
+/// <param name="IsFromRosterMember">Comments of the client's reviewers are counted, but not attributed.</param>
 public readonly record struct ReviewComment(int PullRequestId, string Text, bool IsFromRosterMember);
 
 /// <summary>
-/// Turns review comments into coaching themes without retaining what was written.
+/// Finds themes in review comments by keyword. The text is not stored or sent anywhere, only counts and themes
+/// are kept.
 /// </summary>
-/// <remarks>
-/// <para>
-/// The comment text enters this class, is classified, and is discarded. Only counts and
-/// theme labels leave. That keeps the genuinely useful signal - which topics recur, whether
-/// reviews request changes or just approve, when a reviewer is repeating themselves - while
-/// the client's code review stays on the client's server.
-/// </para>
-/// <para>
-/// Classification is deliberately deterministic rather than model-driven. Sending a client's
-/// code review to a third-party inference endpoint would be a worse disclosure than storing
-/// it, and a keyword taxonomy is sufficient for the question actually being asked, which is
-/// "what do we keep getting pulled up on" rather than "summarise this review".
-/// </para>
-/// <para>
-/// Recurrence is detected by hashing normalised text, so the comparison never requires
-/// keeping the original. Two comments that differ only in a variable name or whitespace hash
-/// alike; the hash itself is one-way and reveals nothing about the wording.
-/// </para>
-/// </remarks>
 public static partial class ReviewCommentAnalyser
 {
     /// <summary>
-    /// Themes a Scrum Master can act on, with the words that signal each.
+    /// The first match wins, so security comes first and approval last ("looks good, but add a null check").
     /// </summary>
-    /// <remarks>
-    /// Ordered deliberately. Security outranks everything, because a comment mentioning both
-    /// a missing test and an injection risk is a security comment. Approval is matched last,
-    /// so "looks good, but add a null check" is read as the change request it is.
-    /// </remarks>
     private static readonly (ReviewCommentTheme Theme, string[] Keywords)[] ThemeKeywords =
     [
         (ReviewCommentTheme.Security,
@@ -79,7 +50,6 @@ public static partial class ReviewCommentAnalyser
             ["lgtm", "looks good", "nice", "ship it", "approved", "great work", "👍"])
     ];
 
-    /// <summary>Themes that represent a requested change rather than a question or approval.</summary>
     private static readonly ReviewCommentTheme[] ActionableThemes =
     [
         ReviewCommentTheme.Security,
@@ -91,15 +61,12 @@ public static partial class ReviewCommentAnalyser
         ReviewCommentTheme.Documentation
     ];
 
-    /// <summary>A theme on this many distinct pull requests is a squad pattern, not an opinion.</summary>
+    /// <summary>A theme on this many pull requests concerns the whole squad.</summary>
     private const int SquadPatternThreshold = 3;
 
-    /// <summary>Below this share of actionable comments, reviews are rubber-stamping.</summary>
+    /// <summary>With fewer actionable comments than this, reviews are probably just approvals.</summary>
     private const double RubberStampRatio = 0.2;
 
-    /// <summary>
-    /// Analyses a set of comments and returns what was learned, not what was said.
-    /// </summary>
     public static ReviewInsightReport Analyse(IEnumerable<ReviewComment> comments)
     {
         var commentList = comments.Where(comment => !string.IsNullOrWhiteSpace(comment.Text)).ToList();
@@ -111,7 +78,7 @@ public static partial class ReviewCommentAnalyser
 
         var themeOccurrences = new Dictionary<ReviewCommentTheme, List<int>>();
         var themeRecurrences = new Dictionary<ReviewCommentTheme, int>();
-        var seenPhraseHashes = new HashSet<string>(StringComparer.Ordinal);
+        HashSet<string> seenPhraseHashes = [with(StringComparer.Ordinal)];
         var actionableCount = 0;
 
         foreach (var comment in commentList)
@@ -131,8 +98,6 @@ public static partial class ReviewCommentAnalyser
                 actionableCount++;
             }
 
-            // Hashing rather than storing is what makes recurrence detection safe: the hash
-            // identifies a repeat without preserving a single word of the original.
             if (!seenPhraseHashes.Add(HashNormalised(comment.Text)))
             {
                 themeRecurrences[theme] = themeRecurrences.GetValueOrDefault(theme) + 1;
@@ -156,19 +121,12 @@ public static partial class ReviewCommentAnalyser
             BuildCoachingSignals(themes, commentList.Count, actionableCount));
     }
 
-    /// <summary>
-    /// Turns the counts into observations a Scrum Master can act on this sprint.
-    /// </summary>
-    /// <remarks>
-    /// Written from the aggregates alone. Nothing here can quote a comment, because by this
-    /// point no comment text exists.
-    /// </remarks>
     private static IReadOnlyList<string> BuildCoachingSignals(
         IReadOnlyList<ReviewThemeSummary> themes,
         int totalComments,
         int actionableComments)
     {
-        var signals = new List<string>();
+        List<string> signals = [];
 
         foreach (var theme in themes.Where(summary =>
                      summary.Theme != ReviewCommentTheme.Approval &&
@@ -199,7 +157,6 @@ public static partial class ReviewCommentAnalyser
         return signals;
     }
 
-    /// <summary>Classifies a comment by the first theme whose keywords it matches.</summary>
     private static ReviewCommentTheme Classify(string text)
     {
         var lowered = text.ToLowerInvariant();
@@ -215,15 +172,7 @@ public static partial class ReviewCommentAnalyser
         return ReviewCommentTheme.Unclassified;
     }
 
-    /// <summary>
-    /// Produces a one-way hash of the comment with incidental differences removed.
-    /// </summary>
-    /// <remarks>
-    /// Code spans, punctuation, digits and casing are stripped first, so two comments that
-    /// differ only in the identifier they mention are recognised as the same point. The hash
-    /// is not reversible and is never shown, so recurrence can be counted without the wording
-    /// being retained anywhere.
-    /// </remarks>
+    /// <summary>Hash without code, digits and punctuation, to recognise a comment that is made again.</summary>
     private static string HashNormalised(string text)
     {
         var normalised = CodeSpanPattern().Replace(text.ToLowerInvariant(), " ");

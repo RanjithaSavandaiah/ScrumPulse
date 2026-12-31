@@ -1,7 +1,6 @@
 namespace ScrumPulse.Tests.Services;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using ScrumPulse.Infrastructure.Persistence;
@@ -22,8 +21,8 @@ public class TeamPerformanceServiceTests
     [Fact]
     public async Task GetPerformanceSummaryAsync_WhenNoCompletedSprints_ReturnsGracefulEmptyState()
     {
-        using var db = CreateInMemoryDb();
-        var service = new TeamPerformanceService(db, NullLogger<TeamPerformanceService>.Instance);
+        using var dbContext = CreateInMemoryDb();
+        var service = new TeamPerformanceService(dbContext, new TenantContext());
 
         var summary = await service.GetPerformanceSummaryAsync(6);
 
@@ -35,16 +34,13 @@ public class TeamPerformanceServiceTests
         Assert.Empty(summary.Highlights);
         Assert.Empty(summary.SprintSnapshots);
         Assert.Equal("No Data", summary.Engagement.EngagementGrade);
-        Assert.Contains("No completed sprint telemetry", summary.Headline);
+        Assert.Equal("There are no completed sprints yet.", summary.Headline);
     }
 
     [Fact]
     public async Task GetPerformanceSummaryAsync_WithCompletedSprints_ComputesMetricsAndGradeAccurately()
     {
-        using var db = CreateInMemoryDb();
-
-        var team = new Team { Id = Guid.NewGuid(), Name = "Core Engine Squad", IsActive = true };
-        db.Teams.Add(team);
+        using var dbContext = CreateInMemoryDb();
 
         var sprint1 = new Sprint
         {
@@ -66,9 +62,8 @@ public class TeamPerformanceServiceTests
             IsActive = false
         };
 
-        db.Sprints.AddRange(sprint1, sprint2);
+        dbContext.Sprints.AddRange(sprint1, sprint2);
 
-        // Sprint 1 Work Items: 28 delivered
         var wi1 = new WorkItem
         {
             Id = Guid.NewGuid(),
@@ -79,7 +74,6 @@ public class TeamPerformanceServiceTests
             CompletedAtUtc = DateTime.UtcNow.AddDays(-17)
         };
 
-        // Sprint 2 Work Items: 34 delivered
         var wi2 = new WorkItem
         {
             Id = Guid.NewGuid(),
@@ -90,11 +84,10 @@ public class TeamPerformanceServiceTests
             CompletedAtUtc = DateTime.UtcNow.AddDays(-2)
         };
 
-        db.WorkItems.AddRange(wi1, wi2);
+        dbContext.WorkItems.AddRange(wi1, wi2);
 
-        // Add daily standup and kudos to populate engagement
-        var member = new TeamMember { Id = Guid.NewGuid(), Name = "Alex Engineer", IsActive = true, TeamId = team.Id };
-        db.TeamMembers.Add(member);
+        var member = new TeamMember { Id = Guid.NewGuid(), Name = "Alex Engineer", IsActive = true };
+        dbContext.TeamMembers.Add(member);
 
         var standup = new DailyStandup
         {
@@ -105,7 +98,7 @@ public class TeamPerformanceServiceTests
             YesterdaySummary = "Completed auth tests",
             TodayPlan = "Starting sprint telemetry"
         };
-        db.DailyStandups.Add(standup);
+        dbContext.DailyStandups.Add(standup);
 
         var kudos = new KudosCard
         {
@@ -116,7 +109,7 @@ public class TeamPerformanceServiceTests
             Message = "Great job on CI/CD pipeline",
             CreatedAtUtc = DateTime.UtcNow.AddDays(-3)
         };
-        db.KudosCards.Add(kudos);
+        dbContext.KudosCards.Add(kudos);
 
         var techTalk = new TechTalkLog
         {
@@ -126,15 +119,14 @@ public class TeamPerformanceServiceTests
             TalkDate = DateTime.UtcNow.AddDays(-4),
             DurationMinutes = 45
         };
-        db.TechTalkLogs.Add(techTalk);
+        dbContext.TechTalkLogs.Add(techTalk);
 
-        await db.SaveChangesAsync();
+        await dbContext.SaveChangesAsync();
 
-        var service = new TeamPerformanceService(db, NullLogger<TeamPerformanceService>.Instance);
+        var service = new TeamPerformanceService(dbContext, new TenantContext());
         var summary = await service.GetPerformanceSummaryAsync(6);
 
         Assert.NotNull(summary);
-        Assert.Equal("Core Engine Squad", summary.TeamName);
         Assert.Equal(2, summary.SprintsAnalyzed);
         Assert.NotEqual("N/A", summary.PerformanceGrade);
         Assert.True(summary.OverallScore > 0, "Overall score should be positive");
@@ -142,16 +134,14 @@ public class TeamPerformanceServiceTests
         Assert.NotEmpty(summary.SprintSnapshots);
         Assert.NotEmpty(summary.Highlights);
 
-        // Verify snapshot values
-        var firstSnap = summary.SprintSnapshots.First(s => s.SprintId == sprint1.Id);
+        var firstSnap = summary.SprintSnapshots.First(snapshot => snapshot.SprintId == sprint1.Id);
         Assert.Equal(30, firstSnap.CommittedPoints);
         Assert.Equal(28, firstSnap.DeliveredPoints);
 
-        var secondSnap = summary.SprintSnapshots.First(s => s.SprintId == sprint2.Id);
+        var secondSnap = summary.SprintSnapshots.First(snapshot => snapshot.SprintId == sprint2.Id);
         Assert.Equal(35, secondSnap.CommittedPoints);
         Assert.Equal(34, secondSnap.DeliveredPoints);
 
-        // Engagement verification
         Assert.True(summary.Engagement.AvgMoodScore > 0);
         Assert.Equal(1, summary.Engagement.TotalKudosGiven);
         Assert.Equal(1, summary.Engagement.TechTalksDelivered);
@@ -160,7 +150,7 @@ public class TeamPerformanceServiceTests
     [Fact]
     public async Task GetGrowthTrendAsync_ReturnsOrderedSnapshots()
     {
-        using var db = CreateInMemoryDb();
+        using var dbContext = CreateInMemoryDb();
 
         var sprintOld = new Sprint
         {
@@ -182,10 +172,10 @@ public class TeamPerformanceServiceTests
             IsActive = false
         };
 
-        db.Sprints.AddRange(sprintOld, sprintRecent);
-        await db.SaveChangesAsync();
+        dbContext.Sprints.AddRange(sprintOld, sprintRecent);
+        await dbContext.SaveChangesAsync();
 
-        var service = new TeamPerformanceService(db, NullLogger<TeamPerformanceService>.Instance);
+        var service = new TeamPerformanceService(dbContext, new TenantContext());
         var trend = await service.GetGrowthTrendAsync(6);
 
         Assert.Equal(2, trend.Count);

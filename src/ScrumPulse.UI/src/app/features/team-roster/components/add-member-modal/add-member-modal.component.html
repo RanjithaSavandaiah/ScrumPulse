@@ -1,0 +1,60 @@
+<div class="modal-backdrop">
+  <div class="glass-panel modal-content animate-fade-in">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title">
+          <app-icon name="user-check" [size]="22" color="var(--primary-text)" />
+          Add team member
+        </h3>
+        <p class="modal-subtitle">They join the current squad</p>
+      </div>
+      <button (click)="close.emit()" class="close-btn">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      @if (validationError()) {
+        <div class="validation-alert-banner animate-fade-in">
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
+          <span>{{ validationError() }}</span>
+        </div>
+      }
+
+      <div class="form-group">
+        <label class="input-label">Squad Role</label>
+        <div class="role-cards-grid">
+          @for (role of roles; track role.value) {
+            <button
+              type="button"
+              (click)="fields.role().value.set(role.value)"
+              [class.selected]="member().role === role.value"
+              class="role-card"
+            >
+              <app-icon [name]="role.icon" [size]="20" />
+              <span class="role-card-title">{{ role.label }}</span>
+              <span class="role-card-desc">{{ role.description }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="newMemberNameInput" class="input-label">Name</label>
+        <input
+          id="newMemberNameInput"
+          [formField]="fields.name"
+          placeholder="e.g. Alex Morgan or Sarah Jenkins"
+          class="interactive-input"
+          autofocus
+        />
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button (click)="close.emit()" [disabled]="isSubmitting()" class="btn-secondary">Cancel</button>
+      <button (click)="onSubmit()" [disabled]="isSubmitting()" class="btn-primary btn-save">
+        <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" />
+        {{ isSubmitting() ? 'Saving...' : 'Save member' }}
+      </button>
+    </div>
+  </div>
+</div>

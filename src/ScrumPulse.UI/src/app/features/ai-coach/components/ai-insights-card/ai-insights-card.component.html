@@ -2,82 +2,85 @@
   <div class="panel-header">
     <div>
       <h3 class="panel-title">
-        <app-icon name="bot" [size]="22" color="var(--accent-primary)"></app-icon>
-        Microsoft AI Intelligence & Coaching Studio
+        <app-icon name="bot" [size]="22" color="var(--primary-text)" />
+        AI Coach
       </h3>
-      <p class="panel-subtitle">Autonomous evaluation across Velocity, Capacity, Daily Standups, Tech Talks & 1:1 Feedback</p>
+      <p class="panel-subtitle">Analysis of delivery, capacity, blockers and tech talks</p>
     </div>
     <div class="tier-buttons">
-      <button (click)="tierChange.emit('individual')" [class.btn-primary]="aiTier === 'individual'" class="btn-secondary btn-tier">
-        <app-icon name="user" [size]="14"></app-icon> Individual Coach
+      @if (canViewIndividual()) {
+        <button (click)="tierChange.emit('individual')" [class.btn-primary]="aiTier() === 'individual'" class="btn-secondary btn-tier" data-testid="tier-individual">
+          <app-icon name="user" [size]="14" /> One person
+        </button>
+      }
+      <button (click)="tierChange.emit('project')" [class.btn-primary]="aiTier() === 'project'" class="btn-secondary btn-tier">
+        <app-icon name="rocket" [size]="14" /> Sprint
       </button>
-      <button (click)="tierChange.emit('project')" [class.btn-primary]="aiTier === 'project'" class="btn-secondary btn-tier">
-        <app-icon name="rocket" [size]="14"></app-icon> Project Risk Radar
-      </button>
-      <button (click)="tierChange.emit('company')" [class.btn-primary]="aiTier === 'company'" class="btn-secondary btn-tier">
-        <app-icon name="building" [size]="14"></app-icon> Strategic Collaboration
+      <button (click)="tierChange.emit('company')" [class.btn-primary]="aiTier() === 'company'" class="btn-secondary btn-tier">
+        <app-icon name="building" [size]="14" /> All sprints
       </button>
     </div>
   </div>
 
-  <!-- Dynamic Target Selector Row (for Individual or Project) -->
-  @if (aiTier === 'individual') {
+  @if (aiTier() === 'individual') {
     <div class="target-picker-bar animate-fade-in">
       <label for="aiDevSelect" class="picker-label">
-        <app-icon name="user-check" [size]="15" color="var(--accent-primary)"></app-icon>
-        <strong>Select Developer for Individual Feedback:</strong>
+        <app-icon name="user-check" [size]="15" color="var(--primary-text)" />
+        <strong>Person:</strong>
       </label>
-      <select id="aiDevSelect" name="aiDevSelect" [value]="selectedMemberId" (change)="onMemberSelect($event)" class="picker-select" data-testid="dev-select">
-        @for (m of members; track m.id) {
-          <option [value]="m.id">{{ m.name | cleanName }} ({{ m.role | roleLabel }})</option>
+      <select id="aiDevSelect" name="aiDevSelect" (change)="onMemberSelect($event)" class="picker-select" data-testid="dev-select">
+        @for (member of members(); track member.id) {
+          <option [value]="member.id" [selected]="member.id === selectedMemberId()">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
         }
       </select>
     </div>
-  } @else if (aiTier === 'project') {
+  } @else if (aiTier() === 'project') {
     <div class="target-picker-bar animate-fade-in">
       <label for="aiSprintSelect" class="picker-label">
-        <app-icon name="calendar" [size]="15" color="var(--accent-warning)"></app-icon>
-        <strong>Select Sprint Board for Radar Analysis:</strong>
+        <app-icon name="calendar" [size]="15" color="var(--warning-text)" />
+        <strong>Sprint:</strong>
       </label>
-      <select id="aiSprintSelect" name="aiSprintSelect" [value]="selectedSprintId" (change)="onSprintSelect($event)" class="picker-select" data-testid="sprint-select">
-        @for (s of sprints; track s.id) {
-          <option [value]="s.id">{{ s.name }} {{ s.isActive ? '(Active)' : '' }}</option>
+      <select id="aiSprintSelect" name="aiSprintSelect" (change)="onSprintSelect($event)" class="picker-select" data-testid="sprint-select">
+        @for (sprint of sprints(); track sprint.id) {
+          <option [value]="sprint.id" [selected]="sprint.id === selectedSprintId()">{{ sprint.name }} {{ sprint.isActive ? '(Active)' : '' }}</option>
         }
       </select>
     </div>
   }
 
-  @if (aiData) {
+  @if (aiData(); as insight) {
     <div class="glass-panel insight-card animate-slide-up">
       <div class="insight-header">
-        <h4 class="insight-title">{{ aiData.title }}</h4>
-        <span class="glass-badge" [style.color]="aiData.riskLevel.includes('High') ? 'var(--accent-danger)' : (aiData.riskLevel.includes('Medium') ? 'var(--accent-warning)' : (aiData.riskLevel.includes('No Data') ? 'var(--text-secondary)' : 'var(--accent-success)'))">
-          {{ aiData.riskLevel }}
+        <h4 class="insight-title">{{ insight.title }}</h4>
+        <span class="glass-badge insight-source" data-testid="insight-source">
+          {{ insight.wasModelGenerated ? 'AI-generated' : 'Rule-based analysis' }}
+        </span>
+        <span class="glass-badge" [style.color]="insight.riskLevel.includes('High') ? 'var(--danger-text)' : (insight.riskLevel.includes('Medium') ? 'var(--warning-text)' : (insight.riskLevel.includes('No data') ? 'var(--text-secondary)' : 'var(--success-text)'))">
+          {{ insight.riskLevel }}
         </span>
       </div>
-      <p class="insight-summary">{{ aiData.summary }}</p>
+      <p class="insight-summary">{{ insight.summary }}</p>
 
       <h5 class="section-heading findings-heading">
-        <app-icon name="activity" [size]="16" color="var(--accent-primary)"></app-icon>
-        Key Strengths, Telemetry & Weakness Analysis
+        <app-icon name="activity" [size]="16" color="var(--primary-text)" />
+        Findings
       </h5>
       <ul class="findings-list">
-        @for (finding of aiData.keyFindings; track finding) {
+        @for (finding of insight.keyFindings; track finding) {
           <li class="finding-item"
               [class.strength-item]="finding.includes('STRENGTH')"
-              [class.weakness-item]="finding.includes('WEAKNESS') || finding.includes('RISK') || finding.includes('WARNING')"
-              [class.pending-item]="finding.includes('NO DATA') || finding.includes('TELEMETRY PENDING')">
+              [class.weakness-item]="finding.includes('WEAKNESS') || finding.includes('RISK') || finding.includes('WARNING')">
             {{ finding }}
           </li>
         }
       </ul>
 
       <h5 class="section-heading recommendations-heading">
-        <app-icon name="sparkles" [size]="16" color="var(--accent-warning)"></app-icon>
-        Actionable AI Coaching & Improvement Plan
+        <app-icon name="sparkles" [size]="16" color="var(--warning-text)" />
+        Recommendations
       </h5>
       <ul class="recommendations-list">
-        @for (recommendation of aiData.actionableRecommendations; track recommendation) {
+        @for (recommendation of insight.actionableRecommendations; track recommendation) {
           <li class="rec-item">{{ recommendation }}</li>
         }
       </ul>

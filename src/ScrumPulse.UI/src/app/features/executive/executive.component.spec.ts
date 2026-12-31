@@ -6,6 +6,7 @@ import { provideStore } from '@ngrx/store';
 import { of } from 'rxjs';
 import { ExecutiveComponent } from './executive.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { InsightsService } from '../../core/services/insights.service';
 import { ReportExportService } from '../../core/services/report-export.service';
 import { appReducers } from '../../core/state';
 import { SprintVelocityTrend, SprintHealth, ExecutiveReport } from '../../core/models/scrum.models';
@@ -50,9 +51,9 @@ describe('ExecutiveComponent', () => {
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
 
-    spyOn(stateService, 'getVelocityTrend').and.returnValue(of(mockVelocity));
-    spyOn(stateService, 'getSprintHealth').and.returnValue(of(mockHealth));
-    spyOn(stateService, 'getCompanyAi').and.returnValue(of(null as any));
+    spyOn(TestBed.inject(InsightsService), 'getVelocityTrend').and.returnValue(of(mockVelocity));
+    spyOn(TestBed.inject(InsightsService), 'getSprintHealth').and.returnValue(of(mockHealth));
+    spyOn(TestBed.inject(InsightsService), 'getCompanyAi').and.returnValue(of(null as any));
 
     fixture.detectChanges();
   });
@@ -61,30 +62,6 @@ describe('ExecutiveComponent', () => {
     expect(component).toBeTruthy();
     expect(component.selectedTimeScope()).toBe('SPRINT');
     expect(component.velocityTrend()).toEqual(mockVelocity);
-  });
-
-  it('should clean names properly', () => {
-    expect(component.cleanName('Alice Cooper (CDL)')).toBe('Alice Cooper');
-    expect(component.cleanName('Bob')).toBe('Bob');
-    expect(component.cleanName('')).toBe('');
-  });
-
-  it('should format role labels properly', () => {
-    expect(component.getRoleLabel('ScrumMaster')).toBe('Scrum Master');
-    expect(component.getRoleLabel('Developer')).toBe('Developer');
-    expect(component.getRoleLabel('QaEngineer')).toBe('QA Engineer');
-    expect(component.getRoleLabel('Cdl')).toBe('CDL');
-    expect(component.getRoleLabel('ProductOwner')).toBe('Product Owner');
-  });
-
-  it('should apply preset ranges cleanly', () => {
-    component.applyCustomPreset(7);
-    expect(component.startDate()).toBeDefined();
-    expect(component.endDate()).toBeDefined();
-
-    component.applyThisMonthPreset();
-    expect(component.startDate()).toBeDefined();
-    expect(component.endDate()).toBeDefined();
   });
 
   it('should render blocker drag panel and impact statement when executive report has blocker hours', () => {
@@ -108,19 +85,19 @@ describe('ExecutiveComponent', () => {
       inSprintBugsCount: 1,
       totalBlockedHours: 16,
       lostStoryPointsCapacity: 2,
-      blockerCapacityImpactSummary: 'Because of blockers for 16 hours, our capacity went down by 16h',
+      blockerCapacityImpactSummary: 'Blockers cost 16 hours',
       executiveSummaryMarkdown: 'Executive summary'
     });
 
     Object.defineProperty(stateService, 'executiveReport', { value: reportSignal, writable: true });
+    fixture = TestBed.createComponent(ExecutiveComponent);
     fixture.detectChanges();
 
     const panel = fixture.nativeElement.querySelector('.blocker-drag-panel');
     expect(panel).toBeTruthy();
     expect(panel.textContent).toContain('16h Blocked');
-    expect(panel.textContent).toContain('Because of blockers for 16 hours, our capacity went down by 16h');
+    expect(panel.textContent).toContain('Blockers cost 16 hours');
 
-    // Test zero blocker hours state
     reportSignal.set({
       ...reportSignal()!,
       totalBlockedHours: 0,
@@ -128,7 +105,6 @@ describe('ExecutiveComponent', () => {
     });
     fixture.detectChanges();
 
-    expect(panel.textContent).toContain('No blocker hours recorded this sprint');
+    expect(panel.textContent).toContain('No hours were lost');
   });
 });
-

@@ -1,31 +1,31 @@
-import { Component, ElementRef, EventEmitter, HostListener, OnInit, Output, ViewChild, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, ElementRef, OnDestroy, OnInit, inject, signal, output, viewChild } from '@angular/core';
+
 import { IconComponent } from '../icon/icon.component';
 import { ScrumStateService } from '../../services/scrum-state.service';
 
 @Component({
   selector: 'app-sm-pin-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [IconComponent],
   templateUrl: './sm-pin-modal.component.html',
-  styleUrl: './sm-pin-modal.component.css'
+  styleUrl: './sm-pin-modal.component.css',
+  host: { '(window:keydown)': 'handleKeyDown($event)' }
 })
-export class SmPinModalComponent implements OnInit {
+export class SmPinModalComponent implements OnInit, OnDestroy {
   private state = inject(ScrumStateService);
 
-  @Output() authenticated = new EventEmitter<void>();
-  @Output() cancelled = new EventEmitter<void>();
+  readonly authenticated = output<void>();
+  readonly cancelled = output<void>();
 
-  @ViewChild('pinInput') pinInputRef!: ElementRef<HTMLInputElement>;
+  readonly pinInputRef = viewChild.required<ElementRef<HTMLInputElement>>('pinInput');
 
-  pin: string = '';
-  errorMessage = signal<string>('');
-  isShaking = signal<boolean>(false);
-  showDigits = signal<boolean>(false);
-  isVerifying = signal<boolean>(false);
+  readonly pin = signal('');
+  readonly errorMessage = signal<string>('');
+  readonly isShaking = signal<boolean>(false);
+  readonly showDigits = signal<boolean>(false);
+  readonly isVerifying = signal<boolean>(false);
 
   digits = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+  private pendingSubmit?: ReturnType<typeof setTimeout>;
 
   ngOnInit(): void {
     setTimeout(() => {
@@ -33,13 +33,16 @@ export class SmPinModalComponent implements OnInit {
     }, 100);
   }
 
+  ngOnDestroy(): void {
+    clearTimeout(this.pendingSubmit);
+  }
+
   focusInput(): void {
     if (!this.isVerifying()) {
-      this.pinInputRef?.nativeElement?.focus();
+      this.pinInputRef()?.nativeElement?.focus();
     }
   }
 
-  @HostListener('window:keydown', ['$event'])
   handleKeyDown(event: KeyboardEvent): void {
     if (this.isVerifying()) return;
 
@@ -48,7 +51,7 @@ export class SmPinModalComponent implements OnInit {
     } else if (event.key === 'Enter') {
       this.submitPin();
     } else if (event.key >= '0' && event.key <= '9') {
-      if (this.pin.length < 4) {
+      if (this.pin().length < 4) {
         this.appendDigit(event.key);
       }
     } else if (event.key === 'Backspace') {
@@ -59,21 +62,33 @@ export class SmPinModalComponent implements OnInit {
   appendDigit(digit: number | string): void {
     if (this.isVerifying()) return;
 
-    if (this.pin.length < 4) {
-      this.pin += String(digit);
+    if (this.pin().length < 4) {
+      this.pin.update(pin => pin + digit);
       this.errorMessage.set('');
-      if (this.pin.length === 4) {
-        // Auto-verify when 4 digits entered
-        setTimeout(() => this.submitPin(), 120);
-      }
+      this.submitWhenComplete();
+    }
+  }
+
+  /** Phones send text instead of key presses. */
+  onTyped(text: string): void {
+    this.pin.set(text.slice(0, 4));
+    this.errorMessage.set('');
+    this.submitWhenComplete();
+  }
+
+  /** A key can arrive twice, as key press and as text. */
+  private submitWhenComplete(): void {
+    clearTimeout(this.pendingSubmit);
+    if (this.pin().length === 4) {
+      this.pendingSubmit = setTimeout(() => this.submitPin(), 120);
     }
   }
 
   backspace(): void {
     if (this.isVerifying()) return;
 
-    if (this.pin.length > 0) {
-      this.pin = this.pin.slice(0, -1);
+    if (this.pin().length > 0) {
+      this.pin.update(pin => pin.slice(0, -1));
       this.errorMessage.set('');
     }
   }
@@ -81,40 +96,40 @@ export class SmPinModalComponent implements OnInit {
   clear(): void {
     if (this.isVerifying()) return;
 
-    this.pin = '';
+    this.pin.set('');
     this.errorMessage.set('');
   }
 
   submitPin(): void {
+    clearTimeout(this.pendingSubmit);
     if (this.isVerifying()) return;
 
-    if (!this.pin || this.pin.length < 4) {
+    if (this.pin().length < 4) {
       this.triggerError('Please enter your 4-digit Scrum Master PIN.');
       return;
     }
 
     this.isVerifying.set(true);
-    this.state.verifyAndUnlockSm(this.pin).subscribe({
+    this.state.verifyAndUnlockSm(this.pin()).subscribe({
       next: (success) => {
         this.isVerifying.set(false);
         if (success) {
           this.authenticated.emit();
         } else {
-          this.triggerError('Incorrect Security PIN. Scrum Master access denied.');
-          this.pin = '';
+          this.triggerError('That PIN is not correct.');
+          this.pin.set('');
         }
       },
-      error: (err) => {
-        console.error('[SmPinModal] Verification request failed:', err);
+      // The PIN was not checked, so it can be sent again.
+      error: (failure: Error) => {
         this.isVerifying.set(false);
-        this.triggerError('Authentication failed. Server unreachable.');
-        this.pin = '';
+        this.triggerError(failure.message);
       }
     });
   }
 
-  private triggerError(msg: string): void {
-    this.errorMessage.set(msg);
+  private triggerError(message: string): void {
+    this.errorMessage.set(message);
     this.isShaking.set(true);
     setTimeout(() => this.isShaking.set(false), 500);
   }

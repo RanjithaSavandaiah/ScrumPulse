@@ -1,20 +1,17 @@
 <section class="animate-fade-in ai-coach-section">
   <div class="coach-grid">
-    <app-ai-insights-card
-      [aiTier]="aiTier"
-      [aiData]="aiData"
+    <app-ai-insights-card [aiTier]="aiTier()"
+      [canViewIndividual]="state.isScrumMaster()"
+      [aiData]="aiData()"
       [members]="state.squadMembers()"
       [sprints]="state.sprints()"
-      [selectedMemberId]="selectedMemberId"
-      [selectedSprintId]="selectedSprintId"
+      [selectedMemberId]="selectedMemberId()"
+      [selectedSprintId]="selectedSprintId()"
       (tierChange)="loadAiSuggestion($event)"
       (memberChange)="onMemberChange($event)"
-      (sprintChange)="onSprintChange($event)"
-    ></app-ai-insights-card>
+      (sprintChange)="onSprintChange($event)" />
 
-    <app-copilot-chat
-      [messages]="chatMessages"
-      (sendMessage)="sendChat($event)"
-    ></app-copilot-chat>
+    <app-copilot-chat [messages]="chatMessages()"
+      (sendMessage)="sendChat($event)" />
   </div>
 </section>

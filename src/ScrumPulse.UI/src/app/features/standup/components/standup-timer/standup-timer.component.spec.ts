@@ -18,7 +18,7 @@ describe('StandupTimerComponent', () => {
 
     fixture = TestBed.createComponent(StandupTimerComponent);
     component = fixture.componentInstance;
-    component.members = [...mockMembers];
+    fixture.componentRef.setInput('members', [...mockMembers]);
     fixture.detectChanges();
   });
 
@@ -30,13 +30,13 @@ describe('StandupTimerComponent', () => {
   });
 
   it('should identify current speaker correctly', () => {
-    component.currentSpeakerIndex = 0;
+    fixture.componentRef.setInput('currentSpeakerIndex', 0);
     expect(component.currentSpeaker?.name).toBe('Alice');
 
-    component.currentSpeakerIndex = 1;
+    fixture.componentRef.setInput('currentSpeakerIndex', 1);
     expect(component.currentSpeaker?.name).toBe('Bob');
 
-    component.members = [];
+    fixture.componentRef.setInput('members', []);
     expect(component.currentSpeaker).toBeNull();
   });
 

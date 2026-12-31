@@ -8,32 +8,31 @@ public class BlockerConfiguration : IEntityTypeConfiguration<Blocker>
 {
     public void Configure(EntityTypeBuilder<Blocker> builder)
     {
-        builder.HasKey(b => b.Id);
+        builder.HasKey(blocker => blocker.Id);
 
-        builder.Property(b => b.Title)
+        builder.Property(blocker => blocker.Title)
             .IsRequired()
             .HasMaxLength(300);
 
-        builder.HasOne(b => b.Sprint)
-            .WithMany(s => s.Blockers)
-            .HasForeignKey(b => b.SprintId)
+        builder.HasOne(blocker => blocker.Sprint)
+            .WithMany(sprint => sprint.Blockers)
+            .HasForeignKey(blocker => blocker.SprintId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(b => b.WorkItem)
+        builder.HasOne(blocker => blocker.WorkItem)
             .WithMany()
-            .HasForeignKey(b => b.WorkItemId)
+            .HasForeignKey(blocker => blocker.WorkItemId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(b => b.RaisedBy)
+        builder.HasOne(blocker => blocker.RaisedBy)
             .WithMany()
-            .HasForeignKey(b => b.RaisedById)
+            .HasForeignKey(blocker => blocker.RaisedById)
             .OnDelete(DeleteBehavior.SetNull);
 
-        // Performance & Query Optimization Indexes
-        builder.HasIndex(b => new { b.SprintId, b.ResolvedAtUtc });
-        builder.HasIndex(b => b.RaisedAtUtc);
-        builder.Ignore(b => b.IsResolved);
-        builder.Ignore(b => b.HoursWaiting);
-        builder.Ignore(b => b.IsSlaBreached);
+        builder.HasIndex(blocker => new { blocker.SprintId, blocker.ResolvedAtUtc });
+        builder.HasIndex(blocker => blocker.RaisedAtUtc);
+        builder.Ignore(blocker => blocker.IsResolved);
+        builder.Ignore(blocker => blocker.HoursWaiting);
+        builder.Ignore(blocker => blocker.IsSlaBreached);
     }
 }

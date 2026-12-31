@@ -17,22 +17,22 @@ describe('CopilotChatComponent', () => {
 
   it('should create and initialize with empty input', () => {
     expect(component).toBeTruthy();
-    expect(component.inputText).toBe('');
-    expect(component.messages.length).toBe(0);
+    expect(component.inputText()).toBe('');
+    expect(component.messages().length).toBe(0);
   });
 
   it('should not emit message if input is whitespace only', () => {
     spyOn(component.sendMessage, 'emit');
-    component.inputText = '    ';
+    component.inputText.set('    ');
     component.onSend();
     expect(component.sendMessage.emit).not.toHaveBeenCalled();
   });
 
   it('should emit message and clear input on valid onSend', () => {
     spyOn(component.sendMessage, 'emit');
-    component.inputText = 'How can our squad reduce cycle time?';
+    component.inputText.set('How can our squad reduce cycle time?');
     component.onSend();
     expect(component.sendMessage.emit).toHaveBeenCalledWith('How can our squad reduce cycle time?');
-    expect(component.inputText).toBe('');
+    expect(component.inputText()).toBe('');
   });
 });

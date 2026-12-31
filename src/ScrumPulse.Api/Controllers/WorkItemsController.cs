@@ -2,21 +2,20 @@ namespace ScrumPulse.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
 using ScrumPulse.Api.Filters;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using ScrumPulse.Application.CQRS;
 using ScrumPulse.Application.CQRS.WorkItems;
 using ScrumPulse.Application.Common.Interfaces;
+using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Mapping;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>Work item management with CQRS for mutations and centralized DTO mapping.</summary>
 public class WorkItemsController(
     IMediator mediator,
     IIdempotencyStore idempotencyStore,
-    IAppDbContext db,
+    IAppDbContext dbContext,
     ILogger<WorkItemsController>? logger = null
 ) : BaseApiController
 {
@@ -27,7 +26,7 @@ public class WorkItemsController(
         [FromQuery] WorkItemStatus? status = null,
         [FromQuery] int? page = null,
         [FromQuery] int? pageSize = null,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
         int? skip = null;
         int? take = null;
@@ -38,50 +37,43 @@ public class WorkItemsController(
             skip = (pageNumber - 1) * take;
         }
 
-        return Ok(await mediator.QueryAsync(new GetWorkItemsQuery(sprintId, status, skip, take), ct));
+        return Ok(await mediator.QueryAsync(new GetWorkItemsQuery(sprintId, status, skip, take), cancellationToken));
     }
-
-    /// <summary>Backwards-compatible overload for test suites.</summary>
-    [NonAction]
-    public Task<ActionResult<IEnumerable<WorkItemDto>>> GetAll(
-        Guid? sprintId,
-        WorkItemStatus? status,
-        CancellationToken ct) => GetAll(sprintId, status, null, null, ct);
 
     [HttpPost]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     public async Task<ActionResult<WorkItemDto>> Create(
         [FromBody] CreateWorkItemRequest request,
         [FromHeader(Name = "X-Idempotency-Key")] string? idempotencyKey,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
+        idempotencyKey = User.OwnRequestKey("WorkItem", idempotencyKey);
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            var cached = await idempotencyStore.GetResponseAsync<WorkItemDto>(idempotencyKey, ct);
+            var cached = await idempotencyStore.GetResponseAsync<WorkItemDto>(idempotencyKey, cancellationToken);
             if (cached != null) return Ok(cached);
         }
 
-        var validation = WorkItemValidator.Validate(request.Title, request.Type, request.Description);
-        if (validation.IsFailure)
-            return BadRequest(new { message = validation.Error });
+        if (WorkItemValidator.Validate(request.Title, request.Type, request.Description) is { } problem)
+            return Explain(problem);
 
-        // Deduplication guard for rapid double-clicks within a short time window
+        // Somebody clicked twice.
         var window = DateTime.UtcNow.AddSeconds(-2);
-        var duplicate = await db.WorkItems
+        var duplicate = await dbContext.WorkItems
             .Include(item => item.Assignee)
             .Include(item => item.PrReviewer)
             .AsNoTracking()
-            .FirstOrDefaultAsync(w => w.SprintId == request.SprintId && w.Title == request.Title && w.CreatedAtUtc >= window, ct);
+            .FirstOrDefaultAsync(workItem => workItem.SprintId == request.SprintId && workItem.Title == request.Title && workItem.CreatedAtUtc >= window, cancellationToken);
         if (duplicate != null)
         {
             return Ok(duplicate.ToDto());
         }
 
-        var result = await mediator.SendAsync(new CreateWorkItemCommand(request), ct);
+        var result = await mediator.SendAsync(new CreateWorkItemCommand(request), cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            await idempotencyStore.SaveResponseAsync(idempotencyKey, result, null, ct);
+            await idempotencyStore.SaveResponseAsync(idempotencyKey, result, null, cancellationToken);
         }
 
         return Ok(result);
@@ -91,16 +83,15 @@ public class WorkItemsController(
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<WorkItemDto>> Update(Guid id, [FromBody] UpdateWorkItemRequest request, CancellationToken ct)
+    public async Task<ActionResult<WorkItemDto>> Update(Guid id, [FromBody] UpdateWorkItemRequest request, CancellationToken cancellationToken)
     {
-        var validation = WorkItemValidator.Validate(request.Title, request.Type, request.Description);
-        if (validation.IsFailure)
-            return BadRequest(new { message = validation.Error });
+        if (WorkItemValidator.Validate(request.Title, request.Type, request.Description) is { } problem)
+            return Explain(problem);
 
-        var workItem = await db.WorkItems
+        var workItem = await dbContext.WorkItems
             .Include(item => item.Assignee)
             .Include(item => item.PrReviewer)
-            .FirstOrDefaultAsync(item => item.Id == id, ct);
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
 
         if (workItem == null) return NotFound();
 
@@ -110,6 +101,7 @@ public class WorkItemsController(
         workItem.Priority = request.Priority;
         workItem.StoryPoints = request.StoryPoints;
         workItem.EstimatedHours = request.EstimatedHours;
+        workItem.ParentKey = request.ParentKey == workItem.Key ? null : request.ParentKey;
         workItem.AssigneeId = request.AssigneeId;
         workItem.SprintId = request.SprintId;
         if (request.PrNumber != null) workItem.PrNumber = request.PrNumber;
@@ -117,13 +109,12 @@ public class WorkItemsController(
         if (request.PrBranch != null) workItem.PrBranch = request.PrBranch;
         if (request.TargetBranch != null) workItem.TargetBranch = request.TargetBranch;
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Re fetch with includes to ensure accurate DTO mapping
-        var updated = await db.WorkItems
+        var updated = await dbContext.WorkItems
             .Include(item => item.Assignee)
             .Include(item => item.PrReviewer)
-            .FirstAsync(item => item.Id == id, ct);
+            .FirstAsync(item => item.Id == id, cancellationToken);
 
         return Ok(updated.ToDto());
     }
@@ -132,13 +123,13 @@ public class WorkItemsController(
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var workItem = await db.WorkItems.FirstOrDefaultAsync(item => item.Id == id, ct);
+        var workItem = await dbContext.WorkItems.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (workItem == null) return NotFound();
 
-        db.WorkItems.Remove(workItem);
-        await db.SaveChangesAsync(ct);
+        dbContext.WorkItems.Remove(workItem);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 
@@ -147,32 +138,32 @@ public class WorkItemsController(
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<WorkItemDto>> AdvanceStage(Guid id, [FromBody] AdvanceStageRequest request, CancellationToken ct)
+    public async Task<ActionResult<WorkItemDto>> AdvanceStage(Guid id, [FromBody] AdvanceStageRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            var result = await mediator.SendAsync(new AdvanceWorkItemStageCommand(id, request), ct);
+            var result = await mediator.SendAsync(new AdvanceWorkItemStageCommand(id, request), cancellationToken);
             return Ok(result);
         }
-        catch (KeyNotFoundException ex)
+        catch (KeyNotFoundException exception)
         {
-            logger?.LogWarning(ex, "Work item {Id} not found when advancing stage", id);
+            logger?.LogWarning(exception, "Work item {Id} not found when advancing stage", id);
             return NotFound();
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException exception)
         {
-            logger?.LogWarning(ex, "Invalid operation when advancing work item {Id} stage: {Message}", id, ex.Message);
-            return BadRequest(new { error = ex.Message });
+            logger?.LogWarning(exception, "Invalid operation when advancing work item {Id} stage: {Message}", id, exception.Message);
+            return BadRequest(new { error = exception.Message });
         }
     }
 
     [HttpPost("{id:guid}/quality-gates")]
     [ProducesResponseType(typeof(WorkItemDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<WorkItemDto>> UpdateQualityGates(Guid id, [FromBody] UpdateQualityGatesRequest request, CancellationToken ct)
+    public async Task<ActionResult<WorkItemDto>> UpdateQualityGates(Guid id, [FromBody] UpdateQualityGatesRequest request, CancellationToken cancellationToken)
     {
-        var workItem = await db.WorkItems.Include(item => item.Assignee).Include(item => item.PrReviewer)
-            .FirstOrDefaultAsync(item => item.Id == id, ct);
+        var workItem = await dbContext.WorkItems.Include(item => item.Assignee).Include(item => item.PrReviewer)
+            .FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (workItem == null) return NotFound();
 
         workItem.DorAcceptanceCriteriaDefined = request.DorAcceptanceCriteria;
@@ -185,19 +176,21 @@ public class WorkItemsController(
 
         if (request.CustomCriteriaChecks != null)
         {
-            var checks = new Dictionary<string, bool>(request.CustomCriteriaChecks);
-            checks["dor-ac"] = request.DorAcceptanceCriteria;
-            checks["dor-dep"] = request.DorDependencies;
-            checks["dor-wireframe"] = request.DorWireframe;
-            checks["dod-tests"] = request.DodUnitTests;
-            checks["dod-review"] = request.DodPeerReview;
-            checks["dod-master"] = request.DodMergedToMaster;
-            checks["dod-staging"] = request.DodStagingVerified;
+            var checks = new Dictionary<string, bool>(request.CustomCriteriaChecks)
+            {
+                ["dor-ac"] = request.DorAcceptanceCriteria,
+                ["dor-dep"] = request.DorDependencies,
+                ["dor-wireframe"] = request.DorWireframe,
+                ["dod-tests"] = request.DodUnitTests,
+                ["dod-review"] = request.DodPeerReview,
+                ["dod-master"] = request.DodMergedToMaster,
+                ["dod-staging"] = request.DodStagingVerified
+            };
 
             workItem.QualityGateResultsJson = System.Text.Json.JsonSerializer.Serialize(checks);
         }
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return Ok(workItem.ToDto());
     }

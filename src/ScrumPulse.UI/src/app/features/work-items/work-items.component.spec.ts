@@ -51,14 +51,14 @@ describe('WorkItemsComponent', () => {
   });
 
   it('should manage gates modal state when openConfigure is triggered', () => {
-    component.selectedItemForGates = { id: 'item-1', key: 'SP-1' } as any;
-    expect(component.selectedItemForGates).toBeTruthy();
+    component.selectedItemForGates.set({ id: 'item-1', key: 'SP-1' } as any);
+    expect(component.selectedItemForGates()).toBeTruthy();
 
     component.showConfigureGatesModal.set(true);
-    component.selectedItemForGates = null;
+    component.selectedItemForGates.set(null);
 
     expect(component.showConfigureGatesModal()).toBeTrue();
-    expect(component.selectedItemForGates).toBeNull();
+    expect(component.selectedItemForGates()).toBeNull();
   });
 
   it('should compute sprintCapacitySummary with blocker hours deduction', () => {

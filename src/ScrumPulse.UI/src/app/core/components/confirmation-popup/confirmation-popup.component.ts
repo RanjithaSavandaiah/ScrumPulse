@@ -1,12 +1,11 @@
 import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+
 import { NotificationService, ActionNotification } from '../../services/notification.service';
 import { IconComponent } from '../icon/icon.component';
 
 @Component({
   selector: 'app-confirmation-popup',
-  standalone: true,
-  imports: [CommonModule, IconComponent],
+  imports: [IconComponent],
   templateUrl: './confirmation-popup.component.html',
   styleUrl: './confirmation-popup.component.css'
 })
@@ -23,11 +22,11 @@ export class ConfirmationPopupComponent {
 
   getVariantColor(variant: string): string {
     switch (variant) {
-      case 'success': return 'var(--accent-success)';
-      case 'danger': return 'var(--accent-danger)';
-      case 'warning': return 'var(--accent-warning)';
-      case 'info': return 'var(--accent-secondary)';
-      default: return 'var(--accent-primary)';
+      case 'success': return 'var(--success-text)';
+      case 'danger': return 'var(--danger-text)';
+      case 'warning': return 'var(--warning-text)';
+      case 'info': return 'var(--secondary-text)';
+      default: return 'var(--primary-text)';
     }
   }
 }

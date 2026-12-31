@@ -1,62 +1,72 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, computed, inject, linkedSignal, signal } from '@angular/core';
+import { FormField, form } from '@angular/forms/signals';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { InsightsService } from '../../core/services/insights.service';
+import { NotificationService } from '../../core/services/notification.service';
 import { ReportExportService, ExportFilterOptions } from '../../core/services/report-export.service';
 import { IconComponent } from '../../core/components/icon/icon.component';
-import { AiSuggestionResponse, SprintComparison, SprintHealth, SprintVelocityTrend } from '../../core/models/scrum.models';
-import { generateDynamicMonths, generateDynamicQuarters, getCurrentMonthValue, getCurrentQuarterValue, getDatePresetRange, getThisMonthDateRange, getSprintDateRange } from '../../core/utils/date-utils';
+import { notBefore } from '../../core/forms/rules';
+import { AiSuggestionResponse, SprintHealth, SprintVelocityTrend } from '../../core/models/scrum.models';
+import {
+  generateDynamicMonths,
+  generateDynamicQuarters,
+  getCurrentMonthValue,
+  getCurrentQuarterValue,
+  TWO_WEEKS_IN_MS,
+  getDatePresetRange,
+  getThisMonthDateRange,
+  getSprintDateRange
+} from '../../core/utils/date-utils';
 import { CORE_PIPES } from '../../core/pipes';
+import { AiAnalysisComponent } from './components/ai-analysis/ai-analysis.component';
+import { ReportPreviewComponent } from './components/report-preview/report-preview.component';
+import { SprintComparisonComponent } from './components/sprint-comparison/sprint-comparison.component';
+import { SprintInsightsComponent } from './components/sprint-insights/sprint-insights.component';
 
-export const DEFAULT_VELOCITY_TREND_SPRINT_COUNT = 6;
 export const COPY_NOTIFICATION_TIMEOUT_MS = 2500;
-export const TWO_WEEKS_IN_DAYS = 14;
-export const HOURS_PER_DAY = 24;
-export const MINUTES_PER_HOUR = 60;
-export const SECONDS_PER_MINUTE = 60;
-export const MILLISECONDS_PER_SECOND = 1000;
-export const TWO_WEEKS_IN_MS = TWO_WEEKS_IN_DAYS * HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
 
 @Component({
   selector: 'app-executive',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ...CORE_PIPES],
+  imports: [FormField, IconComponent, AiAnalysisComponent, ReportPreviewComponent, SprintComparisonComponent, SprintInsightsComponent, ...CORE_PIPES],
   templateUrl: './executive.component.html',
   styleUrl: './executive.component.css'
 })
 export class ExecutiveComponent implements OnInit {
-  protected readonly Math = Math;
   state = inject(ScrumStateService);
-  private exportService = inject(ReportExportService);
+  private readonly insights = inject(InsightsService);
+  private readonly notification = inject(NotificationService);
+  protected readonly exportService = inject(ReportExportService);
 
-  selectedMemberId = signal<string>('ALL');
-  selectedTimeScope = signal<'SPRINT' | 'MONTH' | 'QUARTER' | 'CUSTOM' | 'ALL'>('SPRINT');
-  selectedSprintId = signal<string>('');
-  selectedMonth = signal<string>(getCurrentMonthValue());
-  selectedQuarter = signal<string>(getCurrentQuarterValue());
-  startDate = signal<string>(new Date(Date.now() - TWO_WEEKS_IN_MS).toISOString().split('T')[0]);
-  endDate = signal<string>(new Date().toISOString().split('T')[0]);
+  readonly selectedMemberId = signal<string>('ALL');
+  readonly selectedTimeScope = signal<'SPRINT' | 'MONTH' | 'QUARTER' | 'CUSTOM' | 'ALL'>('SPRINT');
+  private readonly defaultSprintId = computed(() => this.state.activeSprint()?.id || this.state.sprints()[0]?.id || 'ALL');
+  readonly selectedSprintId = linkedSignal({ source: this.defaultSprintId, computation: id => id });
+  readonly selectedMonth = signal<string>(getCurrentMonthValue());
+  readonly selectedQuarter = signal<string>(getCurrentQuarterValue());
+  readonly dateRange = signal({
+    start: new Date(Date.now() - TWO_WEEKS_IN_MS).toISOString().split('T')[0],
+    end: new Date().toISOString().split('T')[0]
+  });
 
-  aiData = signal<AiSuggestionResponse | null>(null);
-  loadingAi = signal<boolean>(false);
+  readonly memberField = form(this.selectedMemberId);
+  readonly sprintField = form(this.selectedSprintId);
+  readonly monthField = form(this.selectedMonth);
+  readonly quarterField = form(this.selectedQuarter);
+  readonly dateFields = form(this.dateRange, path => notBefore(path.end, path.start, 'The last day cannot be before the first day'));
 
-  velocityTrend = signal<SprintVelocityTrend | null>(null);
-  sprintHealth = signal<SprintHealth | null>(null);
-  loadingMetrics = signal<boolean>(false);
+  readonly aiData = signal<AiSuggestionResponse | null>(null);
+  readonly loadingAi = signal<boolean>(false);
 
-  // Sprint Comparison Feature
-  showComparison = signal<boolean>(false);
-  compareSprintA = signal<string>('');
-  compareSprintB = signal<string>('');
-  comparisonData = signal<SprintComparison | null>(null);
-  loadingComparison = signal<boolean>(false);
-  comparisonError = signal<string | null>(null);
+  readonly velocityTrend = signal<SprintVelocityTrend | null>(null);
+  readonly sprintHealth = signal<SprintHealth | null>(null);
+  readonly loadingMetrics = signal<boolean>(false);
+
+  readonly showComparison = signal(false);
 
   monthsList = generateDynamicMonths(11, 2);
   quartersList = generateDynamicQuarters(6, 1);
 
-  // Error state
-  metricsError = signal<string | null>(null);
+  readonly metricsError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.refreshAiIntelligence();
@@ -66,24 +76,24 @@ export class ExecutiveComponent implements OnInit {
   loadExecutiveMetrics(): void {
     this.loadingMetrics.set(true);
     this.metricsError.set(null);
-    this.state.getVelocityTrend(DEFAULT_VELOCITY_TREND_SPRINT_COUNT).subscribe({
+    this.insights.getVelocityTrend().subscribe({
       next: (data) => this.velocityTrend.set(data),
-      error: (err) => {
-        console.error('[ExecutiveComponent] Failed to load velocity trend:', err);
-        this.metricsError.set('Unable to load velocity trend: ' + (err?.message || 'Network error'));
+      error: (error) => {
+        console.error('[ExecutiveComponent] Failed to load velocity trend:', error);
+        this.metricsError.set('Unable to load velocity trend: ' + error.message);
       }
     });
 
-    const sprintId = this.effectiveSprintId();
+    const sprintId = this.selectedSprintId();
     if (sprintId && sprintId !== 'ALL') {
-      this.state.getSprintHealth(sprintId).subscribe({
+      this.insights.getSprintHealth(sprintId).subscribe({
         next: (data) => {
           this.sprintHealth.set(data);
           this.loadingMetrics.set(false);
         },
-        error: (err) => {
-          console.error('[ExecutiveComponent] Failed to load sprint health:', err);
-          this.metricsError.set('Unable to load sprint health: ' + (err?.message || 'Network error'));
+        error: (error) => {
+          console.error('[ExecutiveComponent] Failed to load sprint health:', error);
+          this.metricsError.set('Unable to load sprint health: ' + error.message);
           this.loadingMetrics.set(false);
         }
       });
@@ -96,193 +106,117 @@ export class ExecutiveComponent implements OnInit {
   refreshAiIntelligence(): void {
     this.loadingAi.set(true);
     const memberId = this.selectedMemberId();
-    if (memberId !== 'ALL') {
-      this.state.getIndividualAi(memberId).subscribe({
+    // Individual insights are only for a Scrum Master.
+    if (memberId !== 'ALL' && this.state.isScrumMaster()) {
+      this.insights.getIndividualAi(memberId).subscribe({
         next: (data) => { this.aiData.set(data); this.loadingAi.set(false); },
-        error: (err) => {
-          console.error('[ExecutiveComponent] Failed to load individual AI intelligence:', err);
-          this.loadingAi.set(false);
-        }
+        error: (failure: Error) => this.showAiFailure(failure)
       });
     } else if (this.selectedTimeScope() === 'SPRINT') {
-      const sprintId = this.effectiveSprintId();
+      const sprintId = this.selectedSprintId();
       if (sprintId && sprintId !== 'ALL') {
-        this.state.getProjectAi(sprintId).subscribe({
+        this.insights.getProjectAi(sprintId).subscribe({
           next: (data) => { this.aiData.set(data); this.loadingAi.set(false); },
-          error: (err) => {
-            console.error('[ExecutiveComponent] Failed to load project AI intelligence:', err);
-            this.loadingAi.set(false);
-          }
+          error: (failure: Error) => this.showAiFailure(failure)
         });
       } else {
-        this.state.getCompanyAi().subscribe({
+        this.insights.getCompanyAi().subscribe({
           next: (data) => { this.aiData.set(data); this.loadingAi.set(false); },
-          error: (err) => {
-            console.error('[ExecutiveComponent] Failed to load company AI intelligence:', err);
-            this.loadingAi.set(false);
-          }
+          error: (failure: Error) => this.showAiFailure(failure)
         });
       }
     } else {
-      this.state.getCompanyAi().subscribe({
+      this.insights.getCompanyAi().subscribe({
         next: (data) => { this.aiData.set(data); this.loadingAi.set(false); },
-        error: (err) => {
-          console.error('[ExecutiveComponent] Failed to load company AI intelligence:', err);
-          this.loadingAi.set(false);
-        }
+        error: (failure: Error) => this.showAiFailure(failure)
       });
     }
   }
 
-  cleanName(name: string): string {
-    if (!name) return '';
-    return name.replace(/\s*\([^)]*\)/g, '').trim();
+  private showAiFailure(failure: Error): void {
+    this.loadingAi.set(false);
+    this.notification.showError('Analysis Not Available', failure.message);
   }
 
-  getRoleLabel(role: string): string {
-    switch (role) {
-      case 'ScrumMaster': return 'Scrum Master';
-      case 'Developer': return 'Developer';
-      case 'QaEngineer': return 'QA Engineer';
-      case 'Cdl': return 'CDL';
-      case 'ProductOwner':
-      case 'ClientStakeholder': return 'Product Owner';
-      case 'AgileCoach': return 'Agile Coach';
-      default: return role || 'Team Member';
-    }
-  }
-
-  effectiveSprintId = computed(() => {
-    const custom = this.selectedSprintId();
-    if (custom) return custom;
-    return this.state.activeSprint()?.id || this.state.sprints()[0]?.id || 'ALL';
-  });
-
-  currentOptions = computed<ExportFilterOptions>(() => {
+  readonly currentOptions = computed<ExportFilterOptions>(() => {
     return {
       memberId: this.selectedMemberId(),
       timeScopeType: this.selectedTimeScope(),
-      sprintId: this.selectedTimeScope() === 'SPRINT' ? this.effectiveSprintId() : undefined,
+      sprintId: this.selectedTimeScope() === 'SPRINT' ? this.selectedSprintId() : undefined,
       month: this.selectedTimeScope() === 'MONTH' ? this.selectedMonth() : undefined,
       quarter: this.selectedTimeScope() === 'QUARTER' ? this.selectedQuarter() : undefined,
-      startDate: this.selectedTimeScope() === 'CUSTOM' ? this.startDate() : undefined,
-      endDate: this.selectedTimeScope() === 'CUSTOM' ? this.endDate() : undefined
+      startDate: this.selectedTimeScope() === 'CUSTOM' ? this.dateRange().start : undefined,
+      endDate: this.selectedTimeScope() === 'CUSTOM' ? this.dateRange().end : undefined
     };
   });
 
-  filteredPreview = computed(() => {
+  readonly filteredPreview = computed(() => {
     return this.exportService.filterData(this.currentOptions());
   });
 
-  previewWorkItems = computed(() => this.filteredPreview().workItems);
-  previewPrLogs = computed(() => this.filteredPreview().prLogs);
-
-  previewTotalPoints = computed(() => this.previewWorkItems().reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0));
-  previewDonePoints = computed(() =>
-    this.previewWorkItems()
-      .filter(item => String(item.status).toLowerCase().includes('done'))
-      .reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0)
-  );
-  previewTotalPrs = computed(() => this.previewPrLogs().length);
-  previewTotalComments = computed(() => this.previewPrLogs().reduce((accumulatedComments, pr) => accumulatedComments + (pr.totalCommentsCount || 0), 0));
-  previewActionableComments = computed(() => this.previewPrLogs().reduce((accumulatedActionable, pr) => accumulatedActionable + (pr.actionableCommentsCount || 0), 0));
-
-  previewStandupCompliance = computed(() => this.filteredPreview().standupCompliance);
-  previewMissedStandups = computed(() => this.previewStandupCompliance().missedDays);
-  previewComplianceRate = computed(() => this.previewStandupCompliance().complianceRate);
-  previewLoggedStandups = computed(() => this.previewStandupCompliance().loggedDays);
-  previewExpectedStandups = computed(() => this.previewStandupCompliance().expectedDays);
-  previewMissedDates = computed(() => this.previewStandupCompliance().missedDates);
-
   applyCustomPreset(days: number): void {
-    const range = getDatePresetRange(days);
-    this.startDate.set(range.startDate);
-    this.endDate.set(range.endDate);
+    this.showRange(getDatePresetRange(days));
   }
 
   applyThisMonthPreset(): void {
-    const range = getThisMonthDateRange();
-    this.startDate.set(range.startDate);
-    this.endDate.set(range.endDate);
+    this.showRange(getThisMonthDateRange());
   }
 
   applySprintDatesPreset(): void {
     const active = this.state.activeSprint();
     const range = getSprintDateRange(active?.startDate, active?.endDate);
-    if (range) {
-      this.startDate.set(range.startDate);
-      this.endDate.set(range.endDate);
+    if (range) this.showRange(range);
+  }
+
+  private showRange({ startDate, endDate }: { startDate: string; endDate: string }): void {
+    this.dateRange.set({ start: startDate, end: endDate });
+  }
+
+  exportExcel(): Promise<void> {
+    return this.reportFailure(this.exportService.exportToExcel(this.currentOptions()));
+  }
+
+  exportPdf(): Promise<void> {
+    return this.reportFailure(this.exportService.exportToPdf(this.currentOptions()));
+  }
+
+  private async reportFailure(exporting: Promise<void>): Promise<void> {
+    try {
+      await exporting;
+    } catch (failure) {
+      console.warn('[ExecutiveComponent] Failed to create the report:', failure);
+      this.notification.showError('Report Not Created', 'Reload the page and try again.');
     }
   }
 
-  exportExcel(): void {
-    this.exportService.exportToExcel(this.currentOptions());
-  }
-
-  exportPdf(): void {
-    this.exportService.exportToPdf(this.currentOptions());
-  }
-
-  copiedSummary = signal<boolean>(false);
+  readonly copiedSummary = signal<boolean>(false);
 
   copySummary(): void {
     let summaryText = this.state.executiveReport()?.executiveSummaryMarkdown || '';
-    const compliance = this.previewStandupCompliance();
-    const missedInfo = `\n\n### Standup Attendance & Updates Telemetry\n` +
-      `- Daily Standups Expected (Not on Leave): ${compliance.expectedDays} days\n` +
-      `- Daily Standups Logged: ${compliance.loggedDays} updates\n` +
-      `- Missed Daily Standups / Updates: ${compliance.missedDays} missed\n` +
-      `- Standup Attendance & Logging Compliance: ${compliance.complianceRate}%\n` +
-      (compliance.missedDates.length > 0 ? `- Dates with Missed Standup Updates: ${compliance.missedDates.join(', ')}\n` : '- Missed Dates: None (100% compliant)\n');
+    const compliance = this.filteredPreview().standupCompliance;
+    const missedInfo = `\n\n### Standups\n` +
+      `- Logged: ${compliance.loggedDays} of ${compliance.expectedDays} (${compliance.complianceRate}%)\n` +
+      `- Missed on: ${compliance.missedDates.join(', ') || 'no day'}\n`;
 
     summaryText = summaryText ? (summaryText + missedInfo) : missedInfo.trim();
     if (summaryText) {
-      navigator.clipboard.writeText(summaryText);
-      this.copiedSummary.set(true);
-      setTimeout(() => this.copiedSummary.set(false), COPY_NOTIFICATION_TIMEOUT_MS);
+      navigator.clipboard.writeText(summaryText).then(
+        () => {
+          this.copiedSummary.set(true);
+          setTimeout(() => this.copiedSummary.set(false), COPY_NOTIFICATION_TIMEOUT_MS);
+        },
+        error => {
+          console.warn('[ExecutiveComponent] Failed to copy the summary:', error);
+          this.notification.showError('Summary Not Copied', 'The browser refused access to the clipboard.');
+        }
+      );
     }
   }
 
   exportSprintCsv(): void {
-    const sprintId = this.effectiveSprintId();
+    const sprintId = this.selectedSprintId();
     if (sprintId && sprintId !== 'ALL') {
-      this.state.exportSprintCsv(sprintId);
+      this.insights.exportSprintCsv(sprintId);
     }
-  }
-
-  openComparison(): void {
-    const sprints = this.state.sprints();
-    if (sprints.length >= 2) {
-      this.compareSprintA.set(sprints[1].id);
-      this.compareSprintB.set(sprints[0].id);
-    } else if (sprints.length === 1) {
-      this.compareSprintA.set(sprints[0].id);
-      this.compareSprintB.set(sprints[0].id);
-    }
-    this.showComparison.set(true);
-    if (this.compareSprintA() && this.compareSprintB()) {
-      this.runComparison();
-    }
-  }
-
-  runComparison(): void {
-    const sprintAId = this.compareSprintA();
-    const sprintBId = this.compareSprintB();
-    if (!sprintAId || !sprintBId) return;
-
-    this.loadingComparison.set(true);
-    this.comparisonError.set(null);
-
-    this.state.compareSprints(sprintAId, sprintBId).subscribe({
-      next: (data) => {
-        this.comparisonData.set(data);
-        this.loadingComparison.set(false);
-      },
-      error: (err) => {
-        console.error('[ExecutiveComponent] Sprint comparison failed:', err);
-        this.comparisonError.set(err?.message || 'Unable to compare sprints.');
-        this.loadingComparison.set(false);
-      }
-    });
   }
 }

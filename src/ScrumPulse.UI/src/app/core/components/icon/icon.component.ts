@@ -1,5 +1,4 @@
-import { Component, Input } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, input } from '@angular/core';
 
 export type IconName =
   | 'zap'
@@ -71,20 +70,21 @@ export type IconName =
   | 'upload'
   | 'upload-cloud'
   | 'settings'
-  | 'info';
-
+  | 'info'
+  | 'car'
+  | 'plane'
+  | 'footprints';
 
 @Component({
   selector: 'app-icon',
-  standalone: true,
-  imports: [CommonModule],
+  imports: [],
   templateUrl: './icon.component.html',
   styleUrl: './icon.component.css'
 })
 export class IconComponent {
-  @Input() name: IconName = 'zap';
-  @Input() size: number = 18;
-  @Input() color?: string;
-  @Input() strokeWidth: number = 2;
-  @Input() extraClass: string = '';
+  readonly name = input<IconName>('zap');
+  readonly size = input<number>(18);
+  readonly color = input<string>();
+  readonly strokeWidth = input<number>(2);
+  readonly extraClass = input<string>('');
 }

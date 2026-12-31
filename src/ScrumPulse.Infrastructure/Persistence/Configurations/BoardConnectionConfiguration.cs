@@ -21,7 +21,7 @@ public sealed class BoardConnectionConfiguration : IEntityTypeConfiguration<Boar
         builder.Property(connection => connection.TeamOrAreaPath)
             .HasMaxLength(400);
 
-        // Base64 plus the Data Protection envelope, so sized well above a raw access token.
+        // The encrypted token is longer than the token.
         builder.Property(connection => connection.EncryptedCredential)
             .HasMaxLength(2_000);
 
@@ -31,9 +31,7 @@ public sealed class BoardConnectionConfiguration : IEntityTypeConfiguration<Boar
         builder.Property(connection => connection.LastSyncStatus)
             .HasMaxLength(500);
 
-        // Not unique: soft-deleted rows stay, so a squad that reconnects would collide with its
-        // own tombstone, and a filtered unique constraint needs provider SQL the in-memory test
-        // provider ignores. The one-connection rule lives in the service, where it is tested.
+        // Not unique, because deleted rows stay. The service makes sure there is only one.
         builder.HasIndex(connection => connection.TeamId);
 
         builder.Ignore(connection => connection.HasStoredCredential);

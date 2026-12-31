@@ -36,7 +36,7 @@ describe('ConfirmationPopupComponent', () => {
   });
 
   it('should dismiss notification when close button is clicked', () => {
-    const id = notificationService.showSuccess('Story Created', 'To be dismissed');
+    notificationService.showSuccess('Story Created', 'To be dismissed');
     fixture.detectChanges();
 
     let compiled = fixture.nativeElement as HTMLElement;

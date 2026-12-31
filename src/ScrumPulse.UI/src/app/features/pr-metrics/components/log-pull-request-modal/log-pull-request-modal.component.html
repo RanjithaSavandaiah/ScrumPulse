@@ -1,0 +1,89 @@
+<div class="modal-backdrop">
+  <div class="glass-panel modal-content animate-fade-in">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title">
+          <app-icon name="git-pull-request" [size]="22" color="var(--primary-text)" />
+          Log pull request
+        </h3>
+        <p class="modal-subtitle">What came out of the review</p>
+      </div>
+      <button (click)="close.emit()" class="close-btn">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="split-controls">
+        <div class="control-col">
+          <label for="prAuthorSelect" class="input-label">PR Author (Developer)</label>
+          <select id="prAuthorSelect" [formField]="fields.authorId" class="interactive-input">
+            @for (member of members(); track member.id) {
+              <option [value]="member.id">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
+            }
+          </select>
+        </div>
+
+        <div class="control-col">
+          <label for="prSprintModalSelect" class="input-label">Sprint Board</label>
+          <select id="prSprintModalSelect" [formField]="fields.sprintId" class="interactive-input">
+            <option value="">Unassigned Sprint</option>
+            @for (sprint of sprints(); track sprint.id) {
+              <option [value]="sprint.id">{{ sprint.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="prNumberInput" class="input-label">Pull request number</label>
+        <input id="prNumberInput" [formField]="fields.prNumber" placeholder="e.g. PR-713" class="interactive-input" />
+      </div>
+
+      <div class="form-group">
+        <label for="prTitleInput" class="input-label">Title</label>
+        <input id="prTitleInput" [formField]="fields.prTitle" placeholder="e.g. Implement Webhook Retries & Idempotency Key" class="interactive-input" />
+      </div>
+
+      <div class="split-controls">
+        <div class="control-col">
+          <label for="prTotalCommentsInput" class="input-label">Comments</label>
+          <input id="prTotalCommentsInput" type="number" [formField]="fields.totalCommentsCount" class="interactive-input" />
+        </div>
+
+        <div class="control-col">
+          <label for="prActionableCommentsInput" class="input-label">Actionable comments</label>
+          <input id="prActionableCommentsInput" type="number" [formField]="fields.actionableCommentsCount" class="interactive-input" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="prReviewSummaryTextarea" class="input-label">Summary</label>
+        <textarea
+          id="prReviewSummaryTextarea"
+          [formField]="fields.reviewSummary"
+          placeholder="e.g. Database call moved out of the loop"
+          class="interactive-input"
+          rows="2"
+        ></textarea>
+      </div>
+
+      <div class="split-controls">
+        <div class="control-col">
+          <label for="prReviewStatusSelect" class="input-label">PR Status</label>
+          <select id="prReviewStatusSelect" [formField]="fields.reviewStatus" class="interactive-input">
+            <option value="Approved">Approved</option>
+            <option value="Merged">Merged</option>
+            <option value="ChangesRequested">Changes Requested</option>
+            <option value="InReview">In Review</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button (click)="close.emit()" class="btn-secondary">Cancel</button>
+      <button (click)="onSubmit()" [disabled]="fields().invalid() || isSubmitting()" class="btn-primary btn-save btn-save-pr">
+        <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" /> {{ isSubmitting() ? 'Saving...' : 'Save pull request' }}
+      </button>
+    </div>
+  </div>
+</div>

@@ -31,27 +31,27 @@ describe('SmPinModalComponent', () => {
 
   it('should create the component', () => {
     expect(component).toBeTruthy();
-    expect(component.pin).toBe('');
+    expect(component.pin()).toBe('');
   });
 
   it('should append digits up to 4 digits and support backspace and clear', () => {
     component.appendDigit(1);
     component.appendDigit('2');
     component.appendDigit(3);
-    expect(component.pin).toBe('123');
+    expect(component.pin()).toBe('123');
 
     component.backspace();
-    expect(component.pin).toBe('12');
+    expect(component.pin()).toBe('12');
 
     component.clear();
-    expect(component.pin).toBe('');
+    expect(component.pin()).toBe('');
   });
 
   it('should emit authenticated event on successful PIN verification', () => {
     spyOn(stateService, 'verifyAndUnlockSm').and.returnValue(of(true));
     spyOn(component.authenticated, 'emit');
 
-    component.pin = '1234';
+    component.pin.set('1234');
     component.submitPin();
 
     expect(stateService.verifyAndUnlockSm).toHaveBeenCalledWith('1234');
@@ -61,11 +61,11 @@ describe('SmPinModalComponent', () => {
   it('should show error message and clear pin on incorrect PIN', () => {
     spyOn(stateService, 'verifyAndUnlockSm').and.returnValue(of(false));
 
-    component.pin = '9999';
+    component.pin.set('9999');
     component.submitPin();
 
-    expect(component.errorMessage()).toContain('Incorrect Security PIN');
-    expect(component.pin).toBe('');
+    expect(component.errorMessage()).toContain('That PIN is not correct');
+    expect(component.pin()).toBe('');
   });
 
   it('should emit cancelled event on cancel or Escape key', () => {

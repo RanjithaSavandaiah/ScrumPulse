@@ -9,41 +9,29 @@ public class TeamLeaveConfiguration : IEntityTypeConfiguration<TeamLeave>
 {
     public void Configure(EntityTypeBuilder<TeamLeave> builder)
     {
-        builder.HasKey(l => l.Id);
+        builder.HasKey(leave => leave.Id);
 
-        builder.HasOne(l => l.TeamMember)
+        builder.HasOne(leave => leave.TeamMember)
             .WithMany()
-            .HasForeignKey(l => l.TeamMemberId)
+            .HasForeignKey(leave => leave.TeamMemberId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Performance & Capacity Calculation Indexes
-        builder.HasIndex(l => new { l.TeamMemberId, l.StartDate, l.EndDate });
-        builder.HasIndex(l => new { l.IsApproved, l.StartDate, l.EndDate });
-        builder.Ignore(l => l.TotalDays);
+        builder.HasIndex(leave => new { leave.TeamMemberId, leave.StartDate, leave.EndDate });
+        builder.HasIndex(leave => new { leave.IsApproved, leave.StartDate, leave.EndDate });
+        builder.Ignore(leave => leave.TotalDays);
 
-        // Map enum properties to text columns with bidirectional int/string parsing
-        builder.Property(l => l.LeaveType)
+        builder.Property(leave => leave.LeaveType)
             .HasConversion(
-                v => v.ToString(),
-                v => ParseLeaveCategory(v));
+                category => category.ToString(),
+                value => Parse(value, LeaveCategory.PrivilegeLeave));
 
-        builder.Property(l => l.LeaveSlot)
+        builder.Property(leave => leave.LeaveSlot)
             .HasConversion(
-                v => v.ToString(),
-                v => ParseLeaveSlotType(v));
+                slot => slot.ToString(),
+                value => Parse(value, LeaveSlotType.FullDay));
     }
 
-    private static LeaveCategory ParseLeaveCategory(string v)
-    {
-        if (int.TryParse(v, out var n) && Enum.IsDefined(typeof(LeaveCategory), n)) return (LeaveCategory)n;
-        if (Enum.TryParse<LeaveCategory>(v, true, out var res)) return res;
-        return LeaveCategory.PrivilegeLeave;
-    }
-
-    private static LeaveSlotType ParseLeaveSlotType(string v)
-    {
-        if (int.TryParse(v, out var n) && Enum.IsDefined(typeof(LeaveSlotType), n)) return (LeaveSlotType)n;
-        if (Enum.TryParse<LeaveSlotType>(v, true, out var res)) return res;
-        return LeaveSlotType.FullDay;
-    }
+    // Older rows contain the number.
+    private static TEnum Parse<TEnum>(string stored, TEnum fallback) where TEnum : struct, Enum =>
+        Enum.TryParse<TEnum>(stored, ignoreCase: true, out var value) && Enum.IsDefined(value) ? value : fallback;
 }

@@ -54,9 +54,9 @@ describe('BlockersEffects', () => {
       done();
     });
 
-    const req = httpMock.expectOne('/api/blockers');
-    expect(req.request.method).toBe('GET');
-    req.flush(mockBlockers);
+    const request = httpMock.expectOne('/api/blockers');
+    expect(request.request.method).toBe('GET');
+    request.flush(mockBlockers);
   });
 
   it('createBlocker$ should dispatch createBlockerSuccess on HTTP POST', (done) => {
@@ -74,16 +74,16 @@ describe('BlockersEffects', () => {
       isSlaBreached: false
     };
 
-    actions$ = of(BlockerActions.createBlocker({ blocker: newBlocker }));
+    actions$ = of(BlockerActions.createBlocker({ blocker: newBlocker as never }));
 
     effects.createBlocker$.subscribe(action => {
       expect(action).toEqual(BlockerActions.createBlockerSuccess({ blocker: newBlocker }));
       done();
     });
 
-    const req = httpMock.expectOne('/api/blockers');
-    expect(req.request.method).toBe('POST');
-    req.flush(newBlocker);
+    const request = httpMock.expectOne('/api/blockers');
+    expect(request.request.method).toBe('POST');
+    request.flush(newBlocker);
   });
 
   it('resolveBlocker$ should dispatch resolveBlockerSuccess on HTTP POST /resolve', (done) => {
@@ -109,9 +109,9 @@ describe('BlockersEffects', () => {
       done();
     });
 
-    const req = httpMock.expectOne('/api/blockers/blocker-1/resolve');
-    expect(req.request.method).toBe('POST');
-    req.flush(resolvedBlocker);
+    const request = httpMock.expectOne('/api/blockers/blocker-1/resolve');
+    expect(request.request.method).toBe('POST');
+    request.flush(resolvedBlocker);
   });
 
   it('deleteBlocker$ should dispatch deleteBlockerSuccess on HTTP DELETE', (done) => {
@@ -124,8 +124,8 @@ describe('BlockersEffects', () => {
       done();
     });
 
-    const req = httpMock.expectOne(`/api/blockers/${blockerId}`);
-    expect(req.request.method).toBe('DELETE');
-    req.flush({});
+    const request = httpMock.expectOne(`/api/blockers/${blockerId}`);
+    expect(request.request.method).toBe('DELETE');
+    request.flush({});
   });
 });

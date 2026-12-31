@@ -1,6 +1,7 @@
 namespace ScrumPulse.Application.DTOs;
 
 using System.ComponentModel.DataAnnotations;
+using ScrumPulse.Application.Common.Validation;
 using ScrumPulse.Domain.Enums;
 
 public record WorkItemDto(
@@ -45,7 +46,10 @@ public record WorkItemDto(
     double? TotalCycleTimeHours,
     double? EstimatedHours = null,
     double DaysInCurrentStatus = 0,
-    Dictionary<string, bool>? QualityGateResults = null
+    Dictionary<string, bool>? QualityGateResults = null,
+    string? ParentKey = null,
+    string? BoardState = null,
+    string? ExternalUrl = null
 );
 
 public record CreateWorkItemRequest(
@@ -57,10 +61,11 @@ public record CreateWorkItemRequest(
     Guid? AssigneeId = null,
     Guid? SprintId = null,
     [StringLength(50)] string? PrNumber = null,
-    [StringLength(500)] string? PrUrl = null,
+    [StringLength(500)][WebLink] string? PrUrl = null,
     [StringLength(100)] string? PrBranch = null,
     [StringLength(100)] string? TargetBranch = null,
-    [Range(0, 1000)] double? EstimatedHours = null
+    [Range(0, 1000)] double? EstimatedHours = null,
+    [StringLength(64)] string? ParentKey = null
 );
 
 public record UpdateWorkItemRequest(
@@ -72,17 +77,18 @@ public record UpdateWorkItemRequest(
     Guid? AssigneeId = null,
     Guid? SprintId = null,
     [StringLength(50)] string? PrNumber = null,
-    [StringLength(500)] string? PrUrl = null,
+    [StringLength(500)][WebLink] string? PrUrl = null,
     [StringLength(100)] string? PrBranch = null,
     [StringLength(100)] string? TargetBranch = null,
-    [Range(0, 1000)] double? EstimatedHours = null
+    [Range(0, 1000)] double? EstimatedHours = null,
+    [StringLength(64)] string? ParentKey = null
 );
 
 public record AdvanceStageRequest(
     WorkItemStatus TargetStatus,
     DateTime? CustomTimestampUtc = null,
     [StringLength(50)] string? PrNumber = null,
-    [StringLength(500)] string? PrUrl = null,
+    [StringLength(500)][WebLink] string? PrUrl = null,
     Guid? ReviewerId = null
 );
 

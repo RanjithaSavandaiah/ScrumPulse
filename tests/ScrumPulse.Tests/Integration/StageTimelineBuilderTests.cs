@@ -4,15 +4,6 @@ using ScrumPulse.Application.Integration;
 using ScrumPulse.Domain.Enums;
 using Xunit;
 
-/// <summary>
-/// Covers the translation from a board's revision history into stage timestamps.
-/// </summary>
-/// <remarks>
-/// These figures feed the cycle-time and review-latency numbers shown to delivery leads, so
-/// an error here is not a cosmetic bug: it produces a confident, wrong answer to "where is
-/// the time going". The cases below are the ones where a plausible implementation goes
-/// quietly wrong.
-/// </remarks>
 public class StageTimelineBuilderTests
 {
     private static readonly DateTime SprintStart = new(2026, 9, 1, 9, 0, 0, DateTimeKind.Utc);
@@ -48,9 +39,6 @@ public class StageTimelineBuilderTests
     [Fact]
     public void Build_KeepsTheFirstEntryIntoAStage_WhenWorkIsSentBack()
     {
-        // The case that decides whether the metric is honest. An item rejected at review and
-        // resubmitted has genuinely been in review since the first submission. Recording the
-        // later entry would report a flattering few hours instead of the real two days.
         var timeline = StageTimelineBuilder.Build(
             [
                 Change("Active", 1),
@@ -127,8 +115,7 @@ public class StageTimelineBuilderTests
     [Fact]
     public void Build_MatchesBoardStatesCaseInsensitively()
     {
-        // Process templates and manual edits vary the casing; a case-sensitive match would
-        // silently drop the transition and leave the stage null.
+        // The casing differs between templates.
         var timeline = StageTimelineBuilder.Build(
             [Change("active", 2), Change("CODE REVIEW", 9)],
             DefaultMapping());

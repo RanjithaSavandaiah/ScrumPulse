@@ -1,11 +1,9 @@
 namespace ScrumPulse.Tests.AI;
 
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using ScrumPulse.AI.Configuration;
 using ScrumPulse.AI.Services;
+using ScrumPulse.AI.Strategies;
 using ScrumPulse.Application.DTOs;
-using ScrumPulse.Domain.Enums;
 using ScrumPulse.Infrastructure.Persistence;
 using ScrumPulse.Infrastructure.Services;
 using Xunit;
@@ -18,24 +16,23 @@ public class MicrosoftAgentServiceTests
             .UseInMemoryDatabase(databaseName: $"ScrumPulse_AiTestDb_{Guid.NewGuid()}")
             .Options;
 
-        var db = new AppDbContext(options);
+        var dbContext = new AppDbContext(options);
         var store = new MemoryIdempotencyStore();
-        var config = new AgentConfiguration();
-        var aiService = AiTestHarness.CreateService(db, store);
-        return (db, aiService);
+        var aiService = AiTestHarness.CreateService(dbContext, store);
+        return (dbContext, aiService);
     }
 
     [Fact]
     public async Task AnalyzeIndividualPerformanceAsync_ReturnsSynthesizedRecommendations()
     {
-        var (db, aiService) = CreateTestService();
-        using (db)
+        var (dbContext, aiService) = CreateTestService();
+        using (dbContext)
         {
             var memberId = Guid.NewGuid();
             var result = await aiService.GenerateIndividualCoachingAsync(memberId);
 
             Assert.NotNull(result);
-            Assert.Contains("Coaching Plan", result.Title);
+            Assert.Equal("this engineer", result.Title);
             Assert.NotEmpty(result.Summary);
             Assert.NotEmpty(result.KeyFindings);
             Assert.NotEmpty(result.ActionableRecommendations);
@@ -46,14 +43,14 @@ public class MicrosoftAgentServiceTests
     [Fact]
     public async Task AnalyzeProjectRisksAsync_ReturnsRiskRadarInsights()
     {
-        var (db, aiService) = CreateTestService();
-        using (db)
+        var (dbContext, aiService) = CreateTestService();
+        using (dbContext)
         {
             var sprintId = Guid.NewGuid();
             var result = await aiService.GenerateProjectSprintInsightsAsync(sprintId);
 
             Assert.NotNull(result);
-            Assert.Contains("Sprint Risk", result.Title);
+            Assert.Equal("the current sprint", result.Title);
             Assert.NotEmpty(result.Summary);
             Assert.NotEmpty(result.KeyFindings);
             Assert.NotEmpty(result.ActionableRecommendations);
@@ -63,15 +60,14 @@ public class MicrosoftAgentServiceTests
     [Fact]
     public async Task AnalyzeCompanyStrategicCollaborationAsync_WhenEmpty_ReturnsNoDataToAnalyze()
     {
-        var (db, aiService) = CreateTestService();
-        using (db)
+        var (dbContext, aiService) = CreateTestService();
+        using (dbContext)
         {
             var result = await aiService.GenerateCompanyStrategicInsightsAsync();
 
             Assert.NotNull(result);
-            Assert.Contains("Strategic", result.Title);
-            Assert.Equal("No Data (Telemetry Pending)", result.RiskLevel);
-            Assert.Contains(result.KeyFindings, f => f.Contains("NO DATA TO ANALYZE"));
+            Assert.Equal("All sprints", result.Title);
+            Assert.Equal(IInsightGenerator.NoData, result.RiskLevel);
             Assert.NotEmpty(result.ActionableRecommendations);
         }
     }
@@ -79,8 +75,8 @@ public class MicrosoftAgentServiceTests
     [Fact]
     public async Task AnalyzeCompanyStrategicCollaborationAsync_WithData_ComputesFactualMetrics()
     {
-        var (db, aiService) = CreateTestService();
-        using (db)
+        var (dbContext, aiService) = CreateTestService();
+        using (dbContext)
         {
             var sprint = new ScrumPulse.Domain.Entities.Sprint
             {
@@ -90,7 +86,7 @@ public class MicrosoftAgentServiceTests
                 EndDate = DateTime.UtcNow.AddDays(-1),
                 IsActive = false
             };
-            db.Sprints.Add(sprint);
+            dbContext.Sprints.Add(sprint);
 
             var item = new ScrumPulse.Domain.Entities.WorkItem
             {
@@ -100,15 +96,15 @@ public class MicrosoftAgentServiceTests
                 StoryPoints = 8,
                 Status = ScrumPulse.Domain.Enums.WorkItemStatus.Done
             };
-            db.WorkItems.Add(item);
-            await db.SaveChangesAsync();
+            dbContext.WorkItems.Add(item);
+            await dbContext.SaveChangesAsync();
 
             var result = await aiService.GenerateCompanyStrategicInsightsAsync();
 
             Assert.NotNull(result);
-            Assert.DoesNotContain("No Data", result.RiskLevel);
-            Assert.Contains(result.KeyFindings, f => f.Contains("8 story points"));
-            Assert.DoesNotContain(result.KeyFindings, f => f.Contains("18% over the past 3 sprints"));
+            Assert.NotEqual(IInsightGenerator.NoData, result.RiskLevel);
+            Assert.Contains(result.KeyFindings, finding => finding.Contains("8 story points"));
+            Assert.DoesNotContain(result.KeyFindings, finding => finding.Contains("18% over the past 3 sprints"));
         }
     }
 
@@ -120,8 +116,8 @@ public class MicrosoftAgentServiceTests
     [InlineData("ClientStakeholder", "What is our offshore delivery predictability?")]
     public async Task AskAgileCopilotAsync_ProvidesTailoredContextualAnswersForDifferentRoles(string role, string prompt)
     {
-        var (db, aiService) = CreateTestService();
-        using (db)
+        var (dbContext, aiService) = CreateTestService();
+        using (dbContext)
         {
             var response = await aiService.ProcessCopilotChatAsync(new CopilotChatRequest(prompt, role));
 

@@ -30,7 +30,7 @@ describe('Core Pipes', () => {
     it('should remove parenthetical role tags', () => {
       expect(pipe.transform('Priya Sharma (Developer)')).toBe('Priya Sharma');
       expect(pipe.transform('Alex Morgan (QA)')).toBe('Alex Morgan');
-      expect(pipe.transform('Kaushik')).toBe('Kaushik');
+      expect(pipe.transform('Karin')).toBe('Karin');
       expect(pipe.transform(null)).toBe('');
       expect(pipe.transform(undefined)).toBe('');
     });
@@ -46,7 +46,7 @@ describe('Core Pipes', () => {
     it('should generate 2-letter uppercase initials', () => {
       expect(pipe.transform('Priya Sharma')).toBe('PS');
       expect(pipe.transform('Alex Morgan (QA)')).toBe('AM');
-      expect(pipe.transform('Kaushik')).toBe('KA');
+      expect(pipe.transform('Karin')).toBe('KA');
       expect(pipe.transform(null)).toBe('??');
       expect(pipe.transform('')).toBe('??');
     });

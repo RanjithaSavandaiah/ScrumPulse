@@ -3,49 +3,33 @@ namespace ScrumPulse.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.RateLimiting;
 using ScrumPulse.Api.Filters;
 using ScrumPulse.Application.CQRS;
 using ScrumPulse.Application.CQRS.Teams;
 using ScrumPulse.Application.Common.Interfaces;
+using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Application.DTOs;
 
-/// <summary>
-/// Multi team tenant management controller enabling squad onboarding,
-/// discovery, and context switching across an enterprise.
-/// </summary>
-public class TeamsController : BaseApiController
+public class TeamsController(IMediator mediator, IIdempotencyStore idempotencyStore) : BaseApiController
 {
-    private readonly IMediator _mediator;
-    private readonly IIdempotencyStore? _idempotencyStore;
-
-    [ActivatorUtilitiesConstructor]
-    public TeamsController(IMediator mediator, IIdempotencyStore? idempotencyStore = null)
-    {
-        _mediator = mediator;
-        _idempotencyStore = idempotencyStore;
-    }
-
-    /// <summary>Testing constructor providing backward compatibility for direct DbContext tests.</summary>
-    public TeamsController(IAppDbContext db, IIdempotencyStore? idempotencyStore = null)
-        : this(CreateMediatorForTesting(db), idempotencyStore)
-    {
-    }
-
+    /// <summary>Anonymous, because the app asks before anyone has signed in. Strangers get an empty list.</summary>
     [AllowAnonymous]
     [HttpGet]
     [OutputCache(NoStore = true)]
     [ProducesResponseType(typeof(IEnumerable<TeamDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<IEnumerable<TeamDto>>> GetAll(CancellationToken ct = default) =>
-        Ok(await _mediator.QueryAsync(new GetTeamsQuery(), ct));
+    public async Task<ActionResult<IEnumerable<TeamDto>>> GetAll(CancellationToken cancellationToken = default) =>
+        User.GetTeamSession() is null
+            ? Ok(Array.Empty<TeamDto>())
+            : Ok((await mediator.QueryAsync(new GetTeamsQuery(), cancellationToken)).Select(HideJoinCodeFromOutsiders));
 
-    [AllowAnonymous]
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(TeamDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<TeamDto>> GetById(Guid id, CancellationToken ct = default)
+    public async Task<ActionResult<TeamDto>> GetById(Guid id, CancellationToken cancellationToken = default)
     {
-        var team = await _mediator.QueryAsync(new GetTeamByIdQuery(id), ct);
-        return team != null ? Ok(team) : NotFound();
+        var team = await mediator.QueryAsync(new GetTeamByIdQuery(id), cancellationToken);
+        return team != null ? Ok(HideJoinCodeFromOutsiders(team)) : NotFound();
     }
 
     [HttpPost]
@@ -58,52 +42,58 @@ public class TeamsController : BaseApiController
     public async Task<ActionResult<TeamDto>> Create(
         [FromBody] CreateTeamRequest request,
         [FromHeader(Name = "X-Idempotency-Key")] string? idempotencyKey = null,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        if (!string.IsNullOrWhiteSpace(idempotencyKey) && _idempotencyStore != null)
+        idempotencyKey = User.OwnRequestKey("Team", idempotencyKey);
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            var cached = await _idempotencyStore.GetResponseAsync<TeamDto>(idempotencyKey, ct);
+            var cached = await idempotencyStore.GetResponseAsync<TeamDto>(idempotencyKey, cancellationToken);
             if (cached != null) return Ok(cached);
         }
 
-        var result = await _mediator.SendAsync(new CreateTeamCommand(request), ct);
-        if (result.IsFailure)
+        var result = await mediator.SendAsync(new CreateTeamCommand(request), cancellationToken);
+        if (result is not TeamDto team)
         {
-            if (result.ErrorCode == "CONFLICT")
-                return Conflict(new { error = result.Error });
-
-            return BadRequest(new { error = result.Error });
+            return Answer(result);
         }
 
-        var dto = result.Value!;
-        if (!string.IsNullOrWhiteSpace(idempotencyKey) && _idempotencyStore != null)
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
         {
-            await _idempotencyStore.SaveResponseAsync(idempotencyKey, dto, null, ct);
+            await idempotencyStore.SaveResponseAsync(idempotencyKey, team, null, cancellationToken);
         }
 
-        return CreatedAtAction(nameof(GetById), new { id = dto.Id }, dto);
+        return CreatedAtAction(nameof(GetById), new { id = team.Id }, team);
     }
 
     [HttpPost("join")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(TeamDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<TeamDto>> Join([FromBody] JoinTeamRequest request, CancellationToken ct = default)
+    public async Task<ActionResult<TeamDto>> Join([FromBody] JoinTeamRequest request, CancellationToken cancellationToken = default)
     {
-        var result = await _mediator.SendAsync(new JoinTeamCommand(request), ct);
-        if (result.IsFailure)
-        {
-            return NotFound(new { error = result.Error });
-        }
-
-        return Ok(result.Value);
+        return Answer(await mediator.SendAsync(new JoinTeamCommand(request), cancellationToken));
     }
 
     [HttpPut("{id:guid}")]
+    [RequireScrumMaster]
     [ProducesResponseType(typeof(TeamDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<TeamDto>> Update(Guid id, [FromBody] CreateTeamRequest request, CancellationToken ct = default)
+    public async Task<ActionResult<TeamDto>> Update(Guid id, [FromBody] CreateTeamRequest request, CancellationToken cancellationToken = default)
     {
-        var team = await _mediator.SendAsync(new UpdateTeamCommand(id, request), ct);
+        var team = await mediator.SendAsync(new UpdateTeamCommand(id, request), cancellationToken);
+        return team != null ? Ok(HideJoinCodeFromOutsiders(team)) : NotFound();
+    }
+
+    /// <summary>Replaces the squad's join code. People already in the squad stay signed in.</summary>
+    [HttpPost("{id:guid}/join-code")]
+    [RequireScrumMaster]
+    [ProducesResponseType(typeof(TeamDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TeamDto>> ChangeJoinCode(Guid id, CancellationToken cancellationToken = default)
+    {
+        var team = await mediator.SendAsync(new ChangeJoinCodeCommand(id), cancellationToken);
         return team != null ? Ok(team) : NotFound();
     }
 
@@ -116,41 +106,24 @@ public class TeamsController : BaseApiController
     public async Task<ActionResult<TeamDto>> ConfigureQualityGates(
         Guid id,
         [FromBody] ConfigureTeamGatesRequest request,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        var result = await _mediator.SendAsync(new ConfigureQualityGatesCommand(id, request), ct);
-        if (result.IsFailure)
-        {
-            return result.ErrorCode switch
-            {
-                "BAD_REQUEST" => BadRequest(new { error = result.Error }),
-                "NOT_FOUND" => NotFound(),
-                _ => BadRequest(new { error = result.Error })
-            };
-        }
-
-        return Ok(result.Value);
+        return Answer(await mediator.SendAsync(new ConfigureQualityGatesCommand(id, request), cancellationToken));
     }
 
     [HttpGet("{id:guid}/quality-gates")]
     [ProducesResponseType(typeof(ConfigureTeamGatesRequest), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ConfigureTeamGatesRequest>> GetQualityGates(Guid id, CancellationToken ct = default)
+    public async Task<ActionResult<ConfigureTeamGatesRequest>> GetQualityGates(Guid id, CancellationToken cancellationToken = default)
     {
-        var gates = await _mediator.QueryAsync(new GetQualityGatesQuery(id), ct);
+        var gates = await mediator.QueryAsync(new GetQualityGatesQuery(id), cancellationToken);
         return gates != null ? Ok(gates) : NotFound();
     }
 
-    private static IMediator CreateMediatorForTesting(IAppDbContext db)
+    /// <summary>Only members and privileged roles may see the join code.</summary>
+    private TeamDto HideJoinCodeFromOutsiders(TeamDto team)
     {
-        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-        services.AddSingleton<IQueryHandler<GetTeamsQuery, IEnumerable<TeamDto>>>(new GetTeamsQueryHandler(db));
-        services.AddSingleton<IQueryHandler<GetTeamByIdQuery, TeamDto?>>(new GetTeamByIdQueryHandler(db));
-        services.AddSingleton<IQueryHandler<GetQualityGatesQuery, ConfigureTeamGatesRequest?>>(new GetQualityGatesQueryHandler(db));
-        services.AddSingleton<ICommandHandler<CreateTeamCommand, Domain.Common.Result<TeamDto>>>(new CreateTeamCommandHandler(db));
-        services.AddSingleton<ICommandHandler<JoinTeamCommand, Domain.Common.Result<TeamDto>>>(new JoinTeamCommandHandler(db));
-        services.AddSingleton<ICommandHandler<UpdateTeamCommand, TeamDto?>>(new UpdateTeamCommandHandler(db));
-        services.AddSingleton<ICommandHandler<ConfigureQualityGatesCommand, Domain.Common.Result<TeamDto>>>(new ConfigureQualityGatesCommandHandler(db));
-        return new ScrumPulse.Infrastructure.Services.AppMediator(services.BuildServiceProvider());
+        var mayShareCode = User.GetTeamSession() is { } session && (session.IsPrivileged || session.TeamId == team.Id);
+        return mayShareCode ? team : team with { JoinCode = string.Empty };
     }
 }

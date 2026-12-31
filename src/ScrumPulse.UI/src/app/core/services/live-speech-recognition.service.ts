@@ -1,6 +1,6 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, computed, inject, signal, Service } from '@angular/core';
 
-/** Local declaration: TypeScript's DOM library still ships no Web Speech API types. */
+/** Not in the DOM types of TypeScript. */
 interface SpeechRecognitionLike {
   continuous: boolean;
   interimResults: boolean;
@@ -26,27 +26,18 @@ interface SpeechRecognitionResultEventLike {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
 /**
- * Live speech to text for the user's own voice, streaming results as the words are spoken and
- * costing no transcription quota.
- *
- * Only the microphone is heard, so meeting capture keeps its recorded path. Chrome also sends
- * the audio to Google's servers, so this runs for the user's own voice after an explicit click
- * and never for a colleague's; see the README privacy notes. Falls back to recorded chunks
- * where {@link isSupported} is false.
+ * Speech recognition of the browser. Chrome sends the audio to Google, so it is only used for the voice of the
+ * user.
  */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class LiveSpeechRecognitionService {
-  /**
-   * Chrome ends a session on a long pause even with `continuous` set, so sessions are
-   * restarted until this much silence has passed. A pause to think survives; walking away does
-   * not.
-   */
+  /** Chrome stops after a pause, so recognition is restarted until it has been silent for this long. */
   private static readonly SilenceTimeoutMs = 60_000;
 
   private recogniser: SpeechRecognitionLike | null = null;
   private lastResultAtMs = 0;
 
-  /** Lets the `onend` restart tell a requested stop from one the browser decided on. */
+  /** Whether the user stopped it, or the browser did. */
   private isStopping = false;
 
   private readonly listeningSignal = signal(false);
@@ -56,10 +47,7 @@ export class LiveSpeechRecognitionService {
   readonly isListening = this.listeningSignal.asReadonly();
   readonly errorMessage = this.errorMessageSignal.asReadonly();
 
-  /**
-   * Uncommitted text, for the capture bar to show as a hint. Writing it into the field would
-   * make it flicker between guesses as the recogniser revises.
-   */
+  /** Not final yet, so it is shown in the bar and not in the field. */
   readonly interimText = this.interimTextSignal.asReadonly();
 
   private onFinalText: ((text: string) => void) | null = null;
@@ -70,10 +58,7 @@ export class LiveSpeechRecognitionService {
     inject(DestroyRef).onDestroy(() => this.release());
   }
 
-  /**
-   * @param onFinalText Receives finalised text only; interim guesses go to {@link interimText},
-   * so the caller is never handed a phrase that later changes.
-   */
+  /** @param onFinalText Gets text that no longer changes. */
   start(onFinalText: (text: string) => void): boolean {
     const RecogniserConstructor = LiveSpeechRecognitionService.resolveConstructor();
 
@@ -106,7 +91,7 @@ export class LiveSpeechRecognitionService {
     try {
       recogniser.start();
     } catch {
-      // Already running, usually a previous session still tearing down. It does the job.
+      // Already running.
       return true;
     }
 
@@ -133,7 +118,7 @@ export class LiveSpeechRecognitionService {
 
     let interim = '';
 
-    // From `resultIndex` onward only; reading from zero re-delivers the whole session.
+    // Earlier results were delivered before.
     for (let index = event.resultIndex; index < event.results.length; index += 1) {
       const result = event.results[index];
       const transcript = result[0]?.transcript ?? '';
@@ -153,8 +138,7 @@ export class LiveSpeechRecognitionService {
   }
 
   private handleError(error: string): void {
-    // Chrome reports a pause in speech as an error and ends the session; the restart in
-    // handleEnd covers it, and a red banner for someone who stopped to think does not.
+    // A pause is not an error, handleEnd restarts it.
     if (error === 'no-speech' || error === 'aborted') {
       return;
     }
@@ -169,7 +153,6 @@ export class LiveSpeechRecognitionService {
     this.release();
   }
 
-  /** Restarts a session the browser closed on its own, bounded by the silence window. */
   private handleEnd(): void {
     if (this.isStopping || !this.recogniser) {
       this.listeningSignal.set(false);
@@ -186,7 +169,6 @@ export class LiveSpeechRecognitionService {
     try {
       this.recogniser.start();
     } catch {
-      // Unrevivable, so settle into stopped rather than claiming to listen.
       this.release();
     }
   }
@@ -202,7 +184,7 @@ export class LiveSpeechRecognitionService {
       try {
         recogniser.abort();
       } catch {
-        // Already finished; the microphone is released either way.
+        // Already stopped.
       }
 
       this.recogniser = null;
@@ -212,7 +194,6 @@ export class LiveSpeechRecognitionService {
     this.interimTextSignal.set('');
   }
 
-  /** Chrome and Edge expose this prefixed; the unprefixed name is the eventual standard. */
   private static resolveConstructor(): SpeechRecognitionConstructor | null {
     if (typeof window === 'undefined') {
       return null;
@@ -226,7 +207,6 @@ export class LiveSpeechRecognitionService {
     return candidate.SpeechRecognition ?? candidate.webkitSpeechRecognition ?? null;
   }
 
-  /** Follows the browser, so a distributed squad is not forced into one accent model. */
   private static resolveLanguage(): string {
     return typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en-US';
   }

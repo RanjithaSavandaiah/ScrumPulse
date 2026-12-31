@@ -1,14 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { FormsModule } from '@angular/forms';
+import { FormField, form } from '@angular/forms/signals';
 import { PersistSelectionDirective } from './persist-selection.directive';
 
 /** Host whose options arrive after first render, as they do from an HTTP response. */
 @Component({
-  standalone: true,
-  imports: [FormsModule, PersistSelectionDirective],
+  imports: [FormField, PersistSelectionDirective],
   template: `
-    <select [(ngModel)]="selected" name="sprint" persistSelection="spec.sprint">
+    <select [formField]="field" persistSelection="spec.sprint">
       <option value="ALL">All</option>
       @for (option of options(); track option) {
         <option [value]="option">{{ option }}</option>
@@ -17,7 +16,8 @@ import { PersistSelectionDirective } from './persist-selection.directive';
   `
 })
 class HostComponent {
-  selected = 'ALL';
+  readonly selected = signal('ALL');
+  readonly field = form(this.selected);
   readonly options = signal<string[]>([]);
 }
 
@@ -27,6 +27,12 @@ describe('PersistSelectionDirective', () => {
 
   function selectElement(): HTMLSelectElement {
     return fixture.nativeElement.querySelector('select');
+  }
+
+  /** What the browser sends when somebody picks an option. */
+  function choose(select: HTMLSelectElement): void {
+    select.dispatchEvent(new Event('input'));
+    select.dispatchEvent(new Event('change'));
   }
 
   async function createHost(): Promise<void> {
@@ -49,7 +55,7 @@ describe('PersistSelectionDirective', () => {
 
     const select = selectElement();
     select.value = 'sprint-14';
-    select.dispatchEvent(new Event('change'));
+    choose(select);
 
     expect(localStorage.getItem(storageKey)).toBe('sprint-14');
   });
@@ -66,8 +72,7 @@ describe('PersistSelectionDirective', () => {
   });
 
   it('waits for options that load after the first render', async () => {
-    // The case that makes this directive non-trivial: on first paint the select holds only
-    // "All", so the stored value matches nothing and a naive implementation gives up.
+    // At first the select only has "All", so the stored value does not match yet.
     localStorage.setItem(storageKey, 'sprint-22');
 
     await createHost();
@@ -81,8 +86,6 @@ describe('PersistSelectionDirective', () => {
   });
 
   it('leaves the dropdown alone when the stored value no longer exists', async () => {
-    // A deleted sprint must not blank the control: assigning an absent value to a select
-    // clears it, which looks exactly like the bug this directive fixes.
     localStorage.setItem(storageKey, 'sprint-deleted');
 
     await createHost();
@@ -94,8 +97,6 @@ describe('PersistSelectionDirective', () => {
   });
 
   it('writes the restored value through the form control', async () => {
-    // Setting only the DOM value would leave ngModel out of step, so the component would
-    // filter by one sprint while the dropdown displayed another.
     localStorage.setItem(storageKey, 'sprint-14');
 
     await createHost();
@@ -103,7 +104,7 @@ describe('PersistSelectionDirective', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(fixture.componentInstance.selected).toBe('sprint-14');
+    expect(fixture.componentInstance.selected()).toBe('sprint-14');
   });
 
   it('does not override a choice the user makes after restoring', async () => {
@@ -116,7 +117,7 @@ describe('PersistSelectionDirective', () => {
 
     const select = selectElement();
     select.value = 'sprint-15';
-    select.dispatchEvent(new Event('change'));
+    choose(select);
 
     // Adding further options must not drag the selection back to the stored value.
     fixture.componentInstance.options.set(['sprint-14', 'sprint-15', 'sprint-16']);
@@ -128,7 +129,7 @@ describe('PersistSelectionDirective', () => {
   });
 
   it('keeps working when local storage is unavailable', async () => {
-    // Private browsing and hardened enterprise policies make these throw.
+    // Storage can be blocked.
     spyOn(Storage.prototype, 'getItem').and.throwError('denied');
     spyOn(Storage.prototype, 'setItem').and.throwError('denied');
 
@@ -140,7 +141,7 @@ describe('PersistSelectionDirective', () => {
 
     expect(() => {
       select.value = 'sprint-14';
-      select.dispatchEvent(new Event('change'));
+      choose(select);
     }).not.toThrow();
   });
 });

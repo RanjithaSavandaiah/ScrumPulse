@@ -32,39 +32,39 @@ describe('GiveKudosModalComponent', () => {
   });
 
   it('should apply preset messages cleanly', () => {
-    component.kudos.message = component.presets[0];
-    expect(component.kudos.message).toBe(component.presets[0]);
+    component.fields.message().value.set(component.presets[0]);
+    expect(component.kudos().message).toBe(component.presets[0]);
   });
 
   it('should emit save when form is submitted with valid fields', () => {
     spyOn(component.save, 'emit');
 
-    component.kudos.senderId = 'm-1';
-    component.kudos.receiverId = 'm-2';
-    component.kudos.badge = 1;
-    component.kudos.message = 'Great work on the release';
+    component.fields.senderId().value.set('m-1');
+    component.fields.receiverId().value.set('m-2');
+    component.fields.badge().value.set('TeamPlayer');
+    component.fields.message().value.set('Great work on the release');
 
     component.onSubmit();
-    expect(component.save.emit).toHaveBeenCalledWith(component.kudos);
+    expect(component.save.emit).toHaveBeenCalledWith(component.kudos());
     expect(component.validationError()).toBeNull();
   });
 
   it('should validate mandatory fields on submit', () => {
     spyOn(component.save, 'emit');
 
-    component.kudos.senderId = '';
+    component.fields.senderId().value.set('');
     component.onSubmit();
     expect(component.validationError()).toBe('Please select who is giving kudos');
     expect(component.save.emit).not.toHaveBeenCalled();
 
-    component.kudos.senderId = 'm-1';
-    component.kudos.receiverId = '';
+    component.fields.senderId().value.set('m-1');
+    component.fields.receiverId().value.set('');
     component.onSubmit();
     expect(component.validationError()).toBe('Please select teammate to appreciate');
     expect(component.save.emit).not.toHaveBeenCalled();
 
-    component.kudos.receiverId = 'm-2';
-    component.kudos.message = '   ';
+    component.fields.receiverId().value.set('m-2');
+    component.fields.message().value.set('   ');
     component.onSubmit();
     expect(component.validationError()).toBe('Appreciation message is mandatory');
     expect(component.save.emit).not.toHaveBeenCalled();

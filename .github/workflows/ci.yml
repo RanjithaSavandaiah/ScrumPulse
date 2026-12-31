@@ -1,4 +1,4 @@
-name: CI/CD Pipeline
+name: CI
 
 on:
   push:
@@ -16,34 +16,45 @@ permissions:
 
 jobs:
   backend-quality-gate:
-    name: Backend Tests & Quality Gate
+    name: Backend
     runs-on: ubuntu-latest
     permissions:
       contents: read
 
     steps:
-      - name: Checkout Code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
-      - name: Restore Dependencies
+      - name: Restore
         run: dotnet restore ScrumPulse.slnx
 
-      - name: Build with Strict Warning-as-Error
+      - name: Build
         run: dotnet build ScrumPulse.slnx -c Release --no-restore /warnaserror
 
-      - name: Run Backend Unit & Integration Tests
-        run: dotnet test ScrumPulse.slnx -c Release --no-build --verbosity normal --logger "trx;LogFileName=test-results.trx"
+      - name: Check the code style
+        run: dotnet format style ScrumPulse.slnx --no-restore --severity info --verify-no-changes
 
-      - name: Verify Zero NuGet Vulnerabilities
-        run: dotnet list package --vulnerable --include-transitive
+      - name: Test
+        run: dotnet test ScrumPulse.slnx -c Release --no-build --verbosity normal --logger "trx;LogFileName=test-results.trx" --settings tests/ScrumPulse.Tests/coverage.runsettings --collect "XPlat Code Coverage" --results-directory coverage
+
+      - name: Check line coverage
+        run: |
+          rate=$(find coverage -name coverage.cobertura.xml -exec grep -om1 '<coverage line-rate="[0-9.]*"' {} + | head -1 | grep -o '[0-9.]*')
+          echo "Line coverage: $rate"
+          awk -v rate="$rate" 'BEGIN { exit !(rate >= 0.99) }'
+
+      - name: Check for vulnerable packages
+        run: |
+          dotnet list package --vulnerable --include-transitive | tee vulnerable.txt
+          ! grep -q "has the following vulnerable packages" vulnerable.txt
 
   frontend-unit-tests:
-    name: Frontend Unit Tests & Console Sentinel
+    name: Frontend
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -52,7 +63,7 @@ jobs:
         working-directory: src/ScrumPulse.UI
 
     steps:
-      - name: Checkout Code
+      - name: Checkout
         uses: actions/checkout@v7
 
       - name: Setup Node.js 22
@@ -62,30 +73,36 @@ jobs:
           cache: 'npm'
           cache-dependency-path: src/ScrumPulse.UI/package-lock.json
 
-      - name: Install Dependencies
-        run: npm ci --legacy-peer-deps
+      - name: Install
+        run: npm ci
 
-      - name: Build Angular Application (Bundle Verification)
+      - name: Check for vulnerable packages
+        run: npm audit --audit-level=high
+
+      - name: Check the code style
+        run: npm run lint
+
+      - name: Build
         run: npm run build
 
-      - name: Run Frontend Tests with Zero Console Error & Warning Sentinel
+      - name: Test
         run: npm run test:ci
 
-  e2e-console-sentinel:
-    name: E2E Runtime & Zero Console Error Sentinel
+  e2e:
+    name: End-to-end
     runs-on: ubuntu-latest
     needs: [backend-quality-gate, frontend-unit-tests]
     permissions:
       contents: read
 
     steps:
-      - name: Checkout Code
+      - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v7
@@ -94,31 +111,43 @@ jobs:
           cache: 'npm'
           cache-dependency-path: src/ScrumPulse.UI/package-lock.json
 
-      - name: Build Backend Service
+      - name: Build the API
         run: dotnet build ScrumPulse.slnx -c Release
 
-      - name: Install Frontend Dependencies
+      - name: Install
         working-directory: src/ScrumPulse.UI
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
-      - name: Build Frontend SPA
+      - name: Build the UI
         working-directory: src/ScrumPulse.UI
-        run: npm run build
+        run: npm run build:e2e
 
-      - name: Deploy Frontend Assets to Backend wwwroot
+      - name: Copy the UI to the API
         run: |
           mkdir -p src/ScrumPulse.Api/wwwroot
           cp -r src/ScrumPulse.UI/dist/scrum-pulse.ui/browser/* src/ScrumPulse.Api/wwwroot/
 
-      - name: Install Playwright Chromium Browser
+      - name: Install the browser
         working-directory: src/ScrumPulse.UI
         run: npx playwright install --with-deps chromium
 
-      - name: Run Playwright E2E & Browser Console Sentinel
+      - name: Test
         working-directory: src/ScrumPulse.UI
+        env:
+          E2E_RECORDING: handlers.txt
         run: npx playwright test
 
-      - name: Upload Playwright Failure Artifacts
+      - name: Check that every control is tested
+        working-directory: src/ScrumPulse.UI
+        run: node scripts/e2e-coverage.mjs check dist/scrum-pulse.ui/browser handlers.txt
+
+      - name: Test the build that is deployed
+        working-directory: src/ScrumPulse.UI
+        run: |
+          npm run build
+          npx playwright test public-pages console-sentinel executive-export
+
+      - name: Keep the results
         if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -127,32 +156,26 @@ jobs:
           retention-days: 7
 
   deploy-to-render:
-    name: Continuous Deployment to Render (Free)
-    needs: [backend-quality-gate, frontend-unit-tests, e2e-console-sentinel]
+    name: Deploy
+    needs: [backend-quality-gate, frontend-unit-tests, e2e]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read
 
     steps:
-      - name: Trigger Render Production Deploy Hook
+      - name: Call the deploy hook
         run: |
           if [ -z "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" ]; then
-            echo "::error::RENDER_DEPLOY_HOOK_URL is not configured in GitHub repository secrets!"
-            echo "To enable 100% free automated CD to Render:"
-            echo "1. Go to your Render Dashboard -> scrumpulse web service -> Settings"
-            echo "2. Copy the 'Deploy Hook' URL"
-            echo "3. Go to GitHub -> Settings -> Secrets and variables -> Actions"
-            echo "4. Add repository secret: RENDER_DEPLOY_HOOK_URL"
+            echo "::error::RENDER_DEPLOY_HOOK_URL is missing in the repository secrets"
             exit 1
           fi
 
-          echo "Initiating production deployment via Render deploy webhook..."
+          echo "Triggering the Render deploy hook"
           HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${{ secrets.RENDER_DEPLOY_HOOK_URL }}")
 
           if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
-            echo "Render deployment triggered successfully! (HTTP $HTTP_STATUS)"
-            echo "Build & live rollout underway at https://scrumpulse.onrender.com"
+            echo "Render deployment triggered (HTTP $HTTP_STATUS)"
           else
             echo "::error::Render deploy hook failed with HTTP status $HTTP_STATUS"
             exit 1

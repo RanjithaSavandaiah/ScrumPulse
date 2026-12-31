@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore } from '@ngrx/store';
 import { BlockersComponent } from './blockers.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers } from '../../core/state';
 import { Blocker } from '../../core/models/scrum.models';
 
@@ -38,6 +39,7 @@ describe('BlockersComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(BlockersComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -72,13 +74,14 @@ describe('BlockersComponent', () => {
     component.onSaveBlocker({
       title: 'Missing API Swagger definition',
       description: 'Need contract for client endpoints',
-      category: 3,
-      slaHoursLimit: 24
+      category: 'ThirdPartyApi',
+      slaHoursLimit: 24,
+      blockedHours: 0
     });
 
     expect(stateService.createBlocker).toHaveBeenCalledWith(jasmine.objectContaining({
       title: 'Missing API Swagger definition',
-      category: 3,
+      category: 'ThirdPartyApi',
       slaHoursLimit: 24
     }));
     expect(component.showNewBlockerModal()).toBeFalse();
@@ -91,7 +94,7 @@ describe('BlockersComponent', () => {
     component.onSaveBlocker({
       title: 'Deployment server out of disk',
       description: 'Staging agent out of memory',
-      category: 2,
+      category: 'EnvironmentAccess',
       slaHoursLimit: 8,
       blockedHours: 14.5
     });
@@ -110,7 +113,7 @@ describe('BlockersComponent', () => {
     component.onSaveBlocker({
       title: 'VPN timeout on staging server - updated',
       description: 'Issue persists after restart',
-      category: 2,
+      category: 'EnvironmentAccess',
       slaHoursLimit: 12,
       blockedHours: 9.0
     });
@@ -144,7 +147,6 @@ describe('BlockersComponent', () => {
     expect(stateService.deleteBlocker).toHaveBeenCalledWith('b1');
     expect(component.blockerToDelete()).toBeNull();
 
-    // Modal direct delete
     component.onDeleteFromModal('b1');
     expect(stateService.deleteBlocker).toHaveBeenCalledWith('b1');
   });

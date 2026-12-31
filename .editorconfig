@@ -1,0 +1,60 @@
+root = true
+
+[*]
+charset = utf-8
+trim_trailing_whitespace = true
+
+[*.{cs,ts,html,css,json,yml}]
+insert_final_newline = true
+
+[*.{ts,html,css,json,yml}]
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_style = space
+indent_size = 4
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_prefer_primary_constructors = true:suggestion
+csharp_using_directive_placement = inside_namespace:silent
+dotnet_style_prefer_collection_expression = when_types_loosely_match:suggestion
+dotnet_diagnostic.IDE0005.severity = suggestion
+
+# Performance: no work that is thrown away
+dotnet_diagnostic.CA1823.severity = warning
+dotnet_diagnostic.CA1827.severity = warning
+dotnet_diagnostic.CA1828.severity = warning
+dotnet_diagnostic.CA1829.severity = warning
+dotnet_diagnostic.CA1836.severity = warning
+dotnet_diagnostic.CA1841.severity = warning
+dotnet_diagnostic.CA1846.severity = warning
+dotnet_diagnostic.CA1847.severity = warning
+dotnet_diagnostic.CA1852.severity = warning
+dotnet_diagnostic.CA1854.severity = warning
+dotnet_diagnostic.CA1860.severity = warning
+dotnet_diagnostic.CA1864.severity = warning
+dotnet_diagnostic.CA1868.severity = warning
+dotnet_diagnostic.CA1869.severity = warning
+dotnet_diagnostic.CA1870.severity = warning
+dotnet_diagnostic.CA2026.severity = warning
+
+# Scalability: threads are not blocked, and a cancelled request stops
+dotnet_diagnostic.CA1849.severity = warning
+dotnet_diagnostic.CA2012.severity = warning
+dotnet_diagnostic.CA2016.severity = warning
+
+# Security: SQL from text, weak cryptography, certificates that are not checked
+dotnet_diagnostic.CA2100.severity = warning
+dotnet_diagnostic.CA3075.severity = warning
+dotnet_diagnostic.CA5350.severity = warning
+dotnet_diagnostic.CA5351.severity = warning
+dotnet_diagnostic.CA5359.severity = warning
+dotnet_diagnostic.CA5397.severity = warning
+dotnet_diagnostic.CA5404.severity = warning
+
+# Table and column names cannot be parameters. These come from the model, never from a request.
+[src/ScrumPulse.Infrastructure/Persistence/{SchemaUpdater,Dialects/PostgresSchemaDialect}.cs]
+dotnet_diagnostic.CA2100.severity = none
+
+[src/ScrumPulse.Migrations.*/Migrations/*.cs]
+generated_code = true

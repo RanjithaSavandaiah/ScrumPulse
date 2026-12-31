@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideStore } from '@ngrx/store';
+import { provideStore, Store } from '@ngrx/store';
 import { of, throwError } from 'rxjs';
 import { AiCoachComponent } from './ai-coach.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { appReducers } from '../../core/state';
+import { InsightsService } from '../../core/services/insights.service';
+import { appReducers, TeamMemberActions } from '../../core/state';
 import { AiSuggestionResponse, CopilotChatResponse } from '../../core/models/scrum.models';
 
 describe('AiCoachComponent', () => {
@@ -20,7 +21,8 @@ describe('AiCoachComponent', () => {
     keyFindings: ['0.8h average pickup latency', 'High unit test coverage'],
     actionableRecommendations: ['Consider mentoring junior engineers on pull request reviews'],
     riskLevel: 'Low',
-    generatedAtUtc: new Date().toISOString()
+    generatedAtUtc: new Date().toISOString(),
+    wasModelGenerated: true
   };
 
   beforeEach(async () => {
@@ -40,70 +42,87 @@ describe('AiCoachComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should create and initialize with default individual tier', () => {
+  it('should start on the sprint view for users who may not see individual insights', () => {
     expect(component).toBeTruthy();
-    expect(component.aiTier).toBe('individual');
-    expect(component.chatMessages.length).toBeGreaterThan(0);
+    expect(component.aiTier()).toBe('project');
+    expect(component.chatMessages().length).toBeGreaterThan(0);
+  });
+
+  it('should clear an individual insight when privileged access ends', () => {
+    spyOn(TestBed.inject(InsightsService), 'getIndividualAi').and.returnValue(of(mockAiSuggestion));
+    stateService.isSmAuthenticated.set(true);
+    TestBed.inject(Store).dispatch(TeamMemberActions.setCurrentRole({ role: 'ScrumMaster' }));
+    fixture.detectChanges();
+
+    component.selectedMemberId.set('m1');
+    component.loadAiSuggestion('individual');
+    expect(component.aiData()?.level).toBe('Individual');
+
+    stateService.isSmAuthenticated.set(false);
+    fixture.detectChanges();
+
+    expect(component.aiTier()).toBe('project');
+    expect(component.aiData()).toBeNull();
   });
 
   it('should switch AI tiers and fetch relevant suggestions', () => {
-    spyOn(stateService, 'getIndividualAi').and.returnValue(of(mockAiSuggestion));
-    spyOn(stateService, 'getProjectAi').and.returnValue(of({ ...mockAiSuggestion, level: 'Project' }));
-    spyOn(stateService, 'getCompanyAi').and.returnValue(of({ ...mockAiSuggestion, level: 'Company' }));
+    spyOn(TestBed.inject(InsightsService), 'getIndividualAi').and.returnValue(of(mockAiSuggestion));
+    spyOn(TestBed.inject(InsightsService), 'getProjectAi').and.returnValue(of({ ...mockAiSuggestion, level: 'Project' }));
+    spyOn(TestBed.inject(InsightsService), 'getCompanyAi').and.returnValue(of({ ...mockAiSuggestion, level: 'Company' }));
 
-    component.selectedMemberId = 'm1';
+    component.selectedMemberId.set('m1');
     component.loadAiSuggestion('individual');
-    expect(stateService.getIndividualAi).toHaveBeenCalledWith('m1');
-    expect(component.aiData?.level).toBe('Individual');
+    expect(TestBed.inject(InsightsService).getIndividualAi).toHaveBeenCalledWith('m1');
+    expect(component.aiData()?.level).toBe('Individual');
 
-    component.selectedSprintId = 's1';
+    component.selectedSprintId.set('s1');
     component.loadAiSuggestion('project');
-    expect(stateService.getProjectAi).toHaveBeenCalledWith('s1');
-    expect(component.aiData?.level).toBe('Project');
+    expect(TestBed.inject(InsightsService).getProjectAi).toHaveBeenCalledWith('s1');
+    expect(component.aiData()?.level).toBe('Project');
 
     component.loadAiSuggestion('company');
-    expect(stateService.getCompanyAi).toHaveBeenCalled();
-    expect(component.aiData?.level).toBe('Company');
+    expect(TestBed.inject(InsightsService).getCompanyAi).toHaveBeenCalled();
+    expect(component.aiData()?.level).toBe('Company');
   });
 
   it('should handle member and sprint filter changes', () => {
-    spyOn(stateService, 'getIndividualAi').and.returnValue(of(mockAiSuggestion));
-    spyOn(stateService, 'getProjectAi').and.returnValue(of(mockAiSuggestion));
+    spyOn(TestBed.inject(InsightsService), 'getIndividualAi').and.returnValue(of(mockAiSuggestion));
+    spyOn(TestBed.inject(InsightsService), 'getProjectAi').and.returnValue(of(mockAiSuggestion));
 
     component.onMemberChange('m2');
-    expect(component.selectedMemberId).toBe('m2');
-    expect(stateService.getIndividualAi).toHaveBeenCalledWith('m2');
+    expect(component.selectedMemberId()).toBe('m2');
+    expect(TestBed.inject(InsightsService).getIndividualAi).toHaveBeenCalledWith('m2');
 
     component.onSprintChange('s2');
-    expect(component.selectedSprintId).toBe('s2');
-    expect(stateService.getProjectAi).toHaveBeenCalledWith('s2');
+    expect(component.selectedSprintId()).toBe('s2');
+    expect(TestBed.inject(InsightsService).getProjectAi).toHaveBeenCalledWith('s2');
   });
 
-  it('should send chat prompt and append Copilot response', () => {
+  it('sends a question and shows the answer', () => {
     const mockReply: CopilotChatResponse = {
       answer: 'Sprint 34 burn-down is on track with 92% say-do ratio.',
       suggestedFollowUps: ['Review blockers', 'Check PR backlog'],
       timestampUtc: new Date().toISOString()
     };
-    spyOn(stateService, 'askCopilot').and.returnValue(of(mockReply));
+    spyOn(TestBed.inject(InsightsService), 'askCopilot').and.returnValue(of(mockReply));
 
-    const initialLen = component.chatMessages.length;
+    const initialLen = component.chatMessages().length;
     component.sendChat('What is the sprint status?');
 
-    expect(stateService.askCopilot).toHaveBeenCalled();
-    expect(component.chatMessages.length).toBe(initialLen + 2);
-    expect(component.chatMessages[component.chatMessages.length - 1].text).toBe(mockReply.answer);
+    expect(TestBed.inject(InsightsService).askCopilot).toHaveBeenCalled();
+    expect(component.chatMessages().length).toBe(initialLen + 2);
+    expect(component.chatMessages()[component.chatMessages().length - 1].text).toBe(mockReply.answer);
   });
 
-  it('should handle Copilot chat error gracefully with user-friendly error message', () => {
+  it('shows a message when the chat fails', () => {
     spyOn(console, 'error');
-    spyOn(stateService, 'askCopilot').and.returnValue(throwError(() => new Error('Server timeout')));
+    spyOn(TestBed.inject(InsightsService), 'askCopilot').and.returnValue(throwError(() => new Error('Server timeout')));
 
-    const initialLen = component.chatMessages.length;
+    const initialLen = component.chatMessages().length;
     component.sendChat('Trigger error');
 
-    expect(component.chatMessages.length).toBe(initialLen + 2);
-    expect(component.chatMessages[component.chatMessages.length - 1].text).toContain('Sorry, I encountered an issue');
+    expect(component.chatMessages().length).toBe(initialLen + 2);
+    expect(component.chatMessages()[component.chatMessages().length - 1].text).toContain('That did not work');
     expect(console.error).toHaveBeenCalled();
   });
 });

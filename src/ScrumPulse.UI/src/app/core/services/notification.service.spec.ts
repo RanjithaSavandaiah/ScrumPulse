@@ -17,7 +17,7 @@ describe('NotificationService', () => {
   });
 
   it('should show success notification and auto-dismiss after duration', fakeAsync(() => {
-    const id = service.showSuccess('Squad Added', 'New squad is ready');
+    service.showSuccess('Squad Added', 'New squad is ready');
     expect(service.notifications().length).toBe(1);
     expect(service.notifications()[0].title).toBe('Squad Added');
     expect(service.notifications()[0].variant).toBe('success');
@@ -28,7 +28,7 @@ describe('NotificationService', () => {
   }));
 
   it('should show error notification with longer duration', fakeAsync(() => {
-    const id = service.showError('Operation Failed', 'Something went wrong');
+    service.showError('Operation Failed', 'Something went wrong');
     expect(service.notifications().length).toBe(1);
     expect(service.notifications()[0].variant).toBe('danger');
     expect(service.notifications()[0].durationMs).toBe(ERROR_NOTIFICATION_DURATION_MS);

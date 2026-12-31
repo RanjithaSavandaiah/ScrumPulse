@@ -1,14 +1,12 @@
-import { PLATFORM_ID, Injectable, computed, inject, signal } from '@angular/core';
+import { PLATFORM_ID, computed, inject, signal, Service } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 
 export type ThemeName = 'dark' | 'light';
 
-/** Owns the active colour theme: applies it to the document, shares it, remembers it. */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class ThemeService {
   private static readonly StorageKey = 'scrumpulse.theme';
 
-  /** False while prerendering in Node, where there is no DOM, localStorage or matchMedia. */
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
   private readonly activeTheme = signal<ThemeName>(this.resolveInitialTheme());
@@ -17,8 +15,6 @@ export class ThemeService {
   readonly isDark = computed(() => this.activeTheme() === 'dark');
 
   constructor() {
-    // The inline boot script may have set this already, but a stored preference resolved
-    // here can differ from what it guessed.
     this.applyToDocument(this.activeTheme());
   }
 
@@ -37,14 +33,12 @@ export class ThemeService {
     try {
       localStorage.setItem(ThemeService.StorageKey, theme);
     } catch {
-      // Private browsing and locked-down enterprise policies make writes throw. The theme
-      // still applies for this session; only remembering it is lost.
+      // Storage is blocked, the theme still works.
     }
   }
 
-  /** Stored choice first, then the OS preference, then the product default. */
+  /** Stored choice, then the setting of the system, then the default. */
   private resolveInitialTheme(): ThemeName {
-    // Prerendered HTML uses the default; the browser corrects it on hydration.
     if (!this.isBrowser) {
       return 'dark';
     }
@@ -56,7 +50,7 @@ export class ThemeService {
         return stored;
       }
     } catch {
-      // Unreadable storage falls through to the OS setting.
+      // Storage is blocked.
     }
 
     const prefersLight =

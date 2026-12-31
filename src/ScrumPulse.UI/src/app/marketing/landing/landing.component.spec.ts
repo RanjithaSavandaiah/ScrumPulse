@@ -31,7 +31,7 @@ describe('LandingComponent', () => {
     expect(compiled.querySelectorAll('.feature-card').length).toBeGreaterThanOrEqual(6);
   });
 
-  it('should disable demo mode when hero Launch Dashboard & Tabs is clicked', () => {
+  it('should disable demo mode when the app is opened from the top', () => {
     demoMode.enable();
     expect(demoMode.isActive()).toBeTrue();
 
@@ -45,7 +45,7 @@ describe('LandingComponent', () => {
     expect(demoMode.isActive()).toBeFalse();
   });
 
-  it('should disable demo mode when bottom CTA Launch Dashboard & Tabs is clicked', () => {
+  it('should disable demo mode when the app is opened from the bottom', () => {
     demoMode.enable();
     expect(demoMode.isActive()).toBeTrue();
 

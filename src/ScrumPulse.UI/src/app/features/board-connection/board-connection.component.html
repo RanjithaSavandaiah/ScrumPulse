@@ -3,13 +3,13 @@
     <div class="nav-content">
       <a routerLink="/" class="nav-brand">
         <div class="brand-icon">
-          <app-icon name="zap" [size]="20" color="#ffffff"></app-icon>
+          <app-icon name="zap" [size]="20" color="#ffffff" />
         </div>
         <span class="brand-title">ScrumPulse</span>
       </a>
       <div class="nav-actions">
         <a routerLink="/app" class="btn-nav-return">
-          <app-icon name="arrow-right" [size]="14"></app-icon>
+          <app-icon name="arrow-right" [size]="14" />
           <span>Back to Dashboard</span>
         </a>
       </div>
@@ -19,7 +19,7 @@
   <main class="board-container">
     <section class="board-hero">
       <div class="badge-pill">
-        <app-icon name="git-branch" [size]="14" color="var(--accent-primary)"></app-icon>
+        <app-icon name="git-branch" [size]="14" color="var(--primary-text)" />
         <span>Delivery board</span>
       </div>
       <h1>Azure DevOps connection</h1>
@@ -33,8 +33,6 @@
     @if (isLoading()) {
       <p class="board-loading" role="status">Loading the squad's board connection…</p>
     } @else {
-      <!-- Status first: whether the board is connected and when it last produced anything is
-           the question a Scrum Master opens this page to answer. -->
       <section class="glass-panel status-panel" data-testid="connection-status">
         <div class="status-headline">
           <span
@@ -83,14 +81,14 @@
 
       @if (errorMessage(); as message) {
         <p class="board-alert is-error" role="alert" data-testid="error-banner">
-          <app-icon name="alert-triangle" [size]="16"></app-icon>
+          <app-icon name="alert-triangle" [size]="16" />
           <span>{{ message }}</span>
         </p>
       }
 
       @if (statusMessage(); as message) {
         <p class="board-alert is-success" role="status">
-          <app-icon name="check-circle" [size]="16"></app-icon>
+          <app-icon name="check-circle" [size]="16" />
           <span>{{ message }}</span>
         </p>
       }
@@ -103,12 +101,12 @@
           role="status"
           data-testid="test-result"
         >
-          <app-icon [name]="result.succeeded ? 'check-circle' : 'alert-circle'" [size]="16"></app-icon>
+          <app-icon [name]="result.succeeded ? 'check-circle' : 'alert-circle'" [size]="16" />
           <span>{{ result.message }}</span>
         </p>
       }
 
-      <form class="glass-panel form-panel" [formGroup]="form" (ngSubmit)="save()" novalidate>
+      <form class="glass-panel form-panel" [formRoot]="fields" (submit)="save()">
         <h2>Connection details</h2>
         <p class="required-legend">Fields marked with an asterisk are required.</p>
 
@@ -120,15 +118,13 @@
               class="interactive-input"
               type="url"
               inputmode="url"
-              formControlName="organizationUrl"
+              [formField]="fields.organizationUrl"
               placeholder="https://dev.azure.com/contoso"
-              required
               autocomplete="off"
               data-testid="organization-url"
             />
             <app-field-error
-              [control]="form.controls.organizationUrl"
-              label="Organisation URL"
+              [field]="fields.organizationUrl"
               [showImmediately]="hasAttemptedSubmit()"
             />
             <p class="field-hint">
@@ -143,15 +139,13 @@
               id="projectName"
               class="interactive-input"
               type="text"
-              formControlName="projectName"
+              [formField]="fields.projectName"
               placeholder="Delivery Platform"
-              required
               autocomplete="off"
               data-testid="project-name"
             />
             <app-field-error
-              [control]="form.controls.projectName"
-              label="Project name"
+              [field]="fields.projectName"
               [showImmediately]="hasAttemptedSubmit()"
             />
           </div>
@@ -162,12 +156,12 @@
               id="teamOrAreaPath"
               class="interactive-input"
               type="text"
-              formControlName="teamOrAreaPath"
+              [formField]="fields.teamOrAreaPath"
               placeholder="Delivery Platform\Payments Squad"
               autocomplete="off"
               data-testid="area-path"
             />
-            <app-field-error [control]="form.controls.teamOrAreaPath" label="Area path" />
+            <app-field-error [field]="fields.teamOrAreaPath" />
             <p class="field-hint">
               Narrows the import when the project is shared with the client's own teams.
             </p>
@@ -175,23 +169,18 @@
 
           <div class="form-group">
             <label class="input-label" for="personalAccessToken">Personal access token</label>
-            <!-- Write-only. The API returns no token in any form, so there is nothing to show
-                 here and nothing a stale value could overwrite: blank means keep the stored
-                 one. autocomplete is off so a browser never offers to save a client's
-                 credential into a shared profile. -->
             <input
               id="personalAccessToken"
               class="interactive-input"
               type="password"
-              formControlName="personalAccessToken"
+              [formField]="fields.personalAccessToken"
               [placeholder]="tokenPlaceholder"
               autocomplete="off"
               spellcheck="false"
               data-testid="personal-access-token"
             />
             <app-field-error
-              [control]="form.controls.personalAccessToken"
-              label="Personal access token"
+              [field]="fields.personalAccessToken"
               [showImmediately]="hasAttemptedSubmit()"
             />
             <p class="field-hint">
@@ -210,7 +199,7 @@
             <select
               id="assigneeFilter"
               class="interactive-input"
-              formControlName="assigneeFilter"
+              [formField]="fields.assigneeFilter"
               data-testid="assignee-filter"
             >
               @for (option of assigneeFilters; track option.value) {
@@ -225,7 +214,7 @@
             <select
               id="contentPolicy"
               class="interactive-input"
-              formControlName="contentPolicy"
+              [formField]="fields.contentPolicy"
               data-testid="content-policy"
             >
               @for (option of contentPolicies; track option.value) {
@@ -236,10 +225,8 @@
           </div>
         </div>
 
-        <!-- The one setting on this page that can leak a client's data, so the reasoning is
-             on screen rather than in a wiki nobody opens. -->
         <aside class="policy-note" data-testid="content-policy-note">
-          <app-icon name="shield" [size]="18" color="var(--accent-warning)"></app-icon>
+          <app-icon name="shield" [size]="18" color="var(--warning-text)" />
           <p>
             The content policy decides how much of your client's writing is copied into this
             database. Metrics only is the default because cycle time, review latency and say-do
@@ -251,7 +238,7 @@
         </aside>
 
         <label class="toggle-row">
-          <input type="checkbox" formControlName="isEnabled" data-testid="is-enabled" />
+          <input type="checkbox" [formField]="fields.isEnabled" data-testid="is-enabled" />
           <span>
             <strong>Syncing enabled</strong>
             <small>Turn this off to keep the connection but stop it importing.</small>
@@ -324,24 +311,37 @@
         }
       </form>
 
-      <!-- The route for squads whose client will not issue a token. Anyone who can open the
-           board can export a query, so the feature does not depend on winning that argument. -->
       <section class="glass-panel import-panel">
         <h2>Import from a CSV export</h2>
         <p class="panel-intro">
-          In Azure DevOps open your query, then choose Export to CSV. The same content policy
-          applies to an imported file as to a sync.
+          In Azure DevOps open your query, then choose Export to CSV. The file is masked in your
+          browser first, and you see what will be sent before anything leaves this computer.
         </p>
         <label class="file-picker">
           <input
             type="file"
             accept=".csv,text/csv"
-            (change)="importFile($event)"
+            (change)="chooseFile($event)"
             [disabled]="pendingAction() !== null"
             data-testid="import-file"
           />
-          <span>{{ pendingAction() === 'import' ? 'Importing…' : 'Choose a .csv file' }}</span>
+          <span>{{ chosenFile()?.name ?? 'Choose a .csv file' }}</span>
         </label>
+
+        <app-masked-upload #upload class="import-preview" [file]="chosenFile()" kind="work-items" />
+
+        @if (chosenFile()) {
+          <div class="import-actions">
+            @if (upload.ready(); as file) {
+              <button type="button" class="btn-primary" (click)="importFile(file)" [disabled]="pendingAction() !== null" data-testid="confirm-import">
+                {{ pendingAction() === 'import' ? 'Importing…' : 'Import' }}
+              </button>
+            }
+            <button type="button" class="btn-secondary" (click)="chosenFile.set(null)" [disabled]="pendingAction() !== null" data-testid="cancel-import">
+              Cancel
+            </button>
+          </div>
+        }
       </section>
 
       @if (syncResult(); as result) {
@@ -362,8 +362,6 @@
             </div>
           </dl>
 
-          <!-- Shown rather than counted. An unmapped column silently defaulted would distort
-               every figure derived from it with nothing on screen to explain why. -->
           @if (result.unmappedStates.length > 0) {
             <div class="result-callout is-warning" data-testid="unmapped-states">
               <h3>Board columns with no mapping</h3>
@@ -419,16 +417,14 @@
             @for (row of stateMappingRows(); track row.boardState) {
               <li class="mapping-row">
                 <span class="board-state">{{ row.boardState }}</span>
-                <app-icon name="arrow-right" [size]="14" color="var(--text-muted)"></app-icon>
+                <app-icon name="arrow-right" [size]="14" color="var(--text-muted)" />
                 <select
                   class="interactive-input"
-                  [value]="row.status"
                   (change)="onStateMapped(row.boardState, $event)"
                   [attr.aria-label]="'ScrumPulse stage for board state ' + row.boardState"
-                  [persistSelection]="'boardConnection.stateMapping.' + row.boardState"
                 >
                   @for (status of workItemStatuses; track status.value) {
-                    <option [value]="status.value">{{ status.label }}</option>
+                    <option [value]="status.value" [selected]="status.value === row.status">{{ status.label }}</option>
                   }
                 </select>
               </li>

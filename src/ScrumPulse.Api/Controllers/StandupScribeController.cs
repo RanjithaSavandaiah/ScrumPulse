@@ -6,13 +6,7 @@ using ScrumPulse.Api.Filters;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Services;
 
-/// <summary>
-/// Drafts standup updates from what was said on the call.
-/// </summary>
-/// <remarks>
-/// Scrum Masters only, since the input is a record of other people speaking. Audio and
-/// transcripts are never written to disk or logged anywhere in this controller.
-/// </remarks>
+/// <summary>Standup updates from a recorded call. Audio and transcripts are not stored or logged.</summary>
 [Route("api/standup-scribe")]
 [EnableRateLimiting("ai")]
 [RequireScrumMaster]
@@ -21,13 +15,20 @@ public sealed class StandupScribeController(
     IAudioTranscriptionService audioTranscriptionService,
     ILogger<StandupScribeController> logger) : BaseApiController
 {
-    // Also endpoint metadata, so Kestrel rejects an oversized body before buffering it into a
-    // free instance's memory.
+    // Also on the endpoint, so Kestrel rejects large files early.
     private const int MaxAudioUploadBytes = 20 * 1024 * 1024;
 
-    /// <summary>
-    /// Transcribes one chunk of captured meeting audio. Nothing is stored server side.
-    /// </summary>
+    /// <summary>The UI asks this before it starts recording.</summary>
+    [HttpGet("status")]
+    [ProducesResponseType(typeof(StandupScribeStatusResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public ActionResult<StandupScribeStatusResponse> GetStatus() =>
+        Ok(new StandupScribeStatusResponse(
+            audioTranscriptionService.IsAvailable,
+            transcriptService.IsDraftingAvailable));
+
+    /// <summary>Nothing is stored.</summary>
     [HttpPost("transcribe")]
     [RequestSizeLimit(MaxAudioUploadBytes)]
     [ProducesResponseType(typeof(AudioChunkTranscriptResponse), StatusCodes.Status200OK)]
@@ -37,7 +38,7 @@ public sealed class StandupScribeController(
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult<AudioChunkTranscriptResponse>> Transcribe(
         IFormFile audio,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
         if (audio is null || audio.Length == 0)
         {
@@ -51,13 +52,12 @@ public sealed class StandupScribeController(
 
         if (!audioTranscriptionService.IsAvailable)
         {
-            // 503 not 500: the deployment is fine, it just has no provider. The client reads
-            // this and falls back to pasting.
+            // The client falls back to pasting text.
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new ProblemDetails
             {
                 Status = StatusCodes.Status503ServiceUnavailable,
                 Title = "Transcription unavailable",
-                Detail = "No speech-to-text provider is configured. Paste the meeting transcript instead."
+                Detail = "No speech-to-text provider approved for personal data is configured."
             });
         }
 
@@ -66,9 +66,9 @@ public sealed class StandupScribeController(
         var transcript = await audioTranscriptionService.TranscribeAsync(
             audioStream,
             audio.FileName,
-            ct);
+            cancellationToken);
 
-        // Sizes only. The audio and the transcript are a recording of colleagues speaking.
+        // Only the size, not what was said.
         logger.LogInformation(
             "Transcribed a {ChunkBytes} byte audio chunk into {CharacterCount} characters",
             audio.Length,
@@ -77,10 +77,7 @@ public sealed class StandupScribeController(
         return Ok(new AudioChunkTranscriptResponse(transcript ?? string.Empty));
     }
 
-    /// <summary>
-    /// No-review path: only roster-matched updates are written, each stamped AI-drafted in its
-    /// audit trail, and re-running for the same day updates rather than duplicates.
-    /// </summary>
+    /// <summary>Saves without review. Running it again on the same day updates the entries.</summary>
     [HttpPost("auto-log")]
     [ProducesResponseType(typeof(AutoLoggedStandupsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -88,14 +85,9 @@ public sealed class StandupScribeController(
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<AutoLoggedStandupsResponse>> AutoLog(
         [FromBody] DraftStandupsFromTranscriptRequest request,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        if (!ModelState.IsValid)
-        {
-            return ValidationProblem(ModelState);
-        }
-
-        var result = await transcriptService.AutoLogFromTranscriptAsync(request, ct);
+        var result = await transcriptService.AutoLogFromTranscriptAsync(request, cancellationToken);
 
         logger.LogInformation(
             "Auto-logged {SavedCount} standup(s) from a {TranscriptLength} character transcript; {SkippedCount} speaker(s) unmatched",
@@ -106,7 +98,7 @@ public sealed class StandupScribeController(
         return Ok(result);
     }
 
-    /// <summary>Splits a standup transcript into per-member draft updates for review.</summary>
+    /// <summary>Returns drafts without saving them.</summary>
     [HttpPost("draft")]
     [ProducesResponseType(typeof(StandupDraftResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -114,16 +106,11 @@ public sealed class StandupScribeController(
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<StandupDraftResponse>> Draft(
         [FromBody] DraftStandupsFromTranscriptRequest request,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        if (!ModelState.IsValid)
-        {
-            return ValidationProblem(ModelState);
-        }
+        var result = await transcriptService.DraftFromTranscriptAsync(request, cancellationToken);
 
-        var result = await transcriptService.DraftFromTranscriptAsync(request, ct);
-
-        // Length only, never the transcript body.
+        // Only the length, not what was said.
         logger.LogInformation(
             "Drafted {DraftCount} standup update(s) from a {TranscriptLength} character transcript (model generated: {WasModelGenerated})",
             result.Drafts.Count,

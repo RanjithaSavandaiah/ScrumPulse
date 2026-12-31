@@ -29,15 +29,15 @@ describe('EditSprintModalComponent', () => {
   it('should create and calculate working days', () => {
     expect(component).toBeTruthy();
     expect(component.calculatedWorkingDays).toBeGreaterThan(0);
-    expect(component.dailyWorkingHours).toBe(8.5);
+    expect(component.plan().dailyWorkingHours).toBe(8.5);
   });
 
   it('should emit save when submitted with valid name', () => {
     spyOn(component.save, 'emit');
 
-    component.name = 'Sprint 34';
-    component.goal = 'Complete OAuth and Native Federation';
-    component.committedStoryPoints = 40;
+    component.fields.name().value.set('Sprint 34');
+    component.fields.goal().value.set('Complete OAuth and Native Federation');
+    component.fields.committedStoryPoints().value.set(40);
 
     component.onSubmit();
     expect(component.save.emit).toHaveBeenCalledWith(jasmine.objectContaining({
@@ -49,7 +49,7 @@ describe('EditSprintModalComponent', () => {
   it('should not emit save when name is blank and set validation error', () => {
     spyOn(component.save, 'emit');
 
-    component.name = '   ';
+    component.fields.name().value.set('   ');
     component.onSubmit();
 
     expect(component.save.emit).not.toHaveBeenCalled();
@@ -59,19 +59,19 @@ describe('EditSprintModalComponent', () => {
   it('should validate start date, end date, and date sequence', () => {
     spyOn(component.save, 'emit');
 
-    component.name = 'Sprint 35';
-    component.startDate = '';
+    component.fields.name().value.set('Sprint 35');
+    component.fields.startDate().value.set('');
     component.onSubmit();
     expect(component.validationError()).toBe('Start date is mandatory');
     expect(component.save.emit).not.toHaveBeenCalled();
 
-    component.startDate = '2026-09-10';
-    component.endDate = '';
+    component.fields.startDate().value.set('2026-09-10');
+    component.fields.endDate().value.set('');
     component.onSubmit();
     expect(component.validationError()).toBe('End date is mandatory');
     expect(component.save.emit).not.toHaveBeenCalled();
 
-    component.endDate = '2026-09-01';
+    component.fields.endDate().value.set('2026-09-01');
     component.onSubmit();
     expect(component.validationError()).toBe('End date cannot be earlier than start date');
     expect(component.save.emit).not.toHaveBeenCalled();
@@ -80,8 +80,8 @@ describe('EditSprintModalComponent', () => {
   it('should enable submission and emit save when only sprint name is provided with optional goal', () => {
     spyOn(component.save, 'emit');
 
-    component.name = 'Sprint 99';
-    component.goal = ''; // empty optional goal
+    component.fields.name().value.set('Sprint 99');
+    component.fields.goal().value.set(''); // empty optional goal
     expect(component.canSubmit).toBeTrue();
 
     component.onSubmit();

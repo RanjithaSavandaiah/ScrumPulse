@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideStore } from '@ngrx/store';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideStore, Store } from '@ngrx/store';
 import { StandupComponent } from './standup.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { appReducers } from '../../core/state';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
+import { appReducers, TeamMemberActions } from '../../core/state';
 import { DailyStandup } from '../../core/models/scrum.models';
 
 describe('StandupComponent', () => {
@@ -36,6 +37,7 @@ describe('StandupComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(StandupComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -44,6 +46,20 @@ describe('StandupComponent', () => {
 
   afterEach(() => {
     component.ngOnDestroy();
+  });
+
+  it('should offer the voice scribe only when the server can process transcripts', () => {
+    const launchButton = () => fixture.nativeElement.querySelector('.btn-voice-scribe');
+    const http = TestBed.inject(HttpTestingController);
+
+    stateService.isSmAuthenticated.set(true);
+    TestBed.inject(Store).dispatch(TeamMemberActions.setCurrentRole({ role: 'ScrumMaster' }));
+    fixture.detectChanges();
+    expect(launchButton()).toBeNull();
+
+    http.expectOne('/api/standup-scribe/status').flush({ transcriptionAvailable: false, draftingAvailable: true });
+    fixture.detectChanges();
+    expect(launchButton()).not.toBeNull();
   });
 
   it('should create and handle timer toggles using signals', () => {
@@ -72,9 +88,8 @@ describe('StandupComponent', () => {
     expect(component.selectedEditStandup()).toBe(mockStandup);
   });
 
-  it('should dispatch submitStandup and notify when creating a new standup entry', () => {
+  it('should dispatch submitStandup when creating a new standup entry', () => {
     spyOn(stateService, 'submitStandup');
-    spyOn(component.notification, 'showSuccess');
 
     component.openCreateStandup();
     component.onSaveStandup({
@@ -89,11 +104,6 @@ describe('StandupComponent', () => {
       teamMemberId: 'm1',
       yesterdaySummary: 'PR reviewed'
     }));
-    expect(component.notification.showSuccess).toHaveBeenCalledWith(
-      'Standup Logged',
-      jasmine.stringMatching(/added successfully\./),
-      'zap'
-    );
     expect(component.showStandupModal()).toBeFalse();
   });
 

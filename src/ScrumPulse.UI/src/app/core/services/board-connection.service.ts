@@ -1,13 +1,11 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { WorkItemStatus } from '../models/scrum.models';
 
-// Re-exported so the board screen takes its whole contract from one import.
 export type { WorkItemStatus };
 
-// String unions, not numeric enums: the API registers a JsonStringEnumConverter and speaks
-// enum names on the wire.
+// The API sends the names of enums.
 export type BoardAssigneeFilter = 'RosterMembersOnly' | 'EveryoneInAreaPath';
 
 export type ContentSensitivityPolicy =
@@ -17,10 +15,9 @@ export type ContentSensitivityPolicy =
 
 export type WorkItemOrigin = 'Manual' | 'AzureDevOps' | 'FileImport';
 
-/** Azure DevOps state name to ScrumPulse stage. */
 export type BoardStateMapping = Record<string, WorkItemStatus>;
 
-/** No token field, and never one; `hasStoredCredential` is all the API says about it. */
+/** The API never returns the token. */
 export interface BoardConnection {
   id: string;
   provider: WorkItemOrigin;
@@ -37,7 +34,7 @@ export interface BoardConnection {
   stateMapping: BoardStateMapping;
 }
 
-/** Omitting `personalAccessToken` tells the server to keep the stored one. */
+/** Without `personalAccessToken` the stored one is kept. */
 export interface SaveBoardConnectionRequest {
   organizationUrl: string;
   projectName: string;
@@ -63,7 +60,6 @@ export interface BoardConnectionTestResult {
   message: string | null;
 }
 
-/** Stock Azure DevOps state names, so the mapping grid is never blank. */
 export interface BoardStateMappingDefaults {
   azureDevOpsDefaults: BoardStateMapping;
 }
@@ -88,14 +84,13 @@ const CodeToStatus: Record<number, WorkItemStatus> = {
   6: 'Done'
 };
 
-/** Talks to /api/board-connections, every endpoint of which is Scrum Master only server side. */
-@Injectable({ providedIn: 'root' })
+@Service()
 export class BoardConnectionService {
   private static readonly BaseUrl = '/api/board-connections';
 
   private readonly http = inject(HttpClient);
 
-  /** Unconfigured answers 204, so the status is checked rather than trusting a falsy body. */
+  /** 204 when there is no connection. */
   getConnection(): Observable<BoardConnection | null> {
     return this.http
       .get<BoardConnection>(BoardConnectionService.BaseUrl, { observe: 'response' })
@@ -107,9 +102,9 @@ export class BoardConnectionService {
       ...request,
       stateMapping: request.stateMapping
         ? Object.fromEntries(
-            Object.entries(request.stateMapping).map(([k, v]) => [
-              k,
-              typeof v === 'string' && v in StatusToCode ? StatusToCode[v] : v
+            Object.entries(request.stateMapping).map(([boardState, status]) => [
+              boardState,
+              typeof status === 'string' && status in StatusToCode ? StatusToCode[status] : status
             ])
           )
         : undefined
@@ -125,10 +120,7 @@ export class BoardConnectionService {
     return this.http.post<BoardConnectionTestResult>(`${BoardConnectionService.BaseUrl}/test`, {});
   }
 
-  /**
-   * @param fullResync Re-reads the whole backlog instead of only what changed. Worth it after
-   * editing the state mapping, wasteful otherwise.
-   */
+  /** @param fullResync Reads everything again, for example after changing the state mapping. */
   sync(fullResync = false): Observable<BoardSyncResult> {
     return this.http.post<BoardSyncResult>(
       `${BoardConnectionService.BaseUrl}/sync`,
@@ -137,10 +129,7 @@ export class BoardConnectionService {
     );
   }
 
-  /**
-   * The field name must be "file" to bind to the controller's IFormFile parameter; anything
-   * else arrives null and the request is rejected as empty.
-   */
+  /** The API expects the name "file". */
   importFile(file: File): Observable<BoardSyncResult> {
     const body = new FormData();
     body.append('file', file, file.name);
@@ -156,9 +145,9 @@ export class BoardConnectionService {
       .pipe(
         map((response) => ({
           azureDevOpsDefaults: Object.fromEntries(
-            Object.entries(response.azureDevOpsDefaults || {}).map(([k, v]) => [
-              k,
-              typeof v === 'number' && v in CodeToStatus ? CodeToStatus[v] : v
+            Object.entries(response.azureDevOpsDefaults || {}).map(([boardState, status]) => [
+              boardState,
+              typeof status === 'number' && status in CodeToStatus ? CodeToStatus[status] : status
             ])
           ) as BoardStateMapping
         }))

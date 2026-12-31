@@ -1,35 +1,54 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, inject, signal, input, output } from '@angular/core';
+
+import { FormField, FormRoot, form, required, validate } from '@angular/forms/signals';
 import { IconComponent } from '../../../../core/components/icon/icon.component';
+import { firstError, text, webLink } from '../../../../core/forms/rules';
+import { TechTalkRequest } from '../../../../core/models/requests';
 import { TechTalkLog } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
 
 import { CORE_PIPES } from '../../../../core/pipes';
 
 @Component({
   selector: 'app-tech-talk-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ...CORE_PIPES],
+  imports: [FormField, FormRoot, IconComponent, ...CORE_PIPES],
   templateUrl: './tech-talk-modal.component.html',
   styleUrl: './tech-talk-modal.component.css'
 })
 export class TechTalkModalComponent implements OnInit {
-  @Input() techTalk: TechTalkLog | null = null;
-  @Output() close = new EventEmitter<void>();
-  @Output() save = new EventEmitter<any>();
-  @Output() delete = new EventEmitter<string>();
+  readonly techTalk = input<TechTalkLog | null>(null);
+  readonly close = output<void>();
+  readonly save = output<TechTalkRequest>();
+  readonly delete = output<string>();
 
   state = inject(ScrumStateService);
-  isSubmitting = signal(false);
-  validationError = signal<string | null>(null);
+  readonly isSubmitting = injectSaving();
+  readonly validationError = signal<string | null>(null);
 
-  topic: string = '';
-  presenterId: string = '';
-  talkDate: string = new Date().toISOString().split('T')[0];
-  durationMinutes: number = 30;
-  keyTakeaways: string = '';
-  slidesUrl: string = '';
+  readonly talk = signal({
+    topic: '',
+    presenterId: '',
+    talkDate: new Date().toISOString().split('T')[0],
+    // Selects return text.
+    durationMinutes: '30',
+    keyTakeaways: '',
+    slidesUrl: ''
+  });
+
+  readonly fields = form(this.talk, path => {
+    text(path.topic, 'Tech talk topic', { min: 3, max: 250, mandatory: true });
+    required(path.presenterId, { message: 'Please select a presenter' });
+    required(path.talkDate, { message: 'Talk date is mandatory' });
+    validate(path.durationMinutes, ({ value }) =>
+      Number(value()) >= 5 && Number(value()) <= 480
+        ? undefined
+        : { kind: 'range', message: 'Duration must be between 5 and 480 minutes' }
+    );
+    text(path.slidesUrl, 'Slides URL', { max: 500 });
+    webLink(path.slidesUrl, 'Slides URL');
+    text(path.keyTakeaways, 'Key takeaways', { max: 2000 });
+  });
 
   durations = [
     { value: 15, label: '15 Minutes (Lightning Talk)' },
@@ -39,84 +58,43 @@ export class TechTalkModalComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    if (this.techTalk) {
-      this.topic = this.techTalk.topic || '';
-      this.presenterId = this.techTalk.presenterId || '';
-      this.talkDate = this.techTalk.talkDate ? new Date(this.techTalk.talkDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
-      this.durationMinutes = this.techTalk.durationMinutes || 30;
-      this.keyTakeaways = this.techTalk.keyTakeaways || '';
-      this.slidesUrl = this.techTalk.slidesUrl || '';
+    const techTalk = this.techTalk();
+    if (techTalk) {
+      this.talk.set({
+        topic: techTalk.topic || '',
+        presenterId: techTalk.presenterId || '',
+        talkDate: new Date(techTalk.talkDate || Date.now()).toISOString().split('T')[0],
+        durationMinutes: String(techTalk.durationMinutes || 30),
+        keyTakeaways: techTalk.keyTakeaways || '',
+        slidesUrl: techTalk.slidesUrl || ''
+      });
     } else {
-      const activeUser = this.state.currentMember();
-      if (activeUser) {
-        this.presenterId = activeUser.id;
-      }
+      this.fields.presenterId().value.set(this.state.currentMember()?.id ?? '');
     }
   }
 
   onSubmit(): void {
     if (this.isSubmitting()) return;
 
-    const trimmedTopic = this.topic.trim();
-    if (!trimmedTopic) {
-      this.validationError.set('Tech talk topic is mandatory');
-      return;
-    }
-    if (trimmedTopic.length < 3) {
-      this.validationError.set('Tech talk topic must be at least 3 characters');
-      return;
-    }
-    if (trimmedTopic.length > 250) {
-      this.validationError.set('Tech talk topic cannot exceed 250 characters');
-      return;
-    }
-    if (!this.presenterId) {
-      this.validationError.set('Please select a presenter');
-      return;
-    }
-    if (!this.talkDate) {
-      this.validationError.set('Talk date is mandatory');
-      return;
-    }
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
 
-    const duration = Number(this.durationMinutes);
-    if (isNaN(duration) || duration < 5 || duration > 480) {
-      this.validationError.set('Duration must be between 5 and 480 minutes');
-      return;
-    }
-
-    if (this.slidesUrl && this.slidesUrl.trim().length > 500) {
-      this.validationError.set('Slides URL cannot exceed 500 characters');
-      return;
-    }
-
-    if (this.keyTakeaways && this.keyTakeaways.trim().length > 2000) {
-      this.validationError.set('Key takeaways cannot exceed 2000 characters');
-      return;
-    }
-
-    this.validationError.set(null);
-    this.isSubmitting.set(true);
-
-    const payload: any = {
-      topic: this.topic.trim(),
-      presenterId: this.presenterId,
-      talkDate: new Date(this.talkDate).toISOString(),
-      durationMinutes: this.durationMinutes,
-      keyTakeaways: this.keyTakeaways.trim(),
-      slidesUrl: this.slidesUrl.trim() || null
-    };
-
-    if (this.techTalk?.id) {
-      payload.id = this.techTalk.id;
-    }
-
-    this.save.emit(payload);
+    const talk = this.talk();
+    this.save.emit({
+      topic: talk.topic.trim(),
+      presenterId: talk.presenterId,
+      talkDate: new Date(talk.talkDate).toISOString(),
+      durationMinutes: Number(talk.durationMinutes),
+      keyTakeaways: talk.keyTakeaways.trim(),
+      slidesUrl: talk.slidesUrl.trim() || null
+    });
   }
 
   onDelete(): void {
-    if (this.techTalk?.id) {
-      this.delete.emit(this.techTalk.id);
+    const techTalk = this.techTalk();
+    if (techTalk?.id) {
+      this.delete.emit(techTalk.id);
     }
   }
 }

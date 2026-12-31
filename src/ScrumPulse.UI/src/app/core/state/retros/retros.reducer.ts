@@ -20,7 +20,6 @@ export const retrosReducer = createReducer(
   initialRetrosState,
   on(RetroActions.loadRetros, state => ({ ...state, loading: true, error: null })),
   on(RetroActions.loadRetrosSuccess, (state, { cards, actions }) => ({ ...state, cards, actions, loading: false })),
-  on(RetroActions.loadRetrosFailure, (state, { error }) => ({ ...state, loading: false, error })),
   on(RetroActions.createRetroCardSuccess, (state, { card }) => ({
     ...state,
     cards: [card, ...state.cards]

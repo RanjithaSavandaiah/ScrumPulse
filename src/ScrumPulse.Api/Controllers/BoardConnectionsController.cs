@@ -8,27 +8,23 @@ using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Integration;
 using ScrumPulse.Application.Services;
 
-/// <summary>
-/// Configures the squad's delivery board link and runs imports against it. No endpoint returns
-/// the stored credential; the browser only learns whether one exists.
-/// </summary>
+/// <summary>Board connection of the squad, and the imports. The token is never returned.</summary>
 [Route("api/board-connections")]
 [RequireScrumMaster]
 public sealed class BoardConnectionsController(
     IBoardConnectionService boardConnectionService,
     ILogger<BoardConnectionsController> logger) : BaseApiController
 {
-    // Also applied as endpoint metadata so Kestrel rejects an oversized body before buffering
-    // it into a free instance's memory.
+    // Also on the endpoint, so Kestrel rejects large files early.
     private const int MaxImportUploadBytes = 8 * 1024 * 1024;
 
     /// <summary>Returns the squad's connection, or 204 when none is configured.</summary>
     [HttpGet]
     [ProducesResponseType(typeof(BoardConnectionDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public async Task<ActionResult<BoardConnectionDto>> GetConnection(CancellationToken ct = default)
+    public async Task<ActionResult<BoardConnectionDto>> GetConnection(CancellationToken cancellationToken = default)
     {
-        var connection = await boardConnectionService.GetConnectionAsync(ct);
+        var connection = await boardConnectionService.GetConnectionAsync(cancellationToken);
 
         return connection is null ? NoContent() : Ok(connection);
     }
@@ -43,13 +39,8 @@ public sealed class BoardConnectionsController(
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<BoardConnectionDto>> SaveConnection(
         [FromBody] SaveBoardConnectionRequest request,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
-        if (!ModelState.IsValid)
-        {
-            return ValidationProblem(ModelState);
-        }
-
         if (!IsSupportedOrganizationUrl(request.OrganizationUrl))
         {
             ModelState.AddModelError(
@@ -59,47 +50,41 @@ public sealed class BoardConnectionsController(
             return ValidationProblem(ModelState);
         }
 
-        var connection = await boardConnectionService.SaveConnectionAsync(request, ct);
+        var connection = await boardConnectionService.SaveConnectionAsync(request, cancellationToken);
 
         return Ok(connection);
     }
 
-    /// <summary>Removes the connection and destroys the stored credential.</summary>
+    /// <summary>Also deletes the token.</summary>
     [HttpDelete]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteConnection(CancellationToken ct = default) =>
-        await boardConnectionService.DeleteConnectionAsync(ct) ? NoContent() : NotFound();
+    public async Task<IActionResult> DeleteConnection(CancellationToken cancellationToken = default) =>
+        await boardConnectionService.DeleteConnectionAsync(cancellationToken) ? NoContent() : NotFound();
 
-    /// <summary>Checks the stored credential against the board without importing anything.</summary>
     [HttpPost("test")]
     [EnableRateLimiting("ai")]
     [ProducesResponseType(typeof(BoardConnectionTestResult), StatusCodes.Status200OK)]
-    public async Task<ActionResult<BoardConnectionTestResult>> TestConnection(CancellationToken ct = default) =>
-        Ok(await boardConnectionService.TestConnectionAsync(ct));
+    public async Task<ActionResult<BoardConnectionTestResult>> TestConnection(CancellationToken cancellationToken = default) =>
+        Ok(await boardConnectionService.TestConnectionAsync(cancellationToken));
 
-    /// <summary>
-    /// Pulls work items from the board. Rate limited with the AI endpoints: a sync bursts calls
-    /// at someone else's Azure DevOps organisation, and a loop would read as an attack.
-    /// </summary>
-    /// <param name="fullResync">Re-reads the whole backlog; worth it after a mapping change.</param>
+    /// <summary>Rate limited, because a sync sends many requests to somebody else's Azure DevOps.</summary>
     [HttpPost("sync")]
     [EnableRateLimiting("ai")]
     [ProducesResponseType(typeof(BoardSyncResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<BoardSyncResultDto>> Sync(
         [FromQuery] bool fullResync = false,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await boardConnectionService.SyncAsync(fullResync, ct);
+            var result = await boardConnectionService.SyncAsync(fullResync, cancellationToken);
 
             return Ok(result);
         }
         catch (InvalidOperationException exception)
         {
-            // No board connected is a state problem, not a bad payload.
             return Conflict(new ProblemDetails
             {
                 Status = StatusCodes.Status409Conflict,
@@ -109,17 +94,14 @@ public sealed class BoardConnectionsController(
         }
     }
 
-    /// <summary>
-    /// Imports an Azure DevOps query exported as CSV, for squads whose client will not issue a
-    /// personal access token.
-    /// </summary>
+    /// <summary>For squads whose client does not hand out tokens.</summary>
     [HttpPost("import")]
     [RequestSizeLimit(MaxImportUploadBytes)]
     [ProducesResponseType(typeof(BoardSyncResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<BoardSyncResultDto>> ImportFile(
         IFormFile file,
-        CancellationToken ct = default)
+        CancellationToken cancellationToken = default)
     {
         if (file is null || file.Length == 0)
         {
@@ -143,14 +125,13 @@ public sealed class BoardConnectionsController(
             });
         }
 
-        // Excel writes these as UTF-8 with a BOM on Windows; without detection the mark sticks
-        // to the first header and the ID column never matches.
+        // Excel adds a BOM, which would become part of the first header.
         using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        var csvContent = await reader.ReadToEndAsync(ct);
+        var csvContent = await reader.ReadToEndAsync(cancellationToken);
 
-        var result = await boardConnectionService.ImportFromFileAsync(csvContent, ct);
+        var result = await boardConnectionService.ImportFromFileAsync(csvContent, cancellationToken);
 
-        // File contents stay out of the logs: an export carries a client's work item titles.
+        // Only the counts, the file contains titles of the client.
         logger.LogInformation(
             "Board file import of {FileBytes} bytes produced {ImportedCount} item(s)",
             file.Length,
@@ -160,9 +141,7 @@ public sealed class BoardConnectionsController(
     }
 
     /// <summary>
-    /// This value becomes the host of a server-side request, so an unrestricted one turns sync
-    /// into an SSRF primitive reaching internal addresses the browser never could. HTTPS keeps
-    /// the credential off the wire in clear text.
+    /// The server sends requests to this address, so anything but Azure DevOps over HTTPS would allow SSRF.
     /// </summary>
     private static bool IsSupportedOrganizationUrl(string organizationUrl)
     {
@@ -176,7 +155,7 @@ public sealed class BoardConnectionsController(
             return false;
         }
 
-        // visualstudio.com covers the older {organisation}.visualstudio.com form.
+        // The older address of an organisation.
         return uri.Host.Equals("dev.azure.com", StringComparison.OrdinalIgnoreCase) ||
                uri.Host.EndsWith(".visualstudio.com", StringComparison.OrdinalIgnoreCase);
     }

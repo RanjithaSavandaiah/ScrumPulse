@@ -1,8 +1,5 @@
 namespace ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Lifecycle status of a technical debt item.
-/// </summary>
 public enum TechDebtStatus
 {
     Identified = 0,

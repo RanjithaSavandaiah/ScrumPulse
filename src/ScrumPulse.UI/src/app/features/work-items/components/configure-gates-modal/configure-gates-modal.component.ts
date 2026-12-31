@@ -1,45 +1,51 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, inject, signal, input, output } from '@angular/core';
+
+import { FormField, form } from '@angular/forms/signals';
 import { IconComponent } from '../../../../core/components/icon/icon.component';
 import { NotificationService } from '../../../../core/services/notification.service';
-import { ScrumStateService, DEFAULT_DOR_CRITERIA, DEFAULT_DOD_CRITERIA } from '../../../../core/services/scrum-state.service';
+import { DEFAULT_DOD_CRITERIA, DEFAULT_DOR_CRITERIA } from '../../../../core/constants/quality-gate-defaults';
+import { ScrumStateService } from '../../../../core/services/scrum-state.service';
 import { QualityGateCriterion, Team } from '../../../../core/models/scrum.models';
 
 @Component({
   selector: 'app-configure-gates-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [FormField, IconComponent],
   templateUrl: './configure-gates-modal.component.html',
   styleUrl: './configure-gates-modal.component.css'
 })
 export class ConfigureGatesModalComponent implements OnInit {
-  @Input({ required: true }) team!: Team;
-  @Output() close = new EventEmitter<void>();
-  @Output() saved = new EventEmitter<Team>();
+  readonly team = input.required<Team>();
+  readonly close = output<void>();
+  readonly saved = output<Team>();
 
   private state = inject(ScrumStateService);
   private notification = inject(NotificationService);
 
-  activeGateTab = signal<'dor' | 'dod'>('dor');
-  dorList = signal<QualityGateCriterion[]>([]);
-  dodList = signal<QualityGateCriterion[]>([]);
+  readonly activeGateTab = signal<'dor' | 'dod'>('dor');
+  readonly dorList = signal<QualityGateCriterion[]>([]);
+  readonly dodList = signal<QualityGateCriterion[]>([]);
 
-  newCriterionLabel = signal<string>('');
-  newCriterionDesc = signal<string>('');
-  newCriterionRequired = signal<boolean>(true);
+  readonly newCriterionLabel = signal<string>('');
+  readonly newCriterionDesc = signal<string>('');
+  readonly newCriterionRequired = signal<boolean>(true);
 
-  isSubmitting = signal<boolean>(false);
-  errorMessage = signal<string | null>(null);
+  readonly labelField = form(this.newCriterionLabel);
+  readonly descriptionField = form(this.newCriterionDesc);
+  readonly requiredField = form(this.newCriterionRequired);
+
+  readonly isSubmitting = signal<boolean>(false);
+  readonly errorMessage = signal<string | null>(null);
 
   ngOnInit(): void {
-    const dor = this.team.dorCriteria && this.team.dorCriteria.length > 0
-      ? this.team.dorCriteria.map(c => ({ ...c }))
-      : DEFAULT_DOR_CRITERIA.map(c => ({ ...c }));
+    const team = this.team();
+    const dor = team.dorCriteria && team.dorCriteria.length > 0
+      ? team.dorCriteria.map(criterion => ({ ...criterion }))
+      : DEFAULT_DOR_CRITERIA.map(criterion => ({ ...criterion }));
 
-    const dod = this.team.dodCriteria && this.team.dodCriteria.length > 0
-      ? this.team.dodCriteria.map(c => ({ ...c }))
-      : DEFAULT_DOD_CRITERIA.map(c => ({ ...c }));
+    const teamValue = this.team();
+    const dod = teamValue.dodCriteria && teamValue.dodCriteria.length > 0
+      ? teamValue.dodCriteria.map(criterion => ({ ...criterion }))
+      : DEFAULT_DOD_CRITERIA.map(criterion => ({ ...criterion }));
 
     this.dorList.set(dor);
     this.dodList.set(dod);
@@ -60,8 +66,8 @@ export class ConfigureGatesModalComponent implements OnInit {
       return;
     }
 
-    const desc = this.newCriterionDesc().trim();
-    if (desc.length > 500) {
+    const description = this.newCriterionDesc().trim();
+    if (description.length > 500) {
       this.errorMessage.set('Criteria notes cannot exceed 500 characters.');
       return;
     }
@@ -71,7 +77,7 @@ export class ConfigureGatesModalComponent implements OnInit {
     const item: QualityGateCriterion = {
       id: newId,
       label,
-      description: desc || undefined,
+      description: description || undefined,
       isRequired: this.newCriterionRequired()
     };
 
@@ -93,13 +99,13 @@ export class ConfigureGatesModalComponent implements OnInit {
         this.errorMessage.set('At least one Definition of Ready criterion must remain.');
         return;
       }
-      this.dorList.update(list => list.filter((_, i) => i !== index));
+      this.dorList.update(list => list.filter((_, position) => position !== index));
     } else {
       if (this.dodList().length <= 1) {
         this.errorMessage.set('At least one Definition of Done criterion must remain.');
         return;
       }
-      this.dodList.update(list => list.filter((_, i) => i !== index));
+      this.dodList.update(list => list.filter((_, position) => position !== index));
     }
     this.errorMessage.set(null);
   }
@@ -134,12 +140,12 @@ export class ConfigureGatesModalComponent implements OnInit {
 
   resetToDefaults(): void {
     if (this.activeGateTab() === 'dor') {
-      this.dorList.set(DEFAULT_DOR_CRITERIA.map(c => ({ ...c })));
+      this.dorList.set(DEFAULT_DOR_CRITERIA.map(criterion => ({ ...criterion })));
     } else {
-      this.dodList.set(DEFAULT_DOD_CRITERIA.map(c => ({ ...c })));
+      this.dodList.set(DEFAULT_DOD_CRITERIA.map(criterion => ({ ...criterion })));
     }
     this.errorMessage.set(null);
-    this.notification.showInfo('Reset to Standards', `Reset ${this.activeGateTab().toUpperCase()} criteria to recommended agile defaults.`, 'rotate-ccw');
+    this.notification.showInfo('Criteria reset', `Reset ${this.activeGateTab().toUpperCase()} criteria to recommended agile defaults.`, 'rotate-ccw');
   }
 
   onSave(): void {
@@ -155,21 +161,20 @@ export class ConfigureGatesModalComponent implements OnInit {
     this.isSubmitting.set(true);
     this.errorMessage.set(null);
 
-    this.state.configureTeamQualityGates(this.team.id, this.dorList(), this.dodList()).subscribe({
+    this.state.configureTeamQualityGates(this.team().id, this.dorList(), this.dodList()).subscribe({
       next: updatedTeam => {
         this.isSubmitting.set(false);
         this.notification.showSuccess(
-          'Quality Gates Configured',
+          'Quality gates saved',
           `DoR and DoD standards saved for ${updatedTeam.name}.`,
           'shield-check'
         );
         this.saved.emit(updatedTeam);
         this.close.emit();
       },
-      error: err => {
+      error: error => {
         this.isSubmitting.set(false);
-        const errorMsg = err?.error?.error || 'Failed to save squad quality gates.';
-        this.errorMessage.set(errorMsg);
+        this.errorMessage.set(error.message);
       }
     });
   }

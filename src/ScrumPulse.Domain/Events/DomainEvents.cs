@@ -62,16 +62,3 @@ public record BlockerResolvedEvent(
         : this(blockerId, title, resolutionNotes, hoursWaiting, wasSlaBreached, Guid.NewGuid(), DateTime.UtcNow) { }
 }
 
-public record KudosSentEvent(
-    Guid KudosId,
-    Guid SenderId,
-    Guid ReceiverId,
-    BadgeType Badge,
-    string Message,
-    Guid EventId,
-    DateTime OccurredAtUtc
-) : IDomainEvent
-{
-    public KudosSentEvent(Guid kudosId, Guid senderId, Guid receiverId, BadgeType badge, string message)
-        : this(kudosId, senderId, receiverId, badge, message, Guid.NewGuid(), DateTime.UtcNow) { }
-}

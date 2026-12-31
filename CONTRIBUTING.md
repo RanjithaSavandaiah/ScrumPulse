@@ -1,79 +1,48 @@
-# Contributing to ScrumPulse
+# Contributing
 
-Thank you for contributing to ScrumPulse! This guide ensures consistency across the codebase.
+## Before you open a pull request
 
-## Prerequisites
-
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
-- [Node.js 22+](https://nodejs.org/)
-- [Playwright](https://playwright.dev/) (`npx playwright install --with-deps chromium`)
-
-## Quick Start
-
-```bash
-# Backend
-dotnet restore ScrumPulse.slnx
+```powershell
 dotnet build ScrumPulse.slnx -c Release /warnaserror
 dotnet test ScrumPulse.slnx -c Release
 
-# Frontend
 cd src/ScrumPulse.UI
-npm ci --legacy-peer-deps
+npm run lint
 npm run build
 npm run test:ci
-
-# E2E
-npx playwright test
 ```
 
-## Branch Naming
+Run `npx playwright test` as well if you changed behaviour a user can see.
 
-| Type | Pattern | Example |
-|---|---|---|
-| Feature | `feature/{ticket}-{short-description}` | `feature/SP-42-blocker-hours` |
-| Bugfix | `fix/{ticket}-{short-description}` | `fix/SP-99-latency-calc` |
-| Refactor | `refactor/{area}` | `refactor/cqrs-handlers` |
-| Docs | `docs/{topic}` | `docs/architecture` |
+## Conventions
 
-## Pull Request Guidelines
+[AGENTS.md](AGENTS.md) has the rules in short, and what checks them. AI assistants follow it too. The skills in `.github/skills` go into detail for the backend, the frontend, tests, design and upgrades.
 
-1. **Title**: `[SP-{ticket}] {imperative verb} {what changed}` — e.g., `[SP-42] Add blocker hours impact to velocity`
-2. **Description**: Include What, Why, and How sections
-3. **Tests**: Every PR MUST include backend, frontend, and E2E tests
-4. **Build Gate**: PR must pass `dotnet build -c Release /warnaserror` with zero warnings
-5. **Review**: At least 1 approval required before merge
+**Names** are whole words, also in lambdas and tests. Tests and the linter refuse initials.
 
-## Code Style
+**Backend**
+- Dependencies point inwards, as described in [ARCHITECTURE.md](ARCHITECTURE.md).
+- Put business rules in handlers, services or the domain, not in controllers.
+- Return `Result<T>` for expected failures. It is a union of the value and a `Failure`, so handle it with a `switch` and leave out the default branch: the compiler then reports a kind you forgot. Keep exceptions for the unexpected.
+- Run `dotnet format style --severity info` before you push. CI fails on old-style code.
+- Pass a `CancellationToken` through async calls, and use `AsNoTracking()` for reads.
+- Never read the squad or role from a request header. Use the session.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for layer responsibilities and `.agents/rules/CODING_STANDARDS.md` for detailed coding standards.
+**Frontend**
+- Standalone components, with signals for local state and NgRx for shared state.
+- Load routed pages lazily.
 
-### Key Rules
+**Tests**
+- New behaviour needs backend, frontend and end-to-end tests. CI refuses less than 99% of lines, and controls that no end-to-end test uses.
+- Backend tests are named after the behaviour, such as `Import_UpdatesWithoutLosingAMergeDate`.
+- Component specs sit next to the component. End-to-end tests are in `src/ScrumPulse.UI/e2e`. Import `test` from `./test`, not from Playwright, so CI knows which controls are covered.
+- A bug fix should come with a test that fails without it.
 
-- **Controllers are thin** — all business logic in CQRS handlers or domain services
-- **CQRS handlers are auto-discovered** — no manual DI registration needed
-- **Use `Result` monad** for domain validation — don't throw exceptions for expected failures
-- **All async methods** accept `CancellationToken ct = default`
-- **Read queries** use `AsNoTracking()`
-- **Strings from users** are `.Trim()`ed before storage
+**Comments** explain why, when the code can't.
 
-## Testing Requirements
+## Review checklist
 
-| Layer | Framework | Command | Location |
-|---|---|---|---|
-| Backend Unit | xUnit | `dotnet test` | `tests/ScrumPulse.Tests/` |
-| Frontend Unit | Karma/Jasmine | `npm run test:ci` | `*.spec.ts` co-located |
-| E2E | Playwright | `npx playwright test` | `src/ScrumPulse.UI/e2e/` |
-
-### Test Naming Convention
-```
-{Method}_{WhenCondition}_{ExpectedResult}
-// Example: Create_WhenUserIsDeveloper_ReturnsForbidden
-```
-
-## Security Checklist (for reviewers)
-
-- [ ] No secrets or connection strings in committed code
-- [ ] User input is trimmed and validated
-- [ ] New endpoints have appropriate `[RequireScrumMaster]` or public access justification
-- [ ] No raw exception messages exposed in production responses
-- [ ] CSV/JSON exports escape user-generated content
+- Does a new endpoint need `[RequireScrumMaster]`?
+- If a response is cached, does the key include everything the content depends on?
+- Does anything new send personal data to an AI provider?
+- Are there secrets, or real names and data, in the change?

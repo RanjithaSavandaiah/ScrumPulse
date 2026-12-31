@@ -4,19 +4,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using ScrumPulse.AI.Providers;
 using Xunit;
 
-/// <summary>
-/// Covers the quota circuit breaker that keeps the coach usable after the free-tier
-/// allowance runs out.
-/// </summary>
 public class DailyRequestBudgetTests
 {
-    /// <summary>
-    /// Minimal controllable clock.
-    /// </summary>
-    /// <remarks>
-    /// Written by hand rather than taking a dependency on Microsoft.Extensions.TimeProvider.Testing
-    /// for one type. Advancing time is the only capability these tests need.
-    /// </remarks>
+    /// <summary>A clock the tests can move.</summary>
     private sealed class FakeTimeProvider(DateTimeOffset startUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = startUtc;
@@ -124,8 +114,7 @@ public class DailyRequestBudgetTests
     [Fact]
     public void TryReserve_IsSafeUnderConcurrentCallers()
     {
-        // Several dashboard panels can request insight at once. The limit must hold exactly,
-        // or the deployment overspends its allowance and starts collecting 429s.
+        // Several panels can ask for insight at once.
         const int dailyLimit = 50;
         var (budget, _) = CreateBudget(dailyLimit);
 

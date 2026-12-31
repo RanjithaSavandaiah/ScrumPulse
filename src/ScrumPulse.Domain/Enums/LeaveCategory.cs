@@ -1,8 +1,5 @@
 namespace ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Categorizes the type of team member leave.
-/// </summary>
 public enum LeaveCategory
 {
     PrivilegeLeave = 0,

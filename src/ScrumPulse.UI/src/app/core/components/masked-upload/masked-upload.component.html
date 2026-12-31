@@ -1,0 +1,80 @@
+@if (file()) {
+  <section class="masked-upload" data-testid="masked-upload">
+    <label class="mask-toggle">
+      <input type="checkbox" [checked]="isMasked()" (change)="isMasked.set(!isMasked())" data-testid="mask-toggle" />
+      <span>
+        <strong>Mask the file before it is sent</strong>
+        <small>This happens in your browser. The original file stays on this computer.</small>
+      </span>
+    </label>
+
+    @if (!isMasked()) {
+      <p class="mask-note is-warning" data-testid="mask-off">
+        <app-icon name="alert-triangle" [size]="16" />
+        The whole file will be sent as it is, with titles, names and every other column in it.
+      </p>
+    } @else if (content.error()) {
+      <p class="mask-note is-warning" role="alert">The file could not be read. Choose it again.</p>
+    } @else if (result(); as masked) {
+      @if (masked.problem) {
+        <p class="mask-note is-warning" role="alert" data-testid="mask-problem">{{ masked.problem }}</p>
+      } @else {
+        <h3>What will be sent</h3>
+        <div class="preview" tabindex="0" role="region" aria-label="What will be sent">
+          <table data-testid="mask-preview">
+            <thead>
+              <tr>
+                @for (name of header(); track $index) {
+                  <th scope="col">{{ name }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of preview(); track $index) {
+                <tr>
+                  @for (cell of row; track $index) {
+                    <td>{{ cell }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="mask-detail">
+          {{ rowCount() }} {{ rowCount() === 1 ? 'row' : 'rows' }} in total{{ rowCount() > preview().length ? ', the first ' + preview().length + ' are shown' : '' }}.
+        </p>
+
+        @if (masked.columnsLeftOut.length > 0) {
+          <p class="mask-detail" data-testid="columns-left-out">
+            <strong>Columns that stay here:</strong> {{ masked.columnsLeftOut.join(', ') }}
+          </p>
+        }
+        @if (masked.sprintsLeftOut.length > 0) {
+          <p class="mask-detail" data-testid="sprints-left-out">
+            <strong>Not a sprint in ScrumPulse, so not sent:</strong> {{ masked.sprintsLeftOut.join(', ') }}
+          </p>
+        }
+
+        @if (masked.unknownPeople.length > 0) {
+          <h3>People who are not on the roster by this name</h3>
+          <p class="mask-detail">
+            Only their initials are sent. Choose who they are on the roster to count their work. The choice is kept in this browser only.
+          </p>
+          <ul class="people" data-testid="unknown-people">
+            @for (person of masked.unknownPeople; track person.key) {
+              <li>
+                <span>{{ person.label }}</span>
+                <select [attr.aria-label]="'Who is ' + person.label + '?'" (change)="choose(person.key, $event)">
+                  <option value="" [selected]="!person.memberId">Send as {{ person.memberId ? 'initials' : person.sentAs }}</option>
+                  @for (member of members(); track member.id) {
+                    <option [value]="member.id" [selected]="member.id === person.memberId">{{ member.name }}</option>
+                  }
+                </select>
+              </li>
+            }
+          </ul>
+        }
+      }
+    }
+  </section>
+}

@@ -9,21 +9,7 @@ import { selectMonthlyFeedbacks } from './reviews/reviews.selectors';
 import { selectRetroCards, selectRetroActions } from './retros/retros.selectors';
 import { selectKudos } from './kudos/kudos.selectors';
 import { selectTechDebtItems, selectTechTalkLogs } from './tech-hub/tech-hub.selectors';
-import {
-  Blocker,
-  DailyStandup,
-  KudosCard,
-  MonthlyFeedback,
-  PullRequestLog,
-  RetroActionItem,
-  RetroCard,
-  Sprint,
-  TeamLeave,
-  TeamMember,
-  TechDebtItem,
-  TechTalkLog,
-  WorkItem
-} from '../models/scrum.models';
+import { Blocker, PullRequestLog, Sprint, WorkItem } from '../models/scrum.models';
 
 describe('Modular NgRx Selectors', () => {
   it('sprints selectors should project state correctly', () => {

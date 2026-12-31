@@ -3,15 +3,6 @@ namespace ScrumPulse.Tests.Integration;
 using ScrumPulse.Application.Integration;
 using Xunit;
 
-/// <summary>
-/// Covers what must not survive a sync out of a client's Azure DevOps instance.
-/// </summary>
-/// <remarks>
-/// This is the second line of defence. The first is the metrics-only default, which imports
-/// no free text at all. These tests describe what happens for teams that opt into titles
-/// anyway, and they are deliberately written as "this must not appear" rather than "this is
-/// formatted correctly", because the failure that matters is disclosure.
-/// </remarks>
 public class SensitiveContentRedactorTests
 {
     [Theory]
@@ -58,9 +49,6 @@ public class SensitiveContentRedactorTests
     [Fact]
     public void Redact_RemovesEmbeddedScreenshots()
     {
-        // Screenshots arrive as markup referencing an attachment. Storing the reference is as
-        // much of a leak as storing the image, because the link resolves for anyone with the
-        // token.
         const string text =
             @"Steps <img src=""https://dev.azure.com/org/_apis/wit/attachments/abc?fileName=customer.png"" />";
 
@@ -91,8 +79,6 @@ public class SensitiveContentRedactorTests
     [Fact]
     public void Redact_ReturnsNull_WhenOnlySecretsRemain()
     {
-        // A remnant of placeholders tells the reader nothing while implying the content was
-        // benign. Better to carry no title than a misleading one.
         var redacted = SensitiveContentRedactor.Redact("https://x.contoso.com token=abcdef1234567890abcdef");
 
         Assert.True(string.IsNullOrWhiteSpace(redacted));

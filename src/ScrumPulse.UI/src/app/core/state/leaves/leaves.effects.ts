@@ -1,15 +1,18 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
 import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
 import { LeaveActions } from './leaves.actions';
 import { SprintCapacity, TeamLeave } from '../../models/scrum.models';
+import { NotificationService } from '../../services/notification.service';
+import { saveFailed } from '../save-failed';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class LeavesEffects {
   private actions$ = inject(Actions);
   private http = inject(HttpClient);
+  private notification = inject(NotificationService);
   private apiUrl = '/api';
 
   loadLeaves$ = createEffect(() =>
@@ -18,7 +21,7 @@ export class LeavesEffects {
       switchMap(() =>
         this.http.get<TeamLeave[]>(`${this.apiUrl}/leaves`).pipe(
           map(leaves => LeaveActions.loadLeavesSuccess({ leaves })),
-          catchError(err => of(LeaveActions.loadLeavesFailure({ error: err.message })))
+          catchError(error => of(LeaveActions.loadLeavesFailure({ error: error.message })))
         )
       )
     )
@@ -30,7 +33,7 @@ export class LeavesEffects {
       switchMap(({ sprintId }) =>
         this.http.get<SprintCapacity>(`${this.apiUrl}/leaves/capacity/${sprintId}`).pipe(
           map(capacity => LeaveActions.loadCapacitySuccess({ capacity })),
-          catchError(err => of(LeaveActions.loadCapacityFailure({ error: err.message })))
+          catchError(error => of(LeaveActions.loadCapacityFailure({ error: error.message })))
         )
       )
     )
@@ -42,7 +45,7 @@ export class LeavesEffects {
       mergeMap(({ leave }) =>
         this.http.post<TeamLeave>(`${this.apiUrl}/leaves`, leave).pipe(
           map(saved => LeaveActions.submitLeaveSuccess({ leave: saved })),
-          catchError(err => of(LeaveActions.loadLeavesFailure({ error: err.message || 'Failed to submit leave' })))
+          catchError(saveFailed(this.notification, 'Leave Not Saved', LeaveActions.submitLeaveSuccess))
         )
       )
     )
@@ -54,7 +57,7 @@ export class LeavesEffects {
       mergeMap(({ id, leave }) =>
         this.http.put<TeamLeave>(`${this.apiUrl}/leaves/${id}`, leave).pipe(
           map(updated => LeaveActions.updateLeaveSuccess({ leave: updated })),
-          catchError(err => of(LeaveActions.loadLeavesFailure({ error: err.message || 'Failed to update leave' })))
+          catchError(saveFailed(this.notification, 'Leave Not Saved', LeaveActions.updateLeaveSuccess))
         )
       )
     )
@@ -66,7 +69,7 @@ export class LeavesEffects {
       mergeMap(({ id }) =>
         this.http.delete(`${this.apiUrl}/leaves/${id}`).pipe(
           map(() => LeaveActions.deleteLeaveSuccess({ id })),
-          catchError(err => of(LeaveActions.loadLeavesFailure({ error: err.message || 'Failed to delete leave' })))
+          catchError(saveFailed(this.notification, 'Leave Not Cancelled', LeaveActions.deleteLeaveSuccess))
         )
       )
     )

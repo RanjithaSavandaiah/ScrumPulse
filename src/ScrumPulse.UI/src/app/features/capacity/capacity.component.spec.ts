@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore } from '@ngrx/store';
 import { CapacityComponent } from './capacity.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers } from '../../core/state';
 import { TeamLeave } from '../../core/models/scrum.models';
 
@@ -37,6 +38,7 @@ describe('CapacityComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(CapacityComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -60,6 +62,18 @@ describe('CapacityComponent', () => {
     component.clearCustomDates();
     expect(component.customStartDate()).toBe('');
     expect(component.customEndDate()).toBe('');
+  });
+
+  it('keeps custom dates cleared when the browser reports on the inputs a moment later', () => {
+    component.onPeriodChange('CUSTOM');
+    fixture.detectChanges();
+    const inputs = [...fixture.nativeElement.querySelectorAll('.schedule-date-input')] as HTMLInputElement[];
+    expect(inputs.map(input => input.value)).not.toContain('');
+
+    component.clearCustomDates();
+    inputs.forEach(input => input.dispatchEvent(new AnimationEvent('animationstart', { animationName: 'ng-valid' })));
+
+    expect([component.customStartDate(), component.customEndDate()]).toEqual(['', '']);
   });
 
   it('should manage create and edit modal flow', () => {

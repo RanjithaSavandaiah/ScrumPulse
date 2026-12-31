@@ -20,6 +20,16 @@ public class WorkItemsFilterSpecification : BaseSpecification<WorkItem>
     }
 }
 
+/// <summary>The item with the highest number. Longer keys come first, because as text SP-99 sorts after SP-100.</summary>
+public class HighestNumberedWorkItemSpecification : BaseSpecification<WorkItem>
+{
+    public HighestNumberedWorkItemSpecification() : base(item => item.Key.StartsWith(WorkItem.KeyPrefix))
+    {
+        ApplyOrderByDescending(item => item.Key.Length);
+        ApplyThenByDescending(item => item.Key);
+    }
+}
+
 public class WorkItemWithRelationsByIdSpecification : BaseSpecification<WorkItem>
 {
     public WorkItemWithRelationsByIdSpecification(Guid id)
@@ -42,11 +52,3 @@ public class ActiveBlockersSpecification : BaseSpecification<Blocker>
     }
 }
 
-public class ActiveTeamMembersSpecification : BaseSpecification<TeamMember>
-{
-    public ActiveTeamMembersSpecification()
-        : base(member => member.IsActive)
-    {
-        ApplyOrderBy(member => member.Name);
-    }
-}

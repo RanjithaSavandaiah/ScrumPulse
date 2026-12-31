@@ -17,13 +17,12 @@ public class CqrsHandlerScannerTests
 
         services.AddCqrsHandlersFromAssembly(typeof(CreateWorkItemCommand).Assembly);
 
-        // Verify work item handlers are registered
-        Assert.Contains(services, d =>
-            d.ServiceType == typeof(ICommandHandler<CreateWorkItemCommand, WorkItemDto>));
-        Assert.Contains(services, d =>
-            d.ServiceType == typeof(ICommandHandler<AdvanceWorkItemStageCommand, WorkItemDto>));
-        Assert.Contains(services, d =>
-            d.ServiceType == typeof(IQueryHandler<GetWorkItemsQuery, IEnumerable<WorkItemDto>>));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(ICommandHandler<CreateWorkItemCommand, WorkItemDto>));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(ICommandHandler<AdvanceWorkItemStageCommand, WorkItemDto>));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IQueryHandler<GetWorkItemsQuery, IEnumerable<WorkItemDto>>));
     }
 
     [Fact]
@@ -33,10 +32,10 @@ public class CqrsHandlerScannerTests
 
         services.AddCqrsHandlersFromAssembly(typeof(CreateBlockerCommand).Assembly);
 
-        Assert.Contains(services, d =>
-            d.ServiceType == typeof(ICommandHandler<CreateBlockerCommand, BlockerDto>));
-        Assert.Contains(services, d =>
-            d.ServiceType == typeof(IQueryHandler<GetBlockersQuery, IEnumerable<BlockerDto>>));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(ICommandHandler<CreateBlockerCommand, BlockerDto>));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IQueryHandler<GetBlockersQuery, IEnumerable<BlockerDto>>));
     }
 
     [Fact]
@@ -59,7 +58,6 @@ public class CqrsHandlerScannerTests
 
         services.AddCqrsHandlersFromAssembly(typeof(CreateWorkItemCommand).Assembly);
 
-        // Verify no abstract classes or interfaces are registered as implementations
         foreach (var descriptor in services)
         {
             Assert.False(descriptor.ImplementationType?.IsAbstract ?? false);

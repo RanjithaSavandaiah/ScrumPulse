@@ -1,23 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FooterComponent } from '../../core/components/footer/footer.component';
+import { findPostBySlug } from '../blog/blog-posts.data';
 import { MarketingHeaderComponent } from '../marketing-header.component';
+import { TOOLS } from '../tools/tools.component';
 import { PageMetadataService } from '../page-metadata.service';
 import { DemoModeService } from '../../demo/demo-mode.service';
 
-/**
- * Public home page.
- *
- * This replaced the dashboard at the site root. Previously a first-time visitor, and any
- * crawler, landed on a squad dashboard that showed nothing without a join code - which is
- * both a poor introduction and the reason the site read as having no content. The
- * application now lives at /app and this page explains what it is.
- */
 @Component({
   selector: 'app-landing',
-  standalone: true,
-  imports: [RouterLink, MarketingHeaderComponent],
+  imports: [RouterLink, MarketingHeaderComponent, FooterComponent],
   styleUrl: '../marketing.css',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-marketing-header />
 
@@ -27,17 +20,42 @@ import { DemoModeService } from '../../demo/demo-mode.service';
         <p class="tagline">
           ScrumPulse tracks the things a burndown chart hides: how long code waits for review,
           how long blockers sit unresolved, and how much capacity leave has quietly removed.
-          Built by a scrum master for teams that want evidence rather than a feeling.
+          Free for teams that want evidence rather than a feeling.
         </p>
 
         <div class="hero-actions">
-          <a class="cta cta-primary" routerLink="/app" (click)="launchDashboard()">Launch Dashboard &amp; Tabs &rarr;</a>
-          <a class="cta cta-secondary" routerLink="/blog">Read delivery notes</a>
-          <a class="cta cta-secondary" routerLink="/demo">Explore the live demo</a>
+          <a class="cta cta-primary" routerLink="/app" (click)="launchDashboard()">Open the app &rarr;</a>
+          <a class="cta cta-secondary" routerLink="/demo">Try it with sample data</a>
+          <a class="cta cta-secondary" routerLink="/blog">Read the articles</a>
         </div>
       </section>
 
-      <h2>What it measures</h2>
+      <h2>Start with an idea</h2>
+      <p>
+        You do not need the app to get something out of this site. These articles each explain one idea that changes how a team works, with an
+        example you can check and the sources behind it.
+      </p>
+      <div class="feature-grid">
+        @for (post of featured; track post.slug) {
+          <a class="feature-card" [routerLink]="['/blog', post.slug]">
+            <h3>{{ post.title }}</h3>
+            <p>{{ post.summary }}</p>
+          </a>
+        }
+      </div>
+      <p><a routerLink="/blog">All articles</a>, and a <a routerLink="/glossary">glossary</a> for the terms.</p>
+
+      <h2>Answer three questions with your own numbers</h2>
+      <div class="feature-grid">
+        @for (tool of tools; track tool.path) {
+          <a class="feature-card" [routerLink]="tool.path">
+            <h3>{{ tool.question }}</h3>
+            <p>{{ tool.text }}</p>
+          </a>
+        }
+      </div>
+
+      <h2>What the app measures</h2>
       <p>
         Most delivery tooling tells you what is in progress. ScrumPulse is built around the
         question of where time goes between starting a piece of work and shipping it, because
@@ -54,7 +72,7 @@ import { DemoModeService } from '../../demo/demo-mode.service';
         </article>
 
         <article class="feature-card">
-          <h3>Blocker SLA radar</h3>
+          <h3>Blockers</h3>
           <p>
             Every blocker carries a working-hours clock and a root cause. Escalation stops being
             a personal decision and becomes a threshold.
@@ -86,10 +104,10 @@ import { DemoModeService } from '../../demo/demo-mode.service';
         </article>
 
         <article class="feature-card">
-          <h3>AI delivery coach</h3>
+          <h3>A coach that shows its figures</h3>
           <p>
-            Grounded analysis of your own metrics, and a standup scribe that drafts updates from
-            what was said on the call.
+            Summaries of your Sprint in which every number is checked against your data, and
+            stand-up updates written from what was said on the call.
           </p>
         </article>
       </div>
@@ -107,34 +125,34 @@ import { DemoModeService } from '../../demo/demo-mode.service';
         reviews get fast and stop being reviews.
       </p>
 
-      <h2>Where to start</h2>
-      <p>
-        The <a routerLink="/blog">delivery notes</a> cover the reasoning behind each metric in
-        more depth - why the blocker SLA is eight working hours, and why say-do is a forecast
-        rather than a score.
-      </p>
-
       <div class="hero-actions" style="justify-content: flex-start; margin-top: 2rem">
-        <a class="cta cta-primary" routerLink="/app" (click)="launchDashboard()">Launch Dashboard &amp; Tabs &rarr;</a>
-        <a class="cta cta-secondary" routerLink="/blog">Read delivery notes</a>
+        <a class="cta cta-primary" routerLink="/app" (click)="launchDashboard()">Open the app &rarr;</a>
         <a class="cta cta-secondary" routerLink="/contact">Get in touch</a>
       </div>
     </main>
+
+    <app-footer />
   `
 })
 export class LandingComponent {
   private readonly demoMode = inject(DemoModeService);
 
+  protected readonly tools = TOOLS;
+  protected readonly featured = [
+    'why-busy-teams-are-slow', 'monte-carlo-forecasting', 'code-review-size-and-speed',
+    'goodharts-law-engineering-metrics', 'percentiles-not-averages', 'what-story-points-measure'
+  ].flatMap(slug => findPostBySlug(slug) ?? []);
+
   constructor() {
     inject(PageMetadataService).apply({
-      title: 'ScrumPulse - sprint delivery metrics for scrum masters',
+      title: 'ScrumPulse - see where your Sprint loses time',
       description:
-        'Track cycle time by stage, blocker SLAs, capacity-adjusted velocity and review turnaround. A delivery metrics tool built by a scrum master.',
+        'Articles, free calculators and a tool that show Scrum teams where their time goes: reviews, blockers, capacity and forecasts.',
       path: '/'
     });
   }
 
-  /** Explicitly launches real dashboard, exiting demo mode. */
+  /** Ends demo mode. */
   protected launchDashboard(): void {
     this.demoMode.disable();
   }

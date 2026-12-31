@@ -1,12 +1,7 @@
 namespace ScrumPulse.Application.Integration;
 
-/// <summary>
-/// What a review comment was about, without recording what it said. Derived in memory, and only
-/// the category survives, so the client's code review stays on their server.
-/// </summary>
 public enum ReviewCommentTheme
 {
-    /// <summary>Did not match a known theme. Counted, never quoted.</summary>
     Unclassified = 0,
 
     NamingAndReadability = 1,
@@ -23,7 +18,6 @@ public enum ReviewCommentTheme
 
     Documentation = 7,
 
-    /// <summary>A question rather than a change request.</summary>
     Clarification = 8,
 
     Approval = 9
@@ -38,7 +32,6 @@ public readonly record struct ReviewThemeSummary(
     int DistinctPullRequestCount,
     int RecurringPhraseCount);
 
-/// <summary>CoachingSignals come from the counts, never from the comment text.</summary>
 public sealed record ReviewInsightReport(
     int TotalComments,
     int ActionableComments,
@@ -47,6 +40,6 @@ public sealed record ReviewInsightReport(
 {
     public static ReviewInsightReport Empty { get; } = new(0, 0, [], []);
 
-    // The useful signal: a review consisting entirely of "LGTM" is not a review.
+    // Low when reviews only say "LGTM".
     public double ActionableRatio => TotalComments == 0 ? 0 : (double)ActionableComments / TotalComments;
 }

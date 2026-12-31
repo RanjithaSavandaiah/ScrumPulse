@@ -1,20 +1,18 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideStore } from '@ngrx/store';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { provideStore, Store } from '@ngrx/store';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { DashboardComponent } from './dashboard.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { appReducers } from '../../core/state';
+import { appReducers, TeamMemberActions } from '../../core/state';
 
 describe('DashboardComponent', () => {
   let component: DashboardComponent;
   let fixture: ComponentFixture<DashboardComponent>;
 
   beforeEach(async () => {
-    (window as any).adsbygoogle = [];
-
     await TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
@@ -55,8 +53,41 @@ describe('DashboardComponent', () => {
 
   it('should render in-page feature tabs in the tabs bar', () => {
     const tabs = fixture.nativeElement.querySelectorAll('.tab-btn');
-    expect(tabs.length).toBe(13);
+    expect(tabs.length).toBe(14);
     const link = fixture.nativeElement.querySelector('[data-testid="dashboard-azure-devops-tab"]');
     expect(link).toBeNull();
+  });
+
+  it('should keep the address in step with the tab', () => {
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+
+    for (const tab of fixture.nativeElement.querySelectorAll('.tab-btn')) {
+      tab.click();
+      expect(navigate.calls.mostRecent().args[1]).toEqual(jasmine.objectContaining({ fragment: component.activeTab() }));
+    }
+
+    expect(navigate).toHaveBeenCalledTimes(14);
+  });
+
+  it('should open the developer report only for a Scrum Master', () => {
+    component.activeTab.set('developer-report');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Only a Scrum Master can open this report.');
+
+    TestBed.inject(ScrumStateService).isSmAuthenticated.set(true);
+    TestBed.inject(Store).dispatch(TeamMemberActions.setCurrentRole({ role: 'ScrumMaster' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-developer-report')).not.toBeNull();
+  });
+
+  it('should show everyone\'s reviews to a Scrum Master and only their own to others', () => {
+    const hasReviewsTab = () => fixture.nativeElement.textContent.includes('Monthly 1:1 Reviews');
+    expect(hasReviewsTab()).toBeFalse();
+    expect(fixture.nativeElement.textContent).toContain('My 1:1 Reviews');
+
+    TestBed.inject(ScrumStateService).isSmAuthenticated.set(true);
+    TestBed.inject(Store).dispatch(TeamMemberActions.setCurrentRole({ role: 'ScrumMaster' }));
+    fixture.detectChanges();
+    expect(hasReviewsTab()).toBeTrue();
   });
 });

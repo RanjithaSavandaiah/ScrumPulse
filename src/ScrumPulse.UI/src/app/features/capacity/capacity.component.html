@@ -1,20 +1,18 @@
 <section class="animate-fade-in capacity-section">
-  <!-- Section Header -->
   <div class="section-header">
     <div>
       <h3 class="section-title">
-        <app-icon name="palmtree" [size]="20" color="var(--accent-secondary)"></app-icon>
-        Multi-Calendar Leave & Dynamic Capacity Planner
+        <app-icon name="palmtree" [size]="20" color="var(--secondary-text)" />
+        Leave and capacity
       </h3>
-      <p class="section-subtitle">Calculates net productive focus hours and recommended Story Point commitments</p>
+      <p class="section-subtitle">Hours left after leave, and what the squad can commit to</p>
     </div>
     <button (click)="openCreateLeave()" class="btn-primary">
-      <app-icon name="plus" [size]="16"></app-icon> Book Planned Leave
+      <app-icon name="plus" [size]="16" /> Book leave
     </button>
   </div>
 
   @if (state.capacity()) {
-    <!-- Capacity Overview Metrics Grid -->
     <div class="glass-panel capacity-panel">
       <div class="metrics-grid">
         <div class="metric-card">
@@ -22,12 +20,12 @@
           <span class="metric-val">{{ state.capacity()?.totalWorkingDays }} Days</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Total Planned Leave</span>
+          <span class="metric-label">Leave</span>
           <span class="metric-val leave-val">{{ state.capacity()?.totalLeaveDays }} Days</span>
         </div>
         <div class="metric-card">
-          <span class="metric-label">Net Available Hours</span>
-          <span class="metric-val hours-val">{{ state.capacity()?.totalAvailableHours }}h</span>
+          <span class="metric-label">Hours available</span>
+          <span class="metric-val hours-val">{{ state.capacity()?.netAvailableHours }}h</span>
         </div>
         <div class="metric-card">
           <span class="metric-label">Recommended Commitment</span>
@@ -35,37 +33,34 @@
         </div>
       </div>
 
-      <!-- Member Breakdown -->
-      <h4 class="breakdown-title">Individual Capacity Breakdown</h4>
+      <h4 class="breakdown-title">Capacity per person</h4>
       <div class="breakdown-grid">
         @for (memberCap of state.capacity()?.memberBreakdown; track memberCap.memberName) {
           <div class="glass-panel member-cap-card">
             <div class="member-cap-name">{{ memberCap.memberName | cleanName }}</div>
             <div class="member-cap-stats">Leaves: <strong class="leave-highlight">{{ memberCap.leaveDays }}d</strong> | Available: <strong>{{ memberCap.availableHours }}h</strong></div>
-            <div class="member-cap-points">Safe Capacity: <strong>{{ memberCap.suggestedPoints }} Story Points</strong></div>
+            <div class="member-cap-points">Capacity: <strong>{{ memberCap.suggestedPoints }} Story Points</strong></div>
           </div>
         }
       </div>
     </div>
   }
 
-  <!-- Planned Leaves Schedule & Filter Studio -->
   <div class="glass-panel leaves-schedule-panel">
     <div class="schedule-header">
       <div>
         <h4 class="schedule-title">
-          <app-icon name="calendar" [size]="18" color="var(--accent-primary)"></app-icon>
-          Planned Team Leaves & Holidays Schedule
+          <app-icon name="calendar" [size]="18" color="var(--primary-text)" />
+          Planned leave
           <span class="schedule-count-badge" title="Showing {{ filteredLeaves().length }} matching leave records">{{ filteredLeaves().length }}</span>
         </h4>
-        <p class="schedule-subtitle">Track squad availability, approved PTOs, and sprint capacity</p>
+        <p class="schedule-subtitle">Everyone in the squad</p>
       </div>
 
-      <!-- Filter Controls (Per Calendar Year / Month / Custom Period & Per Individual) -->
       <div class="schedule-filters">
         <div class="filter-item">
           <label class="filter-label">Period</label>
-          <select [ngModel]="selectedPeriod()" (ngModelChange)="onPeriodChange($event)" class="schedule-select">
+          <select [formField]="periodField" (change)="onPeriodChange(selectedPeriod())" class="schedule-select">
             <option value="ALL">All Time (All Leaves)</option>
 
             <optgroup label="Calendar Year (Jan – Dec)">
@@ -75,20 +70,20 @@
             </optgroup>
 
             <optgroup [label]="'Current Year Months (' + currentYear + ')'">
-              @for (m of currentYearMonths; track m.value) {
-                <option [value]="m.value">{{ m.label }}</option>
+              @for (month of currentYearMonths; track month.value) {
+                <option [value]="month.value">{{ month.label }}</option>
               }
             </optgroup>
 
             <optgroup [label]="'Next Year Months (' + (currentYear + 1) + ')'">
-              @for (m of nextYearMonths; track m.value) {
-                <option [value]="m.value">{{ m.label }}</option>
+              @for (month of nextYearMonths; track month.value) {
+                <option [value]="month.value">{{ month.label }}</option>
               }
             </optgroup>
 
             <optgroup [label]="'Previous Year Months (' + (currentYear - 1) + ')'">
-              @for (m of previousYearMonths; track m.value) {
-                <option [value]="m.value">{{ m.label }}</option>
+              @for (month of previousYearMonths; track month.value) {
+                <option [value]="month.value">{{ month.label }}</option>
               }
             </optgroup>
 
@@ -105,8 +100,7 @@
               <input
                 type="date"
                 class="schedule-date-input"
-                [ngModel]="customStartDate()"
-                (ngModelChange)="customStartDate.set($event)"
+                [formField]="startField"
               />
             </div>
             <div class="filter-item">
@@ -114,13 +108,12 @@
               <input
                 type="date"
                 class="schedule-date-input"
-                [ngModel]="customEndDate()"
-                (ngModelChange)="customEndDate.set($event)"
+                [formField]="endField"
               />
             </div>
             @if (customStartDate() || customEndDate()) {
               <button type="button" class="btn-clear-date" (click)="clearCustomDates()" title="Reset custom dates">
-                <app-icon name="x" [size]="13"></app-icon>
+                <app-icon name="x" [size]="13" />
               </button>
             }
           </div>
@@ -128,7 +121,7 @@
 
         <div class="filter-item">
           <label class="filter-label">Member</label>
-          <select [ngModel]="selectedMemberId()" (ngModelChange)="selectedMemberId.set($event)" class="schedule-select">
+          <select [formField]="memberField" class="schedule-select">
             <option value="ALL">All Squad Members</option>
             @for (member of state.squadMembers(); track member.id) {
               <option [value]="member.id">{{ member.name | cleanName }}</option>
@@ -138,17 +131,16 @@
       </div>
     </div>
 
-    <!-- Leaves List / Table -->
     <div class="leaves-table-wrap">
       <table class="leaves-table">
         <thead>
           <tr>
             <th>Member</th>
             <th>Leave Type</th>
-            <th>Slot / Duration</th>
+            <th>Part of day</th>
             <th>Dates</th>
             <th>Days</th>
-            <th>Reason / Context</th>
+            <th>Reason</th>
             @if (state.canEditOrDelete()) {
               <th class="th-actions">Actions (SM)</th>
             }
@@ -204,10 +196,10 @@
               @if (state.canEditOrDelete()) {
                 <td class="td-actions">
                   <button (click)="openEditLeave(leave)" class="action-btn edit-btn" title="Edit this leave record">
-                    <app-icon name="edit" [size]="14"></app-icon>
+                    <app-icon name="edit" [size]="14" />
                   </button>
                   <button (click)="onDeleteLeave(leave.id)" class="action-btn delete-btn" title="Delete this leave record">
-                    <app-icon name="trash" [size]="14"></app-icon>
+                    <app-icon name="trash" [size]="14" />
                   </button>
                 </td>
               }
@@ -215,7 +207,7 @@
           } @empty {
             <tr>
               <td [attr.colspan]="state.canEditOrDelete() ? 7 : 6" class="empty-cell">
-                No leave records found matching the selected period and member filters.
+                No leave in this period.
               </td>
             </tr>
           }
@@ -224,24 +216,20 @@
     </div>
   </div>
 
-  <!-- Book / Edit Leave Modal -->
   @if (showLeaveModal()) {
-    <app-book-leave-modal
-      [members]="state.squadMembers()"
+    <app-book-leave-modal [members]="state.squadMembers()"
       [editLeave]="selectedEditLeave()"
       (close)="showLeaveModal.set(false); selectedEditLeave.set(null)"
       (save)="onSaveLeave($event)"
       (delete)="onDeleteLeave($event)"
-    ></app-book-leave-modal>
+     />
   }
 
-  <!-- Custom Delete Leave Confirmation Modal -->
   @if (leaveToDelete(); as leave) {
-    <app-confirm-modal
-      title="Delete Leave Record"
+    <app-confirm-modal title="Delete leave?"
       [message]="'Are you sure you want to delete the ' + leave.leaveType + ' for ' + (leave.teamMemberName | cleanName) + ' (' + leave.totalDays + 'd)?'"
       [subMessage]="'Dates: ' + (leave.startDate | date:'mediumDate') + (leave.startDate !== leave.endDate ? ' - ' + (leave.endDate | date:'mediumDate') : '') + ' \u2022 Reason: ' + (leave.reason || 'None')"
-      confirmText="Delete Leave Record"
+      confirmText="Delete leave?"
       cancelText="Keep Leave"
       confirmVariant="danger"
       icon="trash-2"
@@ -252,6 +240,6 @@
       }"
       (confirm)="onConfirmDeleteLeave()"
       (cancel)="onCancelDeleteLeave()"
-    ></app-confirm-modal>
+     />
   }
 </section>

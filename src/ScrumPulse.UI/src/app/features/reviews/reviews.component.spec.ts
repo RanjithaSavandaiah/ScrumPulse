@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore } from '@ngrx/store';
 import { ReviewsComponent } from './reviews.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers } from '../../core/state';
 import { MonthlyFeedback } from '../../core/models/scrum.models';
 
@@ -39,6 +40,7 @@ describe('ReviewsComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(ReviewsComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -66,13 +68,13 @@ describe('ReviewsComponent', () => {
     expect(component.selectedFeedbackForEdit()).toBeNull();
   });
 
-  it('should dispatch submitMonthlyFeedback when creating feedback', () => {
-    spyOn(stateService, 'submitMonthlyFeedback');
+  it('should dispatch submitFeedback when creating feedback', () => {
+    spyOn(stateService, 'submitFeedback');
 
     component.onOpenCreateModal();
     component.onSaveFeedback(mockFeedback);
 
-    expect(stateService.submitMonthlyFeedback).toHaveBeenCalledWith(mockFeedback);
+    expect(stateService.submitFeedback).toHaveBeenCalledWith(mockFeedback);
     expect(component.showFeedbackModal()).toBeFalse();
   });
 

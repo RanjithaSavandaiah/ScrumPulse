@@ -35,8 +35,8 @@ describe('errorInterceptor', () => {
       }
     });
 
-    const req = httpTestingController.expectOne('/api/test-endpoint');
-    req.flush(
+    const request = httpTestingController.expectOne('/api/test-endpoint');
+    request.flush(
       { title: 'Server Error', detail: 'Database connection timeout' },
       { status: 500, statusText: 'Internal Server Error' }
     );
@@ -48,13 +48,13 @@ describe('errorInterceptor', () => {
       next: () => fail('should have failed with network error'),
       error: (error: Error) => {
         expect(error).toBeTruthy();
-        expect(error.message).toContain('Unable to connect to ScrumPulse API server');
+        expect(error.message).toContain('The server cannot be reached');
         expect(console.error).toHaveBeenCalled();
         done();
       }
     });
 
-    const req = httpTestingController.expectOne('/api/network-offline');
-    req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    const request = httpTestingController.expectOne('/api/network-offline');
+    request.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
   });
 });

@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideStore } from '@ngrx/store';
+import { Store, provideStore } from '@ngrx/store';
 import { AddWorkItemModalComponent } from './add-work-item-modal.component';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
-import { appReducers } from '../../../../core/state';
+import { WorkItemActions, appReducers } from '../../../../core/state';
 
 describe('AddWorkItemModalComponent', () => {
   let component: AddWorkItemModalComponent;
@@ -35,40 +35,42 @@ describe('AddWorkItemModalComponent', () => {
     expect(component.pointOptions).toContain(8);
   });
 
+  it('should offer other stories and bugs as the parent', async () => {
+    const item = (id: string, type: string) => ({ id, key: id, title: 'Title', type });
+    TestBed.inject(Store).dispatch(WorkItemActions.loadWorkItemsSuccess({ items: [item('SP-1', 'UserStory'), item('SP-2', 'Bug'), item('SP-3', 'TaskPbi')] as never }));
+
+    const edit = TestBed.createComponent(AddWorkItemModalComponent);
+    edit.componentRef.setInput('editItem', { ...item('SP-1', 'UserStory'), parentKey: 'SP-2' });
+    edit.detectChanges();
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    const select = edit.nativeElement.querySelector('#workItemParentSelect') as HTMLSelectElement;
+    expect([...select.options].map(option => option.value)).toEqual(['', 'SP-2']);
+    expect(select.value).toBe('SP-2');
+  });
+
   it('should select story points and suggest benchmark hours', () => {
-    component.item.estimatedHours = null;
+    component.fields.estimatedHours().value.set(null);
     component.selectStoryPoints(5);
-    expect(component.item.storyPoints).toBe(5);
-    expect<any>(component.item.estimatedHours).toBe(20);
+    expect(component.item().storyPoints).toBe(5);
+    expect<number | null>(component.item().estimatedHours).toBe(20);
   });
 
   it('should apply estimation from matrix modal', () => {
     component.showMatrixModal = true;
     component.onApplyMatrixEstimation({ points: 8, hours: 32 });
-    expect(component.item.storyPoints).toBe(8);
-    expect<any>(component.item.estimatedHours).toBe(32);
+    expect(component.item().storyPoints).toBe(8);
+    expect<number | null>(component.item().estimatedHours).toBe(32);
     expect(component.showMatrixModal).toBeFalse();
   });
 
-  it('should correctly map type and priority values', () => {
-    expect(component.mapTypeToNumber('UserStory')).toBe(0);
-    expect(component.mapTypeToNumber('Bug')).toBe(1);
-    expect(component.mapTypeToNumber('TechTask')).toBe(2);
-    expect(component.mapTypeToNumber(2)).toBe(2);
-
-    expect(component.mapPriorityToNumber('Critical')).toBe(3);
-    expect(component.mapPriorityToNumber('High')).toBe(2);
-    expect(component.mapPriorityToNumber('Medium')).toBe(1);
-    expect(component.mapPriorityToNumber('Low')).toBe(0);
-  });
-
-  it('should emit save when save event is fired and prevent double-submit', () => {
+  it('should emit save when save event is fired', () => {
     const saveSpy = spyOn(component.save, 'emit');
 
-    component.item.title = 'Add user authorization gate';
-    component.item.description = 'OAuth 2.1';
-    component.item.acceptanceCriteria = 'User can log in with valid OAuth token';
-    component.item.storyPoints = 5;
+    component.fields.title().value.set('Add user authorization gate');
+    component.fields.description().value.set('OAuth 2.1');
+    component.fields.acceptanceCriteria().value.set('User can log in with valid OAuth token');
+    component.fields.storyPoints().value.set(5);
 
     component.onSubmit();
     expect(saveSpy).toHaveBeenCalledWith(jasmine.objectContaining({
@@ -76,20 +78,14 @@ describe('AddWorkItemModalComponent', () => {
       storyPoints: 5,
       acceptanceCriteria: 'User can log in with valid OAuth token'
     }));
-    expect(component.isSubmitting()).toBeTrue();
-
-    // Secondary click should be ignored
-    saveSpy.calls.reset();
-    component.onSubmit();
-    expect(saveSpy).not.toHaveBeenCalled();
   });
 
   it('should block submit and show validation error if User Story is missing acceptance criteria', () => {
     const saveSpy = spyOn(component.save, 'emit');
 
-    component.item.type = 0; // UserStory
-    component.item.title = 'Story without AC';
-    component.item.acceptanceCriteria = '';
+    component.fields.type().value.set('UserStory');
+    component.fields.title().value.set('Story without AC');
+    component.fields.acceptanceCriteria().value.set('');
 
     component.onSubmit();
 
@@ -101,11 +97,10 @@ describe('AddWorkItemModalComponent', () => {
   it('should allow submit if Bug or TechTask does not have acceptance criteria', () => {
     const saveSpy = spyOn(component.save, 'emit');
 
-    // Bug
-    component.item.type = 1; // Bug
-    component.item.title = 'Bug fix without AC';
-    component.item.acceptanceCriteria = '';
-    component.item.storyPoints = 3;
+    component.fields.type().value.set('Bug');
+    component.fields.title().value.set('Bug fix without AC');
+    component.fields.acceptanceCriteria().value.set('');
+    component.fields.storyPoints().value.set(3);
 
     component.onSubmit();
 
@@ -115,21 +110,18 @@ describe('AddWorkItemModalComponent', () => {
 
   it('should manage delete confirmation modal flow before emitting delete', () => {
     spyOn(component.delete, 'emit');
-    component.editItem = { id: 'item-999', title: 'Task to delete' } as any;
+    fixture.componentRef.setInput('editItem', { id: 'item-999', title: 'Task to delete' });
 
     expect(component.showDeleteConfirm()).toBeFalse();
 
-    // User clicks delete button
     component.onDeletePrompt();
     expect(component.showDeleteConfirm()).toBeTrue();
     expect(component.delete.emit).not.toHaveBeenCalled();
 
-    // User cancels delete
     component.onCancelDelete();
     expect(component.showDeleteConfirm()).toBeFalse();
     expect(component.delete.emit).not.toHaveBeenCalled();
 
-    // User confirms delete
     component.onDeletePrompt();
     component.onConfirmDelete();
     expect(component.showDeleteConfirm()).toBeFalse();

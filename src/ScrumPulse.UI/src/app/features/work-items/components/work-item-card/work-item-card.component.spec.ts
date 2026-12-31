@@ -48,33 +48,27 @@ describe('WorkItemCardComponent', () => {
 
     fixture = TestBed.createComponent(WorkItemCardComponent);
     component = fixture.componentInstance;
-    component.item = { ...mockItem };
+    fixture.componentRef.setInput('item', { ...mockItem });
     fixture.detectChanges();
   });
 
   it('should create and render work item details', () => {
     expect(component).toBeTruthy();
-    expect(component.isStatus(component.item, 'InProgress')).toBeTrue();
-    expect(component.isStatus(component.item, 'Done', 'Backlog')).toBeFalse();
+    expect(fixture.nativeElement.querySelector('.status-badge').textContent).toContain('In Progress');
   });
 
   it('should resolve assignee name correctly', () => {
-    expect(component.getAssigneeName(component.item)).toBe('Alice');
+    expect(component.getAssigneeName(component.item())).toBe('Alice');
 
     const unassignedItem = { ...mockItem, assigneeId: '', assigneeName: '' };
     expect(component.getAssigneeName(unassignedItem)).toBe('Unassigned');
   });
 
   it('should return correct status, type, and priority colors and labels', () => {
-    expect(component.getStatusLabel(0)).toBe('Backlog');
-    expect(component.getStatusLabel(1)).toBe('In Progress');
-    expect(component.getStatusLabel('Done')).toBe('Done');
-
-    expect(component.getTypeColor(0)).toBe('var(--accent-secondary)');
-    expect(component.getTypeColor(1)).toBe('var(--accent-danger)');
-
-    expect(component.getPriorityColor(0)).toBe('var(--text-muted)');
-    expect(component.getPriorityColor(3)).toBe('var(--accent-danger)');
+    expect(component.getStatusLabel('Backlog')).toBe('Backlog');
+    expect(component.getStatusLabel('InQa')).toBe('In QA Testing');
+    expect((['UserStory', 'Bug', 'TaskPbi', 'TechDebtSpike'] as const).map(type => component.getTypeColor(type))).toEqual(['var(--secondary-text)', 'var(--danger-text)', 'var(--purple-text)', 'var(--warning-text)']);
+    expect((['Low', 'Medium', 'High', 'Critical'] as const).map(priority => component.getPriorityColor(priority))).toEqual(['var(--text-muted)', 'var(--secondary-text)', 'var(--warning-text)', 'var(--danger-text)']);
   });
 
   it('should emit events on advanceStage, openGates, and editItem', () => {
@@ -82,33 +76,30 @@ describe('WorkItemCardComponent', () => {
     spyOn(component.openGates, 'emit');
     spyOn(component.editItem, 'emit');
 
-    component.advanceStage.emit({ item: component.item, targetStatus: 'Done' });
-    expect(component.advanceStage.emit).toHaveBeenCalledWith({ item: component.item, targetStatus: 'Done' });
+    const item = component.item();
+    component.advanceStage.emit({ item: item, targetStatus: 'Done' });
+    expect(component.advanceStage.emit).toHaveBeenCalledWith({ item: item, targetStatus: 'Done' });
 
-    component.openGates.emit(component.item);
-    expect(component.openGates.emit).toHaveBeenCalledWith(component.item);
+    component.openGates.emit(item);
+    expect(component.openGates.emit).toHaveBeenCalledWith(item);
 
-    component.editItem.emit(component.item);
-    expect(component.editItem.emit).toHaveBeenCalledWith(component.item);
+    component.editItem.emit(item);
+    expect(component.editItem.emit).toHaveBeenCalledWith(item);
   });
 
   it('should evaluate canEditItem correctly for Scrum Master and Developer roles', () => {
-    // 1. Scrum Master can edit any item
     const canEditSpy = spyOn(component.state, 'canEditOrDelete').and.returnValue(true);
-    expect(component.canEditItem(component.item)).toBeTrue();
+    expect(component.canEditItem(component.item())).toBeTrue();
 
     const bugItem: WorkItem = { ...mockItem, type: 'Bug' };
     expect(component.canEditItem(bugItem)).toBeTrue();
 
-    // 2. Developer role
     canEditSpy.and.returnValue(false);
     spyOn(component.state, 'currentRole').and.returnValue('Developer');
 
-    // Developer CAN edit UserStory
     const storyItem: WorkItem = { ...mockItem, type: 'UserStory' };
     expect(component.canEditItem(storyItem)).toBeTrue();
 
-    // Developer CANNOT edit Bug or TaskPbi
     expect(component.canEditItem(bugItem)).toBeFalse();
 
     const taskItem: WorkItem = { ...mockItem, type: 'TaskPbi' };
@@ -192,7 +183,7 @@ describe('WorkItemCardComponent', () => {
     expect(component.getStepLatencyText(doneItem, 6)).toBe('20h total');
 
     const compiled = fixture.nativeElement as HTMLElement;
-    const stepVals = Array.from(compiled.querySelectorAll('.step-val')).map(el => el.textContent?.trim());
+    const stepVals = Array.from(compiled.querySelectorAll('.step-val')).map(element => element.textContent?.trim());
     expect(stepVals.includes('Active')).toBeFalse();
   });
 

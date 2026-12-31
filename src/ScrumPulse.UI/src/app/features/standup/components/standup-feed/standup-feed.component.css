@@ -36,7 +36,7 @@
 
 .btn-clear {
   background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
+  color: var(--danger-text);
   border: 1px solid rgba(239, 68, 68, 0.3);
   padding: 0.5rem 0.85rem;
   border-radius: 0.5rem;
@@ -51,11 +51,11 @@
 
 .btn-clear:hover {
   background: rgba(239, 68, 68, 0.3);
-  color: #fff;
+  color: var(--text-primary);
   transform: translateY(-1px);
 }
 
-/* Filter Bar */
+/* Filter bar */
 .feed-filter-bar {
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
@@ -108,14 +108,14 @@
 .feed-count-badge {
   font-size: 0.75rem;
   font-weight: 700;
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
   background: rgba(56, 189, 248, 0.1);
   padding: 0.25rem 0.65rem;
   border-radius: 9999px;
   border: 1px solid rgba(56, 189, 248, 0.2);
 }
 
-/* Standup List & Cards */
+/* Standup list and cards */
 .standup-list {
   display: grid;
   gap: 0.85rem;
@@ -131,7 +131,7 @@
 }
 
 .standup-item:hover {
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: color-mix(in srgb, var(--text-primary) 18%, transparent);
   transform: translateY(-1px);
 }
 
@@ -152,13 +152,13 @@
   height: 34px;
   border-radius: 50%;
   background: linear-gradient(135deg, rgba(59, 130, 246, 0.4), rgba(139, 92, 246, 0.4));
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 15%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
   font-size: 0.75rem;
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .name-row {
@@ -186,7 +186,7 @@
 }
 
 .energy-badge {
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -195,7 +195,7 @@
 }
 
 .energy-badge.high-energy {
-  color: var(--accent-warning);
+  color: var(--warning-text);
   border-color: rgba(245, 158, 11, 0.3);
 }
 
@@ -219,16 +219,16 @@
 }
 
 .edit-btn:hover {
-  color: var(--accent-primary);
+  color: var(--primary-text);
   background: rgba(59, 130, 246, 0.15);
 }
 
 .delete-btn:hover {
-  color: #f87171;
+  color: var(--danger-text);
   background: rgba(239, 68, 68, 0.15);
 }
 
-/* Lines & Tags */
+/* Lines and tags */
 .summary-line {
   display: flex;
   align-items: baseline;
@@ -254,12 +254,12 @@
 
 .tag-today {
   background: rgba(59, 130, 246, 0.15);
-  color: var(--accent-primary);
+  color: var(--primary-text);
 }
 
 .tag-blocker {
   background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
+  color: var(--danger-text);
 }
 
 .tag-content {
@@ -267,7 +267,7 @@
 }
 
 .blocker-line .tag-content {
-  color: #fca5a5;
+  color: var(--danger-text);
 }
 
 .empty-state {
@@ -282,7 +282,7 @@
   border-radius: 0.85rem;
 }
 
-/* Pagination Toolbar */
+/* Pagination toolbar */
 .pagination-toolbar {
   padding: 0.65rem 1rem;
   border-radius: 0.75rem;
@@ -332,7 +332,7 @@
 }
 
 .page-btn:hover:not(:disabled) {
-  background: var(--accent-primary);
+  background: var(--primary-fill);
   border-color: var(--accent-primary);
   color: #ffffff;
 }

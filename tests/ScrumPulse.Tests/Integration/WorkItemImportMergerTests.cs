@@ -5,23 +5,6 @@ using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using Xunit;
 
-/// <summary>
-/// Covers what an import is permitted to write over.
-/// </summary>
-/// <remarks>
-/// <para>
-/// None of these rules fail loudly. A merge that overwrites the wrong field does not throw and
-/// does not log; it changes a stored number, and the first anyone hears of it is a delivery
-/// lead asking why a cycle time halved overnight with no way to recover the original. That is
-/// why the suite asserts on the stored row rather than on a return value.
-/// </para>
-/// <para>
-/// Three guarantees are under test. A hand-created item is never touched by a board. Client
-/// free text crosses only as far as the content policy allows, and an unrecognised policy is
-/// treated as the strictest rather than the loosest. And a file import may fill a gap but
-/// never erase one, because a CSV carries no history and its nulls mean "not exported".
-/// </para>
-/// </remarks>
 public class WorkItemImportMergerTests
 {
     private static readonly DateTime SyncedAt = new(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -53,9 +36,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_LeavesAManuallyCreatedItemUntouched()
     {
-        // The destructive case. Two boards can reuse the same identifier, and an import that
-        // claimed a hand-typed item would overwrite somebody's work with no warning and no
-        // undo. Yielding costs an unmatched item; overwriting costs the item itself.
         var stored = new WorkItem
         {
             Origin = WorkItemOrigin.Manual,
@@ -126,8 +106,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_UnderMetricsOnly_StoresTheReferenceAndNoClientText()
     {
-        // The default, and the only setting that is safe without reading every work item on
-        // the client's board first. The URL goes too: it names the organisation and project.
         var stored = new WorkItem();
 
         WorkItemImportMerger.Merge(
@@ -183,9 +161,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_FallsBackToTheStrictestPolicy_WhenTheEnumValueIsUnrecognised()
     {
-        // The enum will grow before this switch does. A default that leaked client text would
-        // turn a routine addition into a disclosure, so the unknown case has to behave like
-        // MetricsOnly rather than like the most permissive branch.
         var stored = new WorkItem();
 
         WorkItemImportMerger.Merge(
@@ -204,8 +179,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_TruncatesATitleThatWouldNotFitTheColumn()
     {
-        // A single oversized title must not fail the whole sync on a database constraint,
-        // which would leave the squad with no imported data at all and a stack trace to read.
         var stored = new WorkItem();
 
         WorkItemImportMerger.Merge(
@@ -222,9 +195,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_FromALiveSync_ClearsAStageTimestampTheBoardNoLongerReports()
     {
-        // A live sync reads the full revision history, so a null is an observation: the card
-        // was moved back and never genuinely reached that stage. Keeping the old value would
-        // report a review latency for a review that has not happened.
         var stored = new WorkItem
         {
             Origin = WorkItemOrigin.AzureDevOps,
@@ -246,9 +216,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_FromAFileImport_NeverErasesAStageTimestampAnEarlierSyncEstablished()
     {
-        // A CSV holds current column values and no history, so almost every stage comes back
-        // null. Honouring those nulls would wipe measured timestamps and silently reset every
-        // cycle time built on them - and a file import is the one route a user runs casually.
         var measured = new DateTime(2026, 9, 20, 10, 0, 0, DateTimeKind.Utc);
 
         var stored = new WorkItem
@@ -273,8 +240,6 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_FromAFileImport_StillFillsAStageTimestampThatWasMissing()
     {
-        // The other half of the same rule: an export may add what it knows. "Never erase" must
-        // not degrade into "never write", or a file import would stop being useful at all.
         var stored = new WorkItem { Origin = WorkItemOrigin.FileImport };
         var closedAt = new DateTime(2026, 9, 28, 16, 45, 0, DateTimeKind.Utc);
 
@@ -292,8 +257,7 @@ public class WorkItemImportMergerTests
     [Fact]
     public void Merge_TakesTheCreationDateFromTheBoard()
     {
-        // Pickup latency is measured from creation. Using the row's own insertion time would
-        // report how long ago the sync ran rather than how long the item waited.
+        // Pickup time counts from the creation on the board, not from the import.
         var stored = new WorkItem { CreatedAtUtc = SyncedAt };
 
         WorkItemImportMerger.Merge(
@@ -324,5 +288,17 @@ public class WorkItemImportMergerTests
             SyncedAt);
 
         Assert.Equal(existing, stored.CreatedAtUtc);
+    }
+
+    [Theory]
+    [InlineData(WorkItemOrigin.AzureDevOps, null)]
+    [InlineData(WorkItemOrigin.FileImport, "AB#1")]
+    public void AMissingParent_ClearsItOnlyWhenTheBoardSaysSo(WorkItemOrigin origin, string? expectedParent)
+    {
+        var stored = new WorkItem { Origin = origin, ParentKey = "AB#1", ParentType = WorkItemType.Bug, EstimatedHours = 4 };
+
+        WorkItemImportMerger.Merge(stored, Imported(), origin, ContentSensitivityPolicy.MetricsOnly, isNewItem: false, SyncedAt);
+
+        Assert.Equal((expectedParent, expectedParent is null ? null : (double?)4), (stored.ParentKey, stored.EstimatedHours));
     }
 }

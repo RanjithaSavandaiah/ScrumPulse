@@ -1,8 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { NotificationService } from '../../core/services/notification.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { TechHubActions } from '../../core/state';
 import { IconComponent } from '../../core/components/icon/icon.component';
+import { TechDebtRequest, TechTalkRequest } from '../../core/models/requests';
 import { TechDebtItem, TechTalkLog } from '../../core/models/scrum.models';
 import { TechDebtModalComponent } from './components/tech-debt-modal/tech-debt-modal.component';
 import { TechTalkModalComponent } from './components/tech-talk-modal/tech-talk-modal.component';
@@ -12,28 +14,25 @@ import { cleanName } from '../../core/utils/format-utils';
 
 @Component({
   selector: 'app-tech-hub',
-  standalone: true,
-  imports: [CommonModule, IconComponent, TechDebtModalComponent, TechTalkModalComponent, ConfirmModalComponent],
+  imports: [IconComponent, TechDebtModalComponent, TechTalkModalComponent, ConfirmModalComponent, DatePipe],
   templateUrl: './tech-hub.component.html',
   styleUrl: './tech-hub.component.css'
 })
 export class TechHubComponent {
   state = inject(ScrumStateService);
-  notification = inject(NotificationService);
+  private readonly saves = inject(DialogSaves);
 
-  // Modals state
-  isTechDebtModalOpen = signal<boolean>(false);
-  selectedTechDebt = signal<TechDebtItem | null>(null);
-  debtToDelete = signal<TechDebtItem | null>(null);
+  readonly isTechDebtModalOpen = signal<boolean>(false);
+  readonly selectedTechDebt = signal<TechDebtItem | null>(null);
+  readonly debtToDelete = signal<TechDebtItem | null>(null);
 
-  isTechTalkModalOpen = signal<boolean>(false);
-  selectedTechTalk = signal<TechTalkLog | null>(null);
-  talkToDelete = signal<TechTalkLog | null>(null);
+  readonly isTechTalkModalOpen = signal<boolean>(false);
+  readonly selectedTechTalk = signal<TechTalkLog | null>(null);
+  readonly talkToDelete = signal<TechTalkLog | null>(null);
 
-  // Filters
-  techDebtFilter = signal<string>('ALL');
+  readonly techDebtFilter = signal<string>('ALL');
 
-  filteredTechDebt = computed(() => {
+  readonly filteredTechDebt = computed(() => {
     const list = this.state.techDebt();
     const filter = this.techDebtFilter();
     if (filter === 'ALL') return list;
@@ -61,7 +60,6 @@ export class TechHubComponent {
     return 'Unassigned';
   }
 
-  // Tech Debt Actions
   openCreateTechDebt(): void {
     this.selectedTechDebt.set(null);
     this.isTechDebtModalOpen.set(true);
@@ -77,15 +75,13 @@ export class TechHubComponent {
     this.selectedTechDebt.set(null);
   }
 
-  saveTechDebt(payload: any): void {
-    if (payload.id) {
-      this.state.updateTechDebt(payload.id, payload);
-      this.notification.showSuccess('Tech Debt Updated', `Tech debt "${payload.title}" updated successfully.`, 'wrench');
+  saveTechDebt(payload: TechDebtRequest): void {
+    const edited = this.selectedTechDebt();
+    if (edited) {
+      this.saves.closeWhenSaved(TechHubActions.updateTechDebtSuccess, () => this.state.updateTechDebt(edited.id, payload), () => this.closeTechDebtModal());
     } else {
-      this.state.createTechDebt(payload);
-      this.notification.showSuccess('Tech Debt Logged', `Tech debt "${payload.title}" added successfully.`, 'wrench');
+      this.saves.closeWhenSaved(TechHubActions.createTechDebtSuccess, () => this.state.createTechDebt(payload), () => this.closeTechDebtModal());
     }
-    this.closeTechDebtModal();
   }
 
   deleteTechDebt(id: string): void {
@@ -95,7 +91,6 @@ export class TechHubComponent {
       this.debtToDelete.set(item);
     } else {
       this.state.deleteTechDebt(id);
-      this.notification.showSuccess('Tech Debt Deleted', 'Item removed from tech hub.', 'trash-2');
       this.closeTechDebtModal();
     }
   }
@@ -109,7 +104,6 @@ export class TechHubComponent {
     const target = this.debtToDelete();
     if (target) {
       this.state.deleteTechDebt(target.id);
-      this.notification.showSuccess('Tech Debt Deleted', `"${target.title}" removed.`, 'trash-2');
       this.debtToDelete.set(null);
     }
   }
@@ -122,10 +116,8 @@ export class TechHubComponent {
     event.stopPropagation();
     const newStatus = item.status === 'Resolved' ? 'Identified' : 'Resolved';
     this.state.resolveTechDebt(item.id, newStatus);
-    this.notification.showSuccess('Tech Debt Status Updated', `Marked as ${newStatus}.`, 'check-circle');
   }
 
-  // Tech Talk Actions
   openCreateTechTalk(): void {
     this.selectedTechTalk.set(null);
     this.isTechTalkModalOpen.set(true);
@@ -141,15 +133,13 @@ export class TechHubComponent {
     this.selectedTechTalk.set(null);
   }
 
-  saveTechTalk(payload: any): void {
-    if (payload.id) {
-      this.state.updateTechTalk(payload.id, payload);
-      this.notification.showSuccess('Tech Talk Updated', `Tech talk "${payload.topic}" updated successfully.`, 'book-open');
+  saveTechTalk(payload: TechTalkRequest): void {
+    const edited = this.selectedTechTalk();
+    if (edited) {
+      this.saves.closeWhenSaved(TechHubActions.updateTechTalkSuccess, () => this.state.updateTechTalk(edited.id, payload), () => this.closeTechTalkModal());
     } else {
-      this.state.createTechTalk(payload);
-      this.notification.showSuccess('Tech Talk Scheduled', `Tech talk "${payload.topic}" added successfully.`, 'book-open');
+      this.saves.closeWhenSaved(TechHubActions.logTechTalkSuccess, () => this.state.logTechTalk(payload), () => this.closeTechTalkModal());
     }
-    this.closeTechTalkModal();
   }
 
   deleteTechTalk(id: string): void {
@@ -159,7 +149,6 @@ export class TechHubComponent {
       this.talkToDelete.set(talk);
     } else {
       this.state.deleteTechTalk(id);
-      this.notification.showSuccess('Tech Talk Deleted', 'Session removed from knowledge calendar.', 'trash-2');
       this.closeTechTalkModal();
     }
   }
@@ -173,7 +162,6 @@ export class TechHubComponent {
     const target = this.talkToDelete();
     if (target) {
       this.state.deleteTechTalk(target.id);
-      this.notification.showSuccess('Tech Talk Deleted', `"${target.topic}" removed.`, 'trash-2');
       this.talkToDelete.set(null);
     }
   }

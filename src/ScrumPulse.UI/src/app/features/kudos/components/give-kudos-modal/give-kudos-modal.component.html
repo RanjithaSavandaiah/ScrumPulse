@@ -3,8 +3,8 @@
     <div class="modal-header">
       <div>
         <h3 class="modal-title">
-          <app-icon name="gift" [size]="22" color="var(--accent-warning)"></app-icon>
-          Send Peer Appreciation & Kudos
+          <app-icon name="gift" [size]="22" color="var(--warning-text)" />
+          Give kudos
         </h3>
         <p class="modal-subtitle">Celebrate team members &bull; Public recognition wall</p>
       </div>
@@ -14,26 +14,25 @@
     <div class="modal-body">
       @if (validationError()) {
         <div class="validation-alert-banner animate-fade-in">
-          <app-icon name="alert-circle" [size]="16" color="#f87171"></app-icon>
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
           <span>{{ validationError() }}</span>
         </div>
       }
 
-      <!-- Sender & Receiver Row -->
       <div class="form-row split-controls">
         <div class="control-col">
-          <label for="kudosSenderSelect" class="input-label">Kudos From (Sender)</label>
-          <select id="kudosSenderSelect" name="kudosSenderSelect" [(ngModel)]="kudos.senderId" class="interactive-input">
-            <option value="" disabled>-- Select Who Is Giving Kudos --</option>
+          <label for="kudosSenderSelect" class="input-label">From</label>
+          <select id="kudosSenderSelect" [formField]="fields.senderId" class="interactive-input">
+            <option value="" disabled>Choose a person</option>
             @for (member of teamMembers; track member.id) {
               <option [value]="member.id">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
             }
           </select>
         </div>
         <div class="control-col">
-          <label for="kudosReceiverSelect" class="input-label">Recognize Teammate (Recipient)</label>
-          <select id="kudosReceiverSelect" name="kudosReceiverSelect" [(ngModel)]="kudos.receiverId" class="interactive-input">
-            <option value="" disabled>-- Choose Teammate to Appreciate --</option>
+          <label for="kudosReceiverSelect" class="input-label">To</label>
+          <select id="kudosReceiverSelect" [formField]="fields.receiverId" class="interactive-input">
+            <option value="" disabled>Choose a person</option>
             @for (member of teamMembers; track member.id) {
               <option [value]="member.id">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
             }
@@ -41,15 +40,14 @@
         </div>
       </div>
 
-      <!-- Quick Receiver Pills -->
       <div class="form-group">
-        <label class="input-label">Quick Select Recipient</label>
+        <label class="input-label">Squad members</label>
         <div class="member-pills">
           @for (member of teamMembers; track member.id) {
             <button
               type="button"
-              (click)="kudos.receiverId = member.id"
-              [class.selected]="kudos.receiverId === member.id"
+              (click)="fields.receiverId().value.set(member.id)"
+              [class.selected]="kudos().receiverId === member.id"
               class="member-chip"
             >
               <span class="chip-avatar">{{ member.name | initials }}</span>
@@ -59,28 +57,26 @@
         </div>
       </div>
 
-      <!-- Badge Selection Cards -->
       <div class="form-group">
-        <label class="input-label">Select Recognition Badge</label>
+        <label class="input-label">Badge</label>
         <div class="badge-cards-grid">
-          @for (b of badges; track b.value) {
+          @for (badge of badges; track badge.value) {
             <button
               type="button"
-              (click)="kudos.badge = b.value"
-              [class.selected]="kudos.badge === b.value"
+              (click)="fields.badge().value.set(badge.value)"
+              [class.selected]="kudos().badge === badge.value"
               class="badge-card"
             >
-              <app-icon [name]="b.icon" [size]="20" color="var(--accent-warning)"></app-icon>
-              <span class="badge-title">{{ b.label }}</span>
-              <span class="badge-desc">{{ b.desc }}</span>
+              <app-icon [name]="badge.icon" [size]="20" color="var(--warning-text)" />
+              <span class="badge-title">{{ badge.label }}</span>
+              <span class="badge-desc">{{ badge.description }}</span>
             </button>
           }
         </div>
       </div>
 
-      <!-- Preset Appreciation Messages -->
       <div class="form-group">
-        <label for="kudosMessageTextarea" class="input-label">Quick Appreciation Presets & Note</label>
+        <label for="kudosMessageTextarea" class="input-label">Message</label>
         <div class="preset-chips">
           @for (preset of presets; track preset) {
             <button type="button" (click)="setPreset(preset)" class="preset-chip">
@@ -90,9 +86,8 @@
         </div>
         <textarea
           id="kudosMessageTextarea"
-          name="kudosMessageTextarea"
-          [(ngModel)]="kudos.message" required
-          placeholder="Personal appreciation note..."
+          [formField]="fields.message"
+          placeholder="What did they do?"
           class="interactive-input"
           rows="2"
         ></textarea>
@@ -102,8 +97,8 @@
     <div class="modal-footer">
       <button (click)="close.emit()" [disabled]="isSubmitting()" class="btn-secondary">Cancel</button>
       <button (click)="onSubmit()" [disabled]="isSubmitting()" class="btn-primary btn-save">
-        <app-icon [name]="isSubmitting() ? 'loader' : 'gift'" [size]="16"></app-icon>
-        {{ isSubmitting() ? 'Publishing...' : 'Publish to Kudos Wall' }}
+        <app-icon [name]="isSubmitting() ? 'loader' : 'gift'" [size]="16" />
+        {{ isSubmitting() ? 'Saving...' : 'Give kudos' }}
       </button>
     </div>
   </div>

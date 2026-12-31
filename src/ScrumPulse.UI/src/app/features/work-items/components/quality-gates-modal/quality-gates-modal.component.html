@@ -1,34 +1,31 @@
 <div class="modal-backdrop">
   <div class="glass-panel modal-content animate-fade-in">
-    <!-- Header -->
     <div class="modal-header">
       <div class="header-left">
         <h3 class="modal-title">
-          <app-icon name="shield-check" [size]="20" color="var(--accent-secondary)"></app-icon>
-          Quality Gates: {{ item.key }}
+          <app-icon name="shield-check" [size]="20" color="var(--secondary-text)" />
+          Quality Gates: {{ item().key }}
         </h3>
         <p class="modal-subtitle">
-          Enforce Definition of Ready &amp; Definition of Done verification
+          Definition of Ready and Done
           @if (state.currentTeam(); as curTeam) {
             &bull; <span class="team-name-tag">{{ curTeam.name }}</span>
           }
         </p>
       </div>
 
-      <!-- Scrum Master Quick Action to Configure Standards -->
       @if (state.canEditOrDelete()) {
         <button
           type="button"
           (click)="openConfigure.emit()"
           class="btn-configure-standards"
-          title="Customize Definition of Ready & Definition of Done criteria for this team"
+          title="Change the criteria of this squad"
         >
-          <app-icon name="wrench" [size]="13"></app-icon> Configure Team Gates
+          <app-icon name="wrench" [size]="13" /> Change the list
         </button>
       }
     </div>
 
-    <!-- Definition of Ready (DoR) Section -->
     <div class="gate-section">
       <div class="gate-section-header">
         <h4 class="gate-section-title dor-title">Definition of Ready (DoR)</h4>
@@ -45,12 +42,12 @@
               [name]="criterion.id"
               type="checkbox"
               [checked]="isCriterionChecked(criterion.id)"
-              (change)="onToggleCriterion(criterion.id, $any($event.target).checked)"
+              #criterionCheckbox (change)="onToggleCriterion(criterion.id, criterionCheckbox.checked)"
             />
             <div class="gate-label-wrap">
               <span class="criterion-text">{{ criterion.label }}</span>
               @if (criterion.isRequired) {
-                <span class="required-indicator" title="Mandatory criterion">*</span>
+                <span class="required-indicator" title="Required">*</span>
               }
               @if (criterion.description) {
                 <small class="criterion-subtext">{{ criterion.description }}</small>
@@ -61,7 +58,6 @@
       </div>
     </div>
 
-    <!-- Definition of Done (DoD) Section -->
     <div class="gate-section">
       <div class="gate-section-header">
         <h4 class="gate-section-title dod-title">Definition of Done (DoD)</h4>
@@ -78,12 +74,12 @@
               [name]="criterion.id"
               type="checkbox"
               [checked]="isCriterionChecked(criterion.id)"
-              (change)="onToggleCriterion(criterion.id, $any($event.target).checked)"
+              #criterionCheckbox (change)="onToggleCriterion(criterion.id, criterionCheckbox.checked)"
             />
             <div class="gate-label-wrap">
               <span class="criterion-text">{{ criterion.label }}</span>
               @if (criterion.isRequired) {
-                <span class="required-indicator" title="Mandatory criterion">*</span>
+                <span class="required-indicator" title="Required">*</span>
               }
               @if (criterion.description) {
                 <small class="criterion-subtext">{{ criterion.description }}</small>
@@ -94,10 +90,9 @@
       </div>
     </div>
 
-    <!-- Actions -->
     <div class="modal-actions">
       <button (click)="close.emit()" class="btn-secondary">Cancel</button>
-      <button (click)="onSave()" class="btn-primary">Save Gates</button>
+      <button (click)="onSave()" [disabled]="isSubmitting()" class="btn-primary">{{ isSubmitting() ? 'Saving...' : 'Save Gates' }}</button>
     </div>
   </div>
 </div>

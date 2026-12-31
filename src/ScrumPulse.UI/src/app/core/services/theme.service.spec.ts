@@ -1,13 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ThemeService } from './theme.service';
 
-/**
- * Covers theme selection and persistence.
- *
- * The bug being guarded against: the navbar previously held `isDark` as a plain field, so the
- * toggle icon reset on every reload regardless of the theme actually applied to the document,
- * and the choice itself was never stored.
- */
 describe('ThemeService', () => {
   const storageKey = 'scrumpulse.theme';
 
@@ -76,7 +69,7 @@ describe('ThemeService', () => {
   });
 
   it('keeps working when local storage cannot be written', () => {
-    // Private browsing and hardened enterprise policies make this throw.
+    // Storage can be blocked.
     const service = createService();
     spyOn(Storage.prototype, 'setItem').and.throwError('denied');
 

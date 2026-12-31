@@ -1,76 +1,91 @@
 import { Routes } from '@angular/router';
+import { leaveAdsBehind } from './core/guards/leave-ads-behind.guard';
 
-/**
- * Public marketing routes sit at the root; the application itself lives under /app.
- *
- * The root previously served the dashboard, so a first-time visitor - and every crawler -
- * landed on a squad view that showed nothing without a join code. That is a poor introduction
- * and the reason the site read as having no content at all. The tool is unchanged and simply
- * moved; /dashboard redirects so existing links and bookmarks keep working.
- */
+/** /dashboard is the old address of /app. */
 export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    loadComponent: () => import('./marketing/landing/landing.component').then((m) => m.LandingComponent)
+    loadComponent: () => import('./marketing/landing/landing.component').then((module) => module.LandingComponent)
   },
   {
     path: 'about',
-    loadComponent: () => import('./marketing/about/about.component').then((m) => m.AboutComponent)
+    loadComponent: () => import('./marketing/about/about.component').then((module) => module.AboutComponent)
   },
   {
     path: 'contact',
-    loadComponent: () => import('./marketing/contact/contact.component').then((m) => m.ContactComponent)
+    loadComponent: () => import('./marketing/contact/contact.component').then((module) => module.ContactComponent)
   },
   {
     path: 'blog',
-    loadComponent: () => import('./marketing/blog/blog-list.component').then((m) => m.BlogListComponent)
+    loadComponent: () => import('./marketing/blog/blog-list.component').then((module) => module.BlogListComponent)
   },
   {
-    // The slug binds to the component's `slug` input via withComponentInputBinding(),
-    // so the article component needs no route subscription to clean up.
     path: 'blog/:slug',
-    loadComponent: () => import('./marketing/blog/blog-post.component').then((m) => m.BlogPostComponent)
+    loadChildren: () => import('./marketing/blog/blog-post.routes').then((module) => module.routes)
+  },
+  {
+    path: 'tools',
+    loadComponent: () => import('./marketing/tools/tools.component').then((module) => module.ToolsComponent)
+  },
+  {
+    path: 'tools/sprint-forecast',
+    loadComponent: () => import('./marketing/tools/sprint-forecast.component').then((module) => module.SprintForecastComponent)
+  },
+  {
+    path: 'tools/sprint-capacity',
+    loadComponent: () => import('./marketing/tools/sprint-capacity.component').then((module) => module.SprintCapacityComponent)
+  },
+  {
+    path: 'tools/cycle-time-percentiles',
+    loadComponent: () => import('./marketing/tools/cycle-time-percentiles.component').then((module) => module.CycleTimePercentilesComponent)
+  },
+  {
+    path: 'glossary',
+    loadComponent: () => import('./marketing/glossary/glossary.component').then((module) => module.GlossaryComponent)
   },
 
   {
     path: 'privacy-policy',
     loadComponent: () =>
-      import('./legal/privacy-policy/privacy-policy.component').then((m) => m.PrivacyPolicyComponent)
+      import('./legal/privacy-policy/privacy-policy.component').then((module) => module.PrivacyPolicyComponent)
   },
   { path: 'privacy', redirectTo: 'privacy-policy', pathMatch: 'full' },
   {
     path: 'terms',
-    loadComponent: () => import('./legal/terms/terms.component').then((m) => m.TermsComponent)
+    loadComponent: () => import('./legal/terms/terms.component').then((module) => module.TermsComponent)
   },
   { path: 'terms-of-service', redirectTo: 'terms', pathMatch: 'full' },
 
-  // Enables fixture mode then forwards to the application, so a visitor sees a populated
-  // product without a join code and without any real squad's data being exposed.
   {
     path: 'demo',
-    loadComponent: () => import('./demo/demo-entry.component').then((m) => m.DemoEntryComponent)
+    canActivate: [leaveAdsBehind],
+    loadComponent: () => import('./demo/demo-entry.component').then((module) => module.DemoEntryComponent)
   },
 
-  // Declared ahead of 'app', which matches by prefix. Reversing these two leaves the board
-  // screen unreachable, and the only symptom is the dashboard appearing instead.
+  // Before 'app', which matches everything below it.
   {
     path: 'app/board-connection',
+    canActivate: [leaveAdsBehind],
     loadComponent: () =>
       import('./features/board-connection/board-connection.component').then(
-        (m) => m.BoardConnectionComponent
+        (module) => module.BoardConnectionComponent
       )
   },
   {
     path: 'app',
-    loadComponent: () => import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent)
+    canActivate: [leaveAdsBehind],
+    loadComponent: () => import('./features/dashboard/dashboard.component').then((module) => module.DashboardComponent)
   },
 
-  // The dashboard used to live at the root. Existing links and bookmarks still point here,
-  // so the path is kept as a redirect rather than removed.
   { path: 'dashboard', redirectTo: 'app', pathMatch: 'full' },
 
-  // Anything unrecognised goes to the marketing page rather than a blank screen, which also
-  // keeps a crawler hitting a stale URL on a real page instead of an empty shell.
-  { path: '**', redirectTo: '' }
+  {
+    path: 'not-found',
+    loadComponent: () => import('./marketing/not-found/not-found.component').then((module) => module.NotFoundComponent)
+  },
+  {
+    path: '**',
+    loadComponent: () => import('./marketing/not-found/not-found.component').then((module) => module.NotFoundComponent)
+  }
 ];

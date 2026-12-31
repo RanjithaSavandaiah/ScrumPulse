@@ -1,26 +1,25 @@
 <div class="glass-panel chat-container">
   <h4 class="chat-title">
-    <app-icon name="message-square" [size]="18" color="var(--accent-secondary)"></app-icon>
-    AI Agile Copilot
+    <app-icon name="message-square" [size]="18" color="var(--secondary-text)" />
+    Ask the coach
   </h4>
-  <p class="chat-subtitle">Ask anything about team velocity, blockers, or coaching</p>
+  <p class="chat-subtitle">Ask about velocity, blockers, or sprint risk. Questions go to an external AI provider, so leave out personal details.</p>
 
   <div class="messages-area">
-    @for (msg of messages; track msg.text) {
+    @for (message of messages(); track message.text) {
       <div class="chat-message"
-           [class.user-msg]="msg.isUser"
-           [class.ai-msg]="!msg.isUser">
-        <strong>{{ msg.isUser ? 'You' : 'Microsoft Agent' }}:</strong>
-        <div>{{ msg.text }}</div>
+           [class.user-msg]="message.isUser"
+           [class.ai-msg]="!message.isUser">
+        <strong>{{ message.isUser ? 'You' : 'AI Coach' }}:</strong>
+        <div>{{ message.text }}</div>
       </div>
     }
   </div>
 
-  <!-- Chat Input -->
   <div class="chat-input-row">
-    <input id="copilotChatInput" name="copilotChatInput" [(ngModel)]="inputText" (keyup.enter)="onSend()" placeholder="Ask AI coach..." class="chat-input" aria-label="Ask AI coach" />
+    <input id="copilotChatInput" [formField]="inputField" (keyup.enter)="onSend()" placeholder="Ask AI coach..." class="chat-input" aria-label="Ask AI coach" />
     <button (click)="onSend()" class="btn-primary btn-send">
-      <app-icon name="send" [size]="14"></app-icon> Send
+      <app-icon name="send" [size]="14" /> Send
     </button>
   </div>
 </div>

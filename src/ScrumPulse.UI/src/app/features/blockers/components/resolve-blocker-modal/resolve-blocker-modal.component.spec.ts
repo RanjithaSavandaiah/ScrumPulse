@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideStore } from '@ngrx/store';
 import { ResolveBlockerModalComponent } from './resolve-blocker-modal.component';
 import { Blocker } from '../../../../core/models/scrum.models';
 
@@ -21,12 +22,13 @@ describe('ResolveBlockerModalComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [ResolveBlockerModalComponent]
+      imports: [ResolveBlockerModalComponent],
+      providers: [provideStore()]
     }).compileComponents();
 
     fixture = TestBed.createComponent(ResolveBlockerModalComponent);
     component = fixture.componentInstance;
-    component.blocker = mockBlocker;
+    fixture.componentRef.setInput('blocker', mockBlocker);
     fixture.detectChanges();
   });
 
@@ -35,14 +37,14 @@ describe('ResolveBlockerModalComponent', () => {
     expect(component.presets.length).toBeGreaterThan(0);
 
     component.setPreset(component.presets[0]);
-    expect(component.notes).toBe(component.presets[0]);
+    expect(component.resolution().notes).toBe(component.presets[0]);
   });
 
   it('should emit resolve event on confirmation with valid notes and blockedHours', () => {
     spyOn(component.resolve, 'emit');
 
-    component.notes = 'Fixed credentials';
-    component.blockedHours = 4.5;
+    component.fields.notes().value.set('Fixed credentials');
+    component.fields.blockedHours().value.set(4.5);
     component.onConfirm();
 
     expect(component.resolve.emit).toHaveBeenCalledWith({
@@ -56,7 +58,7 @@ describe('ResolveBlockerModalComponent', () => {
   it('should validate mandatory resolution notes', () => {
     spyOn(component.resolve, 'emit');
 
-    component.notes = '   ';
+    component.fields.notes().value.set('   ');
     component.onConfirm();
 
     expect(component.validationError()).toBe('Resolution notes are mandatory');

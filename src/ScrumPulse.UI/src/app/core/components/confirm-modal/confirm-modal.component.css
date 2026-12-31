@@ -15,11 +15,11 @@
 }
 
 .modal-box {
-  background: rgba(15, 23, 42, 0.97);
+  background: var(--bg-secondary);
   width: 100%;
   max-width: 480px;
   border-radius: 1.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
   box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 30px rgba(239, 68, 68, 0.2);
   display: flex;
   flex-direction: column;
@@ -31,7 +31,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
 }
 
 .header-title-wrap {
@@ -44,8 +44,8 @@
   width: 42px;
   height: 42px;
   border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -70,7 +70,7 @@
 
 .modal-subtitle {
   font-size: 0.76rem;
-  color: var(--accent-danger, #ef4444);
+  color: var(--danger-text);
   margin: 0.15rem 0 0 0;
   font-weight: 600;
 }
@@ -86,8 +86,8 @@
   display: flex;
   align-items: center;
   gap: 0.9rem;
-  background: rgba(30, 41, 59, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-glass);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
   border-radius: 0.85rem;
   padding: 0.85rem 1rem;
 }
@@ -100,7 +100,7 @@
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  color: #fff;
+  background: color-mix(in srgb, currentColor 18%, transparent);
   font-size: 1rem;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
 }
@@ -121,7 +121,7 @@
 .role-chip {
   font-size: 0.75rem;
   font-weight: 600;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   padding: 0.15rem 0.5rem;
   border-radius: 0.35rem;
   width: fit-content;
@@ -152,8 +152,8 @@
 
 .modal-footer {
   padding: 1rem 1.5rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(30, 41, 59, 0.25);
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
+  background: var(--bg-glass);
 }
 
 .footer-split {

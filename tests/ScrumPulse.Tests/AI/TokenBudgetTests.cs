@@ -3,15 +3,7 @@ namespace ScrumPulse.Tests.AI;
 using ScrumPulse.AI.Prompt;
 using Xunit;
 
-/// <summary>
-/// Covers prompt sizing and trimming.
-/// </summary>
-/// <remarks>
-/// These assert properties rather than exact counts. The estimate is deliberately
-/// approximate - two providers tokenise differently and neither exposes its tokeniser - so
-/// pinning an exact number would only lock in today's constants. What has to hold is that
-/// the estimate is conservative and that trimming never leaves a half-written metric.
-/// </remarks>
+/// <summary>Checks properties instead of exact counts, because the estimate is approximate.</summary>
 public class TokenBudgetTests
 {
     [Theory]
@@ -34,9 +26,6 @@ public class TokenBudgetTests
     [Fact]
     public void Estimate_CountsDigitHeavyTextMoreExpensivelyThanProse()
     {
-        // Numbers and punctuation split into far more tokens than words of the same length.
-        // A metrics prompt is mostly numbers, so an estimator tuned only for prose would
-        // undercount it and overrun the context window.
         const string prose = "the squad delivered well this sprint and morale is good again";
         const string metrics = "12.4,88.1,7/10,45%,3.75,19.2,6/10,91%,2.50,17.8,8/10,73%";
 
@@ -66,9 +55,6 @@ public class TokenBudgetTests
     [Fact]
     public void TrimToBudget_CutsOnlyOnLineBoundaries()
     {
-        // The property that matters. Cutting mid-line would hand the model a truncated
-        // number, and a model reasoning from "Delivered: 2" when the real figure was 24 is
-        // worse than one that never saw the metric.
         var metrics = string.Join('\n', Enumerable.Range(1, 60).Select(index => $"Metric{index}: {index * 7}"));
 
         var trimmed = TokenBudget.TrimToBudget(metrics, maximumTokens: 40);
@@ -98,10 +84,6 @@ public class TokenBudgetTests
     [InlineData(-5)]
     public void TrimToBudget_ReturnsInputUnchanged_WhenBudgetIsNotPositive(int maximumTokens)
     {
-        // A non-positive budget means the caller's arithmetic produced nonsense, usually
-        // because the task text alone exceeded the context allowance. Returning the input
-        // lets the provider reject an oversized prompt with a real error, rather than the
-        // model silently receiving an empty metrics block and inventing figures.
         const string metrics = "Committed: 30\nDelivered: 24";
 
         Assert.Equal(metrics, TokenBudget.TrimToBudget(metrics, maximumTokens));

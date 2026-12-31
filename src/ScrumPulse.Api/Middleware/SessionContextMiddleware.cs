@@ -4,10 +4,8 @@ using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.Common.Security;
 
 /// <summary>
-/// Projects the validated session token onto <see cref="ITenantContext"/> so the data layer can
-/// scope queries and stamp audit fields. Runs after UseAuthentication. Never read X-Team-Id or
-/// any other header here: that shipped once, and any visitor could name another squad and read
-/// or write its data under a colleague's name.
+/// Passes team and name from the session to the data layer. Do not read them from headers, anybody can set
+/// those.
 /// </summary>
 public sealed class SessionContextMiddleware(RequestDelegate next)
 {
@@ -22,7 +20,7 @@ public sealed class SessionContextMiddleware(RequestDelegate next)
         }
         else
         {
-            // Null makes the tenant filter match nothing, so this reads an empty dataset.
+            // Without a squad the filter matches nothing.
             tenantContext.CurrentTeamId = null;
             tenantContext.CurrentUser = null;
         }

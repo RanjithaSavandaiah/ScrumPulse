@@ -1,0 +1,84 @@
+<div class="executive-analytics-grid">
+  @if (health(); as health) {
+    <div class="glass-panel health-radar-card animate-slide-up">
+      <div class="health-card-header">
+        <div class="health-title-wrap">
+          <app-icon name="shield" [size]="20" color="var(--primary-text)" />
+          <div>
+            <h4 class="health-title">Sprint health</h4>
+            <p class="health-subtitle">{{ health.sprintName }} &bull; Score out of 100</p>
+          </div>
+        </div>
+        <div class="health-score-badge" [class.grade-optimal]="health.overallScore >= 85" [class.grade-good]="health.overallScore >= 70 && health.overallScore < 85" [class.grade-attention]="health.overallScore >= 55 && health.overallScore < 70" [class.grade-risk]="health.overallScore < 55">
+          <span class="health-score-number">{{ health.overallScore }}</span>
+          <span class="health-score-grade">{{ health.healthGrade }}</span>
+        </div>
+      </div>
+
+      <p class="health-summary-text">{{ health.statusSummary }}</p>
+
+      <div class="health-factors-list">
+        @for (factor of health.factors; track factor.dimension) {
+          <div class="factor-row">
+            <div class="factor-header">
+              <span class="factor-name">{{ factor.dimension }} <small class="factor-weight">({{ factor.weight }}% weight)</small></span>
+              <span class="factor-badge" [class.optimal]="factor.score >= 80" [class.moderate]="factor.score >= 50 && factor.score < 80" [class.critical]="factor.score < 50">{{ factor.status }} ({{ factor.score }}/100)</span>
+            </div>
+            <div class="factor-bar-track">
+              <div class="factor-bar-fill" [style.width.%]="factor.score" [class.optimal]="factor.score >= 80" [class.moderate]="factor.score >= 50 && factor.score < 80" [class.critical]="factor.score < 50"></div>
+            </div>
+            <span class="factor-details">{{ factor.details }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  @if (trend(); as trend) {
+    <div class="glass-panel velocity-trend-card animate-slide-up">
+      <div class="trend-card-header">
+        <div class="trend-title-wrap">
+          <app-icon name="bar-chart" [size]="20" color="var(--secondary-text)" />
+          <div>
+            <h4 class="trend-title">Velocity</h4>
+            <p class="trend-subtitle">Committed and delivered points per sprint</p>
+          </div>
+        </div>
+        <div class="trend-kpis">
+          <div class="mini-kpi">
+            <span class="mini-kpi-val">{{ trend.averageVelocity }}</span>
+            <span class="mini-kpi-lbl">Avg Velocity (SP)</span>
+          </div>
+          <div class="mini-kpi">
+            <span class="mini-kpi-val">{{ trend.predictabilityScore }}%</span>
+            <span class="mini-kpi-lbl">Predictability</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="trend-bars-container">
+        @for (sprint of trend.sprints; track sprint.sprintId) {
+          <div class="sprint-trend-col">
+            <div class="sprint-bar-pair">
+              <div class="bar-committed" [style.height.px]="barHeight(sprint.committedPoints)" [title]="'Committed: ' + sprint.committedPoints + ' SP'">
+                <span class="bar-num">{{ sprint.committedPoints }}</span>
+              </div>
+              <div class="bar-delivered" [style.height.px]="barHeight(sprint.deliveredPoints)" [title]="'Delivered: ' + sprint.deliveredPoints + ' SP (' + sprint.sayDoPercentage + '%)'">
+                <span class="bar-num">{{ sprint.deliveredPoints }}</span>
+              </div>
+            </div>
+            <span class="sprint-col-label" [title]="sprint.sprintName">{{ sprint.sprintName }}</span>
+            <span class="sprint-saydo-badge">{{ sprint.sayDoPercentage }}%</span>
+          </div>
+        } @empty {
+          <div class="empty-trend-state">No sprints yet.</div>
+        }
+      </div>
+
+      <div class="trend-legend">
+        <span class="legend-item"><span class="legend-dot committed-dot"></span> Committed SP</span>
+        <span class="legend-item"><span class="legend-dot delivered-dot"></span> Delivered SP</span>
+      </div>
+    </div>
+  }
+</div>

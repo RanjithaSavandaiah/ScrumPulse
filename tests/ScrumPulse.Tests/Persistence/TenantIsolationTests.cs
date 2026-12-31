@@ -7,31 +7,12 @@ using ScrumPulse.Infrastructure.Persistence;
 using ScrumPulse.Infrastructure.Services;
 using Xunit;
 
-/// <summary>
-/// Covers the global query filter that scopes every entity to the requesting squad.
-/// </summary>
-/// <remarks>
-/// <para>
-/// This is the guarantee the whole multi-squad design rests on, and it had no direct test.
-/// Isolation previously depended on every handler remembering a Where clause and most did
-/// not, so any caller could read another squad's standups and one-to-one feedback. Moving it
-/// into the model means a forgotten filter is no longer a data breach - but only while these
-/// tests hold.
-/// </para>
-/// <para>
-/// Written against the behaviour rather than the implementation: each one asks "can this
-/// context see data it should not", which stays meaningful if the filter is ever rewritten.
-/// </para>
-/// </remarks>
 public class TenantIsolationTests
 {
     private static readonly Guid SquadA = Guid.NewGuid();
     private static readonly Guid SquadB = Guid.NewGuid();
 
-    /// <summary>
-    /// Shared in-memory database, so two contexts scoped to different squads read the same
-    /// rows. Separate databases would make every test pass regardless of the filter.
-    /// </summary>
+    /// <summary>One database for all contexts. With separate ones nothing could leak and every test would pass.</summary>
     private readonly string _databaseName = $"tenant-isolation-{Guid.NewGuid()}";
 
     private AppDbContext CreateContext(Guid? currentTeamId) =>
@@ -88,8 +69,6 @@ public class TenantIsolationTests
     [Fact]
     public async Task Queries_CannotReachAnotherSquadByIdentifier()
     {
-        // An attacker with a valid session for one squad guessing another squad's row id is
-        // the IDOR case. The filter has to make the row invisible, not merely unlisted.
         SeedBothSquads();
 
         Guid otherSquadStandupId;
@@ -108,8 +87,6 @@ public class TenantIsolationTests
     [Fact]
     public async Task Counts_ExcludeOtherSquads()
     {
-        // Aggregates leak just as effectively as rows: a count tells an attacker how much
-        // another squad is delivering even when the detail is hidden.
         SeedBothSquads();
 
         await using var squadAContext = CreateContext(SquadA);
@@ -121,8 +98,6 @@ public class TenantIsolationTests
     [Fact]
     public async Task AnonymousContext_SeesNothing()
     {
-        // The fail-closed case. A request with no session must read an empty dataset rather
-        // than everything, which is what a null team id compared against null would have done.
         SeedBothSquads();
 
         await using var anonymousContext = CreateContext(currentTeamId: null);
@@ -148,8 +123,6 @@ public class TenantIsolationTests
     [Fact]
     public async Task Inserts_IgnoreATeamIdSuppliedByTheCaller()
     {
-        // Mass assignment: a payload carrying another squad's TeamId must not plant a row
-        // there. Ownership is taken from the session, overwriting whatever arrived.
         await using (var squadAContext = CreateContext(SquadA))
         {
             squadAContext.WorkItems.Add(new WorkItem
@@ -223,9 +196,6 @@ public class TenantIsolationTests
     [Fact]
     public async Task Teams_RemainVisible_SoThatJoiningBySecretCodeWorks()
     {
-        // A team is identified by its own id rather than a TeamId pointing elsewhere, and
-        // joining a squad must find one the caller is not yet scoped to. Access to teams is
-        // gated by the join code in the join handler, not by this filter.
         var teamId = Guid.NewGuid();
 
         await using (var context = CreateContext(SquadA))

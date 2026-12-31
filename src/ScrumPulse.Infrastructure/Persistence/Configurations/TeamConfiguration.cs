@@ -8,22 +8,22 @@ public class TeamConfiguration : IEntityTypeConfiguration<Team>
 {
     public void Configure(EntityTypeBuilder<Team> builder)
     {
-        builder.HasKey(t => t.Id);
+        builder.HasKey(team => team.Id);
 
-        builder.Property(t => t.Name)
+        builder.Property(team => team.Name)
             .IsRequired()
             .HasMaxLength(150);
 
-        builder.Property(t => t.Slug)
+        builder.Property(team => team.Slug)
             .IsRequired()
             .HasMaxLength(80);
 
-        builder.Property(t => t.JoinCode)
+        builder.Property(team => team.JoinCode)
             .IsRequired()
             .HasMaxLength(20);
 
-        builder.HasIndex(t => t.Slug).IsUnique();
-        builder.HasIndex(t => t.JoinCode).IsUnique();
-        builder.HasIndex(t => t.IsActive);
+        builder.HasIndex(team => team.Slug).IsUnique();
+        builder.HasIndex(team => team.JoinCode).IsUnique();
+        builder.HasIndex(team => team.IsActive);
     }
 }

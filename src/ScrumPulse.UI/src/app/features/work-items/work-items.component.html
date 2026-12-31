@@ -1,27 +1,23 @@
 <section class="animate-fade-in work-items-section">
-  <!-- Header with Sprint and Assignee Controls -->
   <div class="section-header">
     <div>
       <div class="title-wrap">
-        <app-icon name="clock" [size]="22" color="var(--accent-primary)"></app-icon>
-        <h3>Work Items & Granular Latency Pipeline</h3>
+        <app-icon name="clock" [size]="22" color="var(--primary-text)" />
+        <h3>Work items</h3>
       </div>
-      <p class="section-subtitle">Tracks Picked Up &rarr; Dev Time &rarr; PR Created &rarr; Review &rarr; Merge &rarr; QA Testing &rarr; Marked Done</p>
+      <p class="section-subtitle">How long each item spends in each stage</p>
     </div>
 
     <div class="header-right-actions">
-      <!-- Sprint Selector Dropdown -->
       <div class="filter-dropdown-wrap">
-        <app-icon name="calendar" [size]="16" color="var(--accent-primary)"></app-icon>
+        <app-icon name="calendar" [size]="16" color="var(--primary-text)" />
         <label for="sprintSelect" class="filter-label">Sprint:</label>
         <select
           id="sprintSelect" persistSelection="workitems.sprint"
-          name="sprintSelect"
-          [ngModel]="selectedSprintId()"
-          (ngModelChange)="selectedSprintId.set($event)"
+          [formField]="sprintField"
           class="assignee-filter-select"
         >
-          <option value="ALL">All Sprints (Historical)</option>
+          <option value="ALL">All sprints</option>
           @for (sprint of state.sprints(); track sprint.id) {
             <option [value]="sprint.id">
               {{ sprint.name }} {{ sprint.isActive ? '(Active)' : '(Completed)' }}
@@ -30,15 +26,12 @@
         </select>
       </div>
 
-      <!-- Assignee Filter Dropdown -->
       <div class="filter-dropdown-wrap">
-        <app-icon name="user-check" [size]="16" color="var(--accent-secondary)"></app-icon>
+        <app-icon name="user-check" [size]="16" color="var(--secondary-text)" />
         <label for="assigneeFilter" class="filter-label">Assignee:</label>
         <select
           id="assigneeFilter" persistSelection="workitems.assignee"
-          name="assigneeFilter"
-          [ngModel]="selectedAssigneeId()"
-          (ngModelChange)="selectedAssigneeId.set($event)"
+          [formField]="assigneeField"
           class="assignee-filter-select"
         >
           <option value="ALL">All Assignees ({{ getItemCount('ALL') }})</option>
@@ -49,14 +42,13 @@
         </select>
       </div>
 
-      <!-- Action Buttons -->
       <a
         routerLink="/app/board-connection"
         class="btn-secondary btn-azure-devops"
-        title="Connect Azure DevOps board, pull work items, or import CSV query export"
+        title="Import from Azure DevOps or a CSV file"
         data-testid="workitems-azure-devops-btn"
       >
-        <app-icon name="git-branch" [size]="16" color="var(--accent-primary)"></app-icon> Azure DevOps Sync
+        <app-icon name="git-branch" [size]="16" color="var(--primary-text)" /> Azure DevOps Sync
       </a>
 
       @if (state.canEditOrDelete()) {
@@ -64,27 +56,26 @@
           id="btnConfigureTeamGates"
           (click)="showConfigureGatesModal.set(true)"
           class="btn-secondary btn-configure-gates"
-          title="Configure Definition of Ready (DoR) & Definition of Done (DoD) quality gates"
+          title="Definition of Ready and Done"
         >
-          <app-icon name="shield-check" [size]="16" color="var(--accent-secondary)"></app-icon> Configure DoR / DoD
+          <app-icon name="shield-check" [size]="16" color="var(--secondary-text)" /> Quality gates
         </button>
       }
 
-      <button (click)="showEstimationMatrixModal.set(true)" class="btn-secondary" title="View Fibonacci Reference Matrix and Effort Estimation Guide">
-        <app-icon name="book-open" [size]="16" color="var(--accent-secondary)"></app-icon> Estimation Matrix
+      <button (click)="showEstimationMatrixModal.set(true)" class="btn-secondary" title="What story points mean">
+        <app-icon name="book-open" [size]="16" color="var(--secondary-text)" /> Estimation guide
       </button>
 
       <button (click)="openCreateSprintModal()" class="btn-secondary">
-        <app-icon name="plus" [size]="16"></app-icon> Create Sprint
+        <app-icon name="plus" [size]="16" /> Create Sprint
       </button>
 
       <button (click)="onOpenCreateModal()" class="btn-primary">
-        <app-icon name="plus" [size]="16"></app-icon> Add Story / Bug / PBI
+        <app-icon name="plus" [size]="16" /> Add work item
       </button>
     </div>
   </div>
 
-  <!-- Quick Sprint Chips Bar -->
   <div class="sprint-filter-bar">
     <button
       type="button"
@@ -113,28 +104,26 @@
     }
   </div>
 
-  <!-- Sprint Goal, Live Velocity & Burndown Toggle Banner -->
   @if (currentEffectiveSprint(); as activeSp) {
     <div class="glass-panel sprint-goal-banner animate-slide-up">
       <div class="goal-left">
         <div class="goal-header-row">
           <span class="goal-tag">
-            <app-icon name="target" [size]="14" color="var(--accent-warning)"></app-icon>
+            <app-icon name="target" [size]="14" color="var(--warning-text)" />
             Sprint Goal
           </span>
           <span class="sprint-name-chip">{{ activeSp.name }} {{ activeSp.isActive ? '(Active)' : '' }}</span>
           <span class="dates-tag">
-            <app-icon name="calendar" [size]="12"></app-icon>
+            <app-icon name="calendar" [size]="12" />
             {{ activeSp.startDate | date:'mediumDate' }} &rarr; {{ activeSp.endDate | date:'mediumDate' }}
           </span>
         </div>
         <p class="goal-text">
-          {{ activeSp.goal || 'No specific sprint goal defined yet. Click "Edit Goal" to define business value and DoD targets.' }}
+          {{ activeSp.goal || 'No sprint goal yet.' }}
         </p>
       </div>
 
       <div class="goal-right">
-        <!-- Live Velocity & Auto Capacity Badges -->
         <div class="goal-metrics">
           <div class="metric-pill">
             <span class="pill-label">Velocity (Say-Do)</span>
@@ -160,35 +149,32 @@
             class="btn-burndown-toggle"
             [class.active]="showBurndownChart()"
           >
-            <app-icon name="bar-chart" [size]="15"></app-icon>
-            {{ showBurndownChart() ? 'Hide Burndown' : 'View Burndown Graph' }}
+            <app-icon name="bar-chart" [size]="15" />
+            {{ showBurndownChart() ? 'Hide burndown' : 'Show burndown' }}
           </button>
 
           <button
             type="button"
             (click)="openEditSprintGoal(activeSp)"
             class="btn-edit-goal"
-            title="Edit Sprint Goal & Parameters"
+            title="Edit sprint"
           >
-            <app-icon name="edit" [size]="14"></app-icon> Edit Goal
+            <app-icon name="edit" [size]="14" /> Edit Goal
           </button>
         </div>
       </div>
     </div>
 
-    <!-- Interactive Burndown Graph Component -->
     @if (showBurndownChart()) {
-      <app-sprint-burndown-chart
-        [sprint]="activeSp"
+      <app-sprint-burndown-chart [sprint]="activeSp"
         [workItems]="state.workItems()"
         [leaves]="state.leaves()"
         [members]="state.squadMembers()"
         [blockers]="state.blockers()"
-      ></app-sprint-burndown-chart>
+       />
     }
   }
 
-  <!-- Member Filter Pills / Quick Chips Bar -->
   <div class="member-filter-bar">
     <button
       type="button"
@@ -224,75 +210,76 @@
     </button>
   </div>
 
-  <!-- Work Items List with @for Control Flow -->
   <div class="items-list">
-    @for (item of filteredWorkItems(); track item.id) {
-      <app-work-item-card
-        [item]="item"
+    @for (item of shownWorkItems(); track item.id) {
+      <app-work-item-card [item]="item"
         (advanceStage)="onAdvanceStage($event)"
-        (openGates)="selectedItemForGates = $event"
+        (openGates)="selectedItemForGates.set($event)"
         (editItem)="onEditItem($event)"
-      ></app-work-item-card>
+       />
     } @empty {
       <div class="glass-panel empty-state">
-        <app-icon name="check-circle" [size]="28" color="var(--text-secondary)"></app-icon>
-        <p>No work items found in this sprint view.</p>
+        <app-icon name="check-circle" [size]="28" color="var(--text-secondary)" />
+        <p>No work items found.</p>
         <div class="empty-actions">
           <button (click)="onOpenCreateModal()" class="btn-primary btn-sm">
-            <app-icon name="plus" [size]="14"></app-icon> Add Story
+            <app-icon name="plus" [size]="14" /> Add Story
           </button>
         </div>
       </div>
     }
   </div>
 
-  <!-- Edit / Create Sprint Modal -->
+  @if (hiddenItemCount() > 0) {
+    <button type="button" (click)="showMoreItems()" class="btn-secondary show-more" data-testid="show-more-items">
+      Show more ({{ hiddenItemCount() }} not shown)
+    </button>
+  }
+
   @if (showEditSprintModal()) {
-    <app-edit-sprint-modal
-      [sprint]="selectedSprintForEdit()"
+    <app-edit-sprint-modal [sprint]="selectedSprintForEdit()"
       (close)="closeSprintModal()"
       (save)="onSaveSprint($event)"
       (delete)="onDeleteSprint($event)"
-    ></app-edit-sprint-modal>
+     />
   }
 
-  <!-- Add / Edit Work Item Modal -->
   @if (showNewItemModal()) {
-    <app-add-work-item-modal
-      [editItem]="selectedItemForEdit()"
+    <app-add-work-item-modal [editItem]="selectedItemForEdit()"
       [members]="state.squadMembers()"
       [sprints]="state.sprints()"
       [defaultSprintId]="selectedSprintId() !== 'ALL' ? selectedSprintId() : ''"
       (close)="onCloseItemModal()"
       (delete)="onDeleteItem($event)"
       (save)="onSaveItem($event)"
-    ></app-add-work-item-modal>
+     />
   }
 
-  <!-- Quality Gates Modal -->
-  @if (selectedItemForGates) {
-    <app-quality-gates-modal
-      [item]="selectedItemForGates"
+  @if (itemAwaitingPullRequest(); as item) {
+    <app-link-pull-request-modal [item]="item"
+      (close)="itemAwaitingPullRequest.set(null)"
+      (save)="onLinkPullRequest(item, $event)"
+     />
+  }
+
+  @if (selectedItemForGates(); as gatesItem) {
+    <app-quality-gates-modal [item]="gatesItem"
       [team]="state.currentTeam()"
-      (close)="selectedItemForGates = null"
+      (close)="selectedItemForGates.set(null)"
       (save)="onSaveQualityGates($event)"
       (openConfigure)="showConfigureGatesModal.set(true)"
-    ></app-quality-gates-modal>
+     />
   }
 
-  <!-- Fibonacci Reference Matrix Modal -->
   @if (showEstimationMatrixModal()) {
-    <app-estimation-matrix-modal
-      [dailyWorkingHours]="state.activeSprint()?.dailyWorkingHours"
+    <app-estimation-matrix-modal [dailyWorkingHours]="state.activeSprint()?.dailyWorkingHours"
       (close)="showEstimationMatrixModal.set(false)"
-    ></app-estimation-matrix-modal>
+     />
   }
 
-  <!-- Configure Team Quality Gates (DoR & DoD) Modal -->
   @if (showConfigureGatesModal() && state.currentTeam(); as curTeam) {
-    <app-configure-gates-modal
-      [team]="curTeam"
+    <app-configure-gates-modal [team]="curTeam"
       (close)="showConfigureGatesModal.set(false)"
-    ></app-configure-gates-modal>
+     />
   }
 </section>

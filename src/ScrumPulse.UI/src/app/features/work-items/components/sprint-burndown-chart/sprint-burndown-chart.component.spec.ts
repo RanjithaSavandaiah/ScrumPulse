@@ -91,10 +91,10 @@ describe('SprintBurndownChartComponent', () => {
 
     fixture = TestBed.createComponent(SprintBurndownChartComponent);
     component = fixture.componentInstance;
-    component.sprint = { ...mockSprint };
-    component.members = [...mockMembers];
-    component.leaves = [...mockLeaves];
-    component.workItems = [...mockWorkItems];
+    fixture.componentRef.setInput('sprint', { ...mockSprint });
+    fixture.componentRef.setInput('members', [...mockMembers]);
+    fixture.componentRef.setInput('leaves', [...mockLeaves]);
+    fixture.componentRef.setInput('workItems', [...mockWorkItems]);
     fixture.detectChanges();
   });
 
@@ -122,7 +122,7 @@ describe('SprintBurndownChartComponent', () => {
   });
 
   it('should deduct blocker hours from net capacity and display impediment drag callout', () => {
-    component.blockers = [
+    fixture.componentRef.setInput('blockers', [
       {
         id: 'blk-1',
         title: 'CI Pipeline Down',
@@ -137,7 +137,7 @@ describe('SprintBurndownChartComponent', () => {
         raisedAtUtc: '2026-09-02T00:00:00Z',
         sprintId: 'sprint-1'
       }
-    ];
+    ]);
     fixture.detectChanges();
 
     const capacity = component.capacityAnalysis();
@@ -146,6 +146,6 @@ describe('SprintBurndownChartComponent', () => {
 
     const callout = fixture.nativeElement.querySelector('.blocker-slowdown-msg');
     expect(callout).toBeTruthy();
-    expect(callout.textContent).toContain('Because of blockers for 16 hours, our capacity went down by 16h');
+    expect(callout.textContent).toContain('Blockers cost 16 hours');
   });
 });

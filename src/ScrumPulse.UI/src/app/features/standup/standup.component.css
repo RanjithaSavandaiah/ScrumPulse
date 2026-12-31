@@ -9,10 +9,7 @@
   gap: 20px;
 }
 
-/* --- Voice scribe launcher ------------------------------------------------
-   Sits above the feed as a full-width action rather than a toolbar icon. It
-   replaces the entire manual logging flow, so it needs to explain itself; a
-   bare microphone glyph would not tell a first-time user what it does. */
+/* Voice standup */
 
 .scribe-launch {
   margin-bottom: 1.25rem;
@@ -76,8 +73,6 @@
     padding: 0.85rem 1rem;
   }
 
-  /* The explanatory line costs more room than it earns on a phone, where the
-     heading alone is enough once the feature is familiar. */
   .voice-label small {
     display: none;
   }

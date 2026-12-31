@@ -1,0 +1,53 @@
+@let analysisResult = analysis();
+<div class="glass-panel ai-executive-panel animate-slide-up">
+  <div class="ai-exec-header">
+    <div class="ai-title-wrap">
+      <app-icon name="sparkles" [size]="22" color="var(--warning-text)" />
+      <div>
+        <h4 class="ai-exec-title">{{ analysisResult.title }}</h4>
+        <p class="ai-exec-sub">{{ analysisResult.summary }}</p>
+      </div>
+    </div>
+    <div class="ai-header-right">
+      <span class="glass-badge" data-testid="insight-source">
+        {{ analysisResult.wasModelGenerated ? 'AI-generated' : 'Rule-based analysis' }}
+      </span>
+      <span class="glass-badge" [style.color]="analysisResult.riskLevel.includes('High') ? 'var(--danger-text)' : (analysisResult.riskLevel.includes('Medium') ? 'var(--warning-text)' : (analysisResult.riskLevel.includes('No data') ? 'var(--text-secondary)' : 'var(--success-text)'))">
+        {{ analysisResult.riskLevel }}
+      </span>
+      <button (click)="refresh.emit()" [disabled]="isLoading()" class="btn-refresh-ai" title="Refresh the analysis">
+        <app-icon name="refresh-cw" [size]="14" /> Refresh AI Analysis
+      </button>
+    </div>
+  </div>
+
+  <div class="ai-split-grid">
+    <div class="ai-col">
+      <h5 class="ai-col-heading">
+        <app-icon name="activity" [size]="16" color="var(--primary-text)" />
+        Findings
+      </h5>
+      <ul class="ai-findings-list">
+        @for (finding of analysisResult.keyFindings; track finding) {
+          <li class="ai-finding-item"
+              [class.strength-item]="finding.includes('STRENGTH')"
+              [class.weakness-item]="finding.includes('WEAKNESS') || finding.includes('RISK') || finding.includes('WARNING')">
+            {{ finding }}
+          </li>
+        }
+      </ul>
+    </div>
+
+    <div class="ai-col">
+      <h5 class="ai-col-heading">
+        <app-icon name="target" [size]="16" color="var(--warning-text)" />
+        Recommendations
+      </h5>
+      <ul class="ai-recs-list">
+        @for (recommendation of analysisResult.actionableRecommendations; track recommendation) {
+          <li class="ai-rec-item">{{ recommendation }}</li>
+        }
+      </ul>
+    </div>
+  </div>
+</div>

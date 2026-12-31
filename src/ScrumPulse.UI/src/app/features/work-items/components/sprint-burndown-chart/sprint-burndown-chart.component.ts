@@ -1,5 +1,5 @@
-import { Component, Input, computed, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, computed, input } from '@angular/core';
+
 import { IconComponent } from '../../../../core/components/icon/icon.component';
 import { Sprint, WorkItem, TeamLeave, TeamMember, Blocker } from '../../../../core/models/scrum.models';
 import { calculateWorkingDays } from '../../../../core/utils/date-utils';
@@ -33,75 +33,39 @@ const PACE_VARIANCE_TOLERANCE_POINTS = 3;
 
 @Component({
   selector: 'app-sprint-burndown-chart',
-  standalone: true,
-  imports: [CommonModule, IconComponent, ...CORE_PIPES],
+  imports: [IconComponent, ...CORE_PIPES],
   templateUrl: './sprint-burndown-chart.component.html',
   styleUrl: './sprint-burndown-chart.component.css'
 })
 export class SprintBurndownChartComponent {
-  sprintSignal = signal<Sprint | null>(null);
-  workItemsSignal = signal<WorkItem[]>([]);
-  leavesSignal = signal<TeamLeave[]>([]);
-  membersSignal = signal<TeamMember[]>([]);
-  blockersSignal = signal<Blocker[]>([]);
-
-  @Input({ required: true }) set sprint(val: Sprint) { this.sprintSignal.set(val); }
-  get sprint(): Sprint { return this.sprintSignal()!; }
-
-  @Input() set workItems(val: WorkItem[]) { this.workItemsSignal.set(val || []); }
-  get workItems(): WorkItem[] { return this.workItemsSignal(); }
-
-  @Input() set leaves(val: TeamLeave[]) { this.leavesSignal.set(val || []); }
-  get leaves(): TeamLeave[] { return this.leavesSignal(); }
-
-  @Input() set members(val: TeamMember[]) { this.membersSignal.set(val || []); }
-  get members(): TeamMember[] { return this.membersSignal(); }
-
-  @Input() set blockers(val: Blocker[]) { this.blockersSignal.set(val || []); }
-  get blockers(): Blocker[] { return this.blockersSignal(); }
+  readonly sprint = input.required<Sprint>();
+  readonly workItems = input<WorkItem[]>([]);
+  readonly leaves = input<TeamLeave[]>([]);
+  readonly members = input<TeamMember[]>([]);
+  readonly blockers = input<Blocker[]>([]);
 
   protected readonly Math = Math;
 
-  // 1. Capacity Auto-Calculation from Leaves & Blockers
-  capacityAnalysis = computed(() => {
-    const sp = this.sprintSignal();
-    const membersList = this.membersSignal();
-    const leavesList = this.leavesSignal();
-    const workItemsList = this.workItemsSignal();
-    const blockersList = this.blockersSignal();
+  readonly capacityAnalysis = computed(() => {
+    const sprint = this.sprint();
+    const membersList = this.members();
+    const leavesList = this.leaves();
+    const workItemsList = this.workItems();
+    const blockersList = this.blockers();
 
-    const allMembers = (membersList && membersList.length > 0 ? membersList : []).filter(member => (member.isActive ?? true));
+    const allMembers = membersList.filter(member => (member.isActive ?? true));
     const devMembers = allMembers.filter(member => (member.role || '').toLowerCase() === 'developer');
     const deliveryMembers = allMembers.filter(member => isDeliveryRole(member.role));
     const targetDevs = devMembers.length > 0 ? devMembers : deliveryMembers;
     const memberCount = targetDevs.length;
 
-    if (!sp) {
-      return {
-        workingDays: 0,
-        memberCount,
-        grossHours: 0,
-        totalLeaveDays: 0,
-        leaveHoursDeducted: 0,
-        blockerHoursDeducted: 0,
-        blockerCount: 0,
-        netAvailableHours: 0,
-        committedPoints: 0,
-        deliveredPoints: 0,
-        remainingPoints: 0,
-        utilizationRate: 0,
-        leaveBreakdown: []
-      };
-    }
-
-    const start = new Date(sp.startDate || Date.now());
-    const end = new Date(sp.endDate || (Date.now() + TWO_WEEKS_IN_MS));
+    const start = new Date(sprint.startDate || Date.now());
+    const end = new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS));
     const workingDays = calculateWorkingDays(start, end);
-    const hoursPerDay: number = sp.dailyWorkingHours && sp.dailyWorkingHours > 0
-      ? sp.dailyWorkingHours
+    const hoursPerDay: number = sprint.dailyWorkingHours && sprint.dailyWorkingHours > 0
+      ? sprint.dailyWorkingHours
       : DEFAULT_DAILY_WORKING_HOURS;
 
-    // Filter leaves that intersect this sprint window
     const relevantLeaves = leavesList.filter(leave => {
       if (!leave.isApproved) return false;
       const lStart = new Date(leave.startDate);
@@ -130,22 +94,19 @@ export class SprintBurndownChartComponent {
       totalLeaveDays += memberDays;
     }
 
-    // Configurable productive hours per day (default 8.5h)
     const grossHours = Math.round(workingDays * memberCount * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
     const leaveHoursDeducted = Math.round(totalLeaveDays * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
 
-    // Deduct blocker hours (impediment loss)
-    const relevantBlockers = (blockersList || []).filter(b => b.sprintId === sp.id || (!b.sprintId && sp.isActive));
-    const blockerHoursDeducted = Math.round(relevantBlockers.reduce((sum, b) => sum + (b.blockedHours || 0), 0) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
+    const relevantBlockers = blockersList.filter(blocker => blocker.sprintId === sprint.id || (!blocker.sprintId && sprint.isActive));
+    const blockerHoursDeducted = Math.round(relevantBlockers.reduce((sum, blocker) => sum + (blocker.blockedHours || 0), 0) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
     const netAvailableHours = Math.max(0, Math.round((grossHours - leaveHoursDeducted - blockerHoursDeducted) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR);
 
-    // Sprint Items Story Points
-    const sprintItems = workItemsList.filter(item => item.sprintId === sp.id || (!item.sprintId && sp.isActive));
-    const totalScope = sprintItems.reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0);
-    const committedPoints = sp.committedStoryPoints || totalScope;
+    const sprintItems = workItemsList.filter(item => item.sprintId === sprint.id || (!item.sprintId && sprint.isActive));
+    const totalScope = sprintItems.reduce((sum, item) => sum + (item.storyPoints || 0), 0);
+    const committedPoints = sprint.committedStoryPoints || totalScope;
     const deliveredPoints = sprintItems
       .filter(item => String(item.status).toLowerCase().includes('done'))
-      .reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0);
+      .reduce((sum, item) => sum + (item.storyPoints || 0), 0);
     const remainingPoints = Math.max(0, committedPoints - deliveredPoints);
 
     const requiredHours = committedPoints * HOURS_PER_STORY_POINT_BENCHMARK;
@@ -168,23 +129,21 @@ export class SprintBurndownChartComponent {
     };
   });
 
-  // 2. Day-by-Day Burndown Trend Data
-  burndownData = computed(() => {
+  readonly burndownData = computed(() => {
     const analysis = this.capacityAnalysis();
-    const sp = this.sprintSignal();
-    const workItemsList = this.workItemsSignal();
+    const sprint = this.sprint();
+    const workItemsList = this.workItems();
     const totalCommitted = analysis.committedPoints;
     const workingDays = analysis.workingDays;
-    const start = new Date(sp?.startDate || Date.now());
-    const end = new Date(sp?.endDate || (Date.now() + TWO_WEEKS_IN_MS));
-    const sprintItems = workItemsList.filter(item => (sp && item.sprintId === sp.id) || (!item.sprintId && sp?.isActive));
+    const start = new Date(sprint.startDate || Date.now());
+    const end = new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS));
+    const sprintItems = workItemsList.filter(item => item.sprintId === sprint.id || (!item.sprintId && sprint.isActive));
 
     const today = new Date();
     today.setHours(23, 59, 59, 999);
 
     const days: BurndownDayPoint[] = [];
 
-    // Day 0: Start of Sprint
     days.push({
       dayIndex: 0,
       dayLabel: 'Day 0',
@@ -196,33 +155,29 @@ export class SprintBurndownChartComponent {
       deliveredOnDay: 0
     });
 
-    // Compute exact calendar business days
     const businessDates: Date[] = [];
-    const cur = new Date(start);
-    cur.setHours(0, 0, 0, 0);
+    const current = new Date(start);
+    current.setHours(0, 0, 0, 0);
     const endDay = new Date(end);
     endDay.setHours(23, 59, 59, 999);
-    while (cur <= endDay && businessDates.length < workingDays) {
-      if (cur.getDay() !== 0 && cur.getDay() !== 6) { // Skip Sat (6) and Sun (0)
-        businessDates.push(new Date(cur));
+    while (current <= endDay && businessDates.length < workingDays) {
+      if (current.getDay() !== 0 && current.getDay() !== 6) { // Skip Sat (6) and Sun (0)
+        businessDates.push(new Date(current));
       }
-      cur.setDate(cur.getDate() + 1);
+      current.setDate(current.getDate() + 1);
     }
 
     let cumulativeDelivered = 0;
 
     for (let dayIndex = 1; dayIndex <= workingDays; dayIndex++) {
-      // Calculate date for business day dayIndex
       const businessDate = businessDates[dayIndex - 1] ? new Date(businessDates[dayIndex - 1]) : new Date(start);
       businessDate.setHours(23, 59, 59, 999);
 
       const isPast = businessDate <= today;
       const isToday = businessDate.toDateString() === new Date().toDateString();
 
-      // Ideal linear decay
       const idealRemaining = Math.max(0, Math.round(totalCommitted - (dayIndex * (totalCommitted / workingDays))));
 
-      // Actual delivered up to date businessDate
       let actualRemaining: number | null = null;
       let deliveredOnDay = 0;
 
@@ -233,7 +188,7 @@ export class SprintBurndownChartComponent {
           return new Date(item.completedAtUtc) <= businessDate;
         });
 
-        const deliveredTotal = doneUpToDate.reduce((accumulatedPoints, item) => accumulatedPoints + (item.storyPoints || 0), 0);
+        const deliveredTotal = doneUpToDate.reduce((sum, item) => sum + (item.storyPoints || 0), 0);
         deliveredOnDay = Math.max(0, deliveredTotal - cumulativeDelivered);
         cumulativeDelivered = deliveredTotal;
         actualRemaining = Math.max(0, totalCommitted - deliveredTotal);
@@ -251,7 +206,6 @@ export class SprintBurndownChartComponent {
       });
     }
 
-    // Compute SVG coordinates (viewBox 0 0 600 240)
     const svgWidth = 540;
     const svgHeight = 180;
     const paddingX = 40;
@@ -261,9 +215,8 @@ export class SprintBurndownChartComponent {
     const count = days.length;
 
     const getX = (index: number) => paddingX + (index / (count - 1)) * (svgWidth - paddingX * 2);
-    const getY = (val: number) => paddingY + (1 - val / maxVal) * (svgHeight - paddingY * 2);
+    const getY = (value: number) => paddingY + (1 - value / maxVal) * (svgHeight - paddingY * 2);
 
-    // Ideal line path
     let idealPath = '';
     days.forEach((point, pointIndex) => {
       const x = getX(pointIndex);
@@ -271,7 +224,6 @@ export class SprintBurndownChartComponent {
       idealPath += pointIndex === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`;
     });
 
-    // Actual line path
     const pastDays = days.filter(day => day.actualRemaining !== null);
     let actualPath = '';
     let areaPath = '';
@@ -293,7 +245,6 @@ export class SprintBurndownChartComponent {
       areaPath += ` L ${lastX} ${getY(0)} Z`;
     }
 
-    // Status: Ahead, OnTrack, Behind, Completed
     const lastActual = pastDays.length > 0 ? pastDays[pastDays.length - 1] : days[0];
     let paceStatus: 'Ahead' | 'OnTrack' | 'Behind' | 'Completed' = 'OnTrack';
 

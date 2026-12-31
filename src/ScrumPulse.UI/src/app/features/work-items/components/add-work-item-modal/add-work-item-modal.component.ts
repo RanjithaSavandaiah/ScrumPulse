@@ -1,122 +1,131 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, computed, inject, signal, input, output } from '@angular/core';
+
+import { FormField, form } from '@angular/forms/signals';
 import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
+import { firstError, mandatory, numberBetween, text } from '../../../../core/forms/rules';
 import { ConfirmModalComponent } from '../../../../core/components/confirm-modal/confirm-modal.component';
-import { Sprint, TeamMember, WorkItem } from '../../../../core/models/scrum.models';
+import { PriorityLevel, Sprint, TeamMember, WorkItem, WorkItemType } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
 import { EstimationMatrixModalComponent } from '../estimation-matrix-modal/estimation-matrix-modal.component';
 import { isDeliveryRole } from '../../../../core/utils/format-utils';
 
 import { CORE_PIPES } from '../../../../core/pipes';
 
+/** Acceptance criteria are stored in the description. */
+export interface WorkItemForm {
+  title: string;
+  description: string;
+  acceptanceCriteria: string;
+  type: WorkItemType;
+  priority: PriorityLevel;
+  storyPoints: number;
+  estimatedHours: number | null;
+  assigneeId: string;
+  sprintId: string;
+  parentKey: string;
+}
+
 @Component({
   selector: 'app-add-work-item-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ConfirmModalComponent, EstimationMatrixModalComponent, ...CORE_PIPES],
+  imports: [FormField, IconComponent, ConfirmModalComponent, EstimationMatrixModalComponent, ...CORE_PIPES],
   templateUrl: './add-work-item-modal.component.html',
   styleUrl: './add-work-item-modal.component.css'
 })
 export class AddWorkItemModalComponent implements OnInit {
   state = inject(ScrumStateService);
-  isSubmitting = signal(false);
-  showDeleteConfirm = signal(false);
-  validationError = signal<string | null>(null);
+  readonly isSubmitting = injectSaving();
+  readonly showDeleteConfirm = signal(false);
+  readonly validationError = signal<string | null>(null);
 
   get isUserStory(): boolean {
-    return this.item.type === 0;
+    return this.item().type === 'UserStory';
   }
 
   get isAcceptanceCriteriaMissing(): boolean {
-    return this.isUserStory && !this.item.acceptanceCriteria?.trim();
+    return this.isUserStory && !this.item().acceptanceCriteria.trim();
   }
 
-  @Input() editItem: WorkItem | null = null;
-  @Input() members: TeamMember[] = [];
-  @Input() sprints: Sprint[] = [];
-  @Input() defaultSprintId: string = '';
-  @Output() close = new EventEmitter<void>();
-  @Output() delete = new EventEmitter<string>();
-  @Output() save = new EventEmitter<{
-    id?: string;
-    title: string;
-    description: string;
-    acceptanceCriteria: string;
-    type: number;
-    priority: number;
-    storyPoints: number;
-    estimatedHours?: number | null;
-    assigneeId: string;
-    sprintId?: string;
-  }>();
+  readonly editItem = input<WorkItem | null>(null);
+  readonly members = input<TeamMember[]>([]);
+  readonly sprints = input<Sprint[]>([]);
+  readonly defaultSprintId = input<string>('');
+  readonly close = output<void>();
+  readonly delete = output<string>();
+  readonly save = output<WorkItemForm>();
 
-  item: {
-    title: string;
-    description: string;
-    acceptanceCriteria: string;
-    type: number;
-    priority: number;
-    storyPoints: number;
-    estimatedHours: number | null;
-    assigneeId: string;
-    sprintId: string;
-  } = {
+  readonly item = signal<WorkItemForm>({
     title: '',
     description: '',
     acceptanceCriteria: '',
-    type: 0,
-    priority: 1,
+    type: 'UserStory',
+    priority: 'Medium',
     storyPoints: 3,
     estimatedHours: 12,
     assigneeId: '',
-    sprintId: ''
-  };
+    sprintId: '',
+    parentKey: ''
+  });
+
+  readonly fields = form(this.item, path => {
+    text(path.title, 'Work item title', { min: 3, max: 250, mandatory: true });
+    text(path.description, 'Description', { max: 4000 });
+    mandatory(
+      path.acceptanceCriteria,
+      'Acceptance criteria is mandatory to add user story',
+      ({ valueOf }) => valueOf(path.type) === 'UserStory'
+    );
+    numberBetween(path.storyPoints, 0, 100, 'Story points must be between 0 and 100');
+    numberBetween(path.estimatedHours, 0, 1000, 'Estimated hours must be between 0 and 1000');
+  });
 
   showMatrixModal: boolean = false;
 
-  readonly fibonacciHints: Record<number, { range: string; desc: string }> = {
-    0: { range: '< 1h', desc: 'Trivial copy or config change' },
-    1: { range: '1–4h', desc: 'Minor fix or quick component tweak' },
-    2: { range: '4–8h', desc: 'Standard single-day task' },
-    3: { range: '8–16h', desc: 'Full user story with UI + API + Tests' },
-    5: { range: '16–24h', desc: 'Multi-component feature / integration' },
-    8: { range: '24–40h', desc: 'Major refactor / high complexity' },
-    13: { range: '>40h', desc: 'Caution: Must decompose into smaller stories' }
+  readonly fibonacciHints: Record<number, { range: string; description: string }> = {
+    0: { range: '< 1h', description: 'A text or a setting' },
+    1: { range: '1–4h', description: 'A small fix' },
+    2: { range: '4–8h', description: 'About a day' },
+    3: { range: '8–16h', description: 'A story with UI and API' },
+    5: { range: '16–24h', description: 'Several parts' },
+    8: { range: '24–40h', description: 'Large, with unknowns' },
+    13: { range: '>40h', description: 'Too large, split it' }
   };
 
   ngOnInit(): void {
-    if (this.editItem) {
-      let desc = this.editItem.description || '';
-      let ac = '';
+    const editItem = this.editItem();
+    const defaultSprintId = this.defaultSprintId();
+    if (editItem) {
+      let description = editItem.description || '';
+      let acceptanceCriteria = '';
       const dorMarker = '**Acceptance Criteria (DoR):**\n';
-      const dorIndex = desc.indexOf(dorMarker);
+      const dorIndex = description.indexOf(dorMarker);
       if (dorIndex !== -1) {
-        ac = desc.substring(dorIndex + dorMarker.length).trim();
-        desc = desc.substring(0, dorIndex).trim();
+        acceptanceCriteria = description.substring(dorIndex + dorMarker.length).trim();
+        description = description.substring(0, dorIndex).trim();
       }
 
-      this.item = {
-        title: this.editItem.title || '',
-        description: desc,
-        acceptanceCriteria: ac,
-        type: this.mapTypeToNumber(this.editItem.type),
-        priority: this.mapPriorityToNumber(this.editItem.priority),
-        storyPoints: this.editItem.storyPoints ?? 3,
-        estimatedHours: this.editItem.estimatedHours ?? null,
-        assigneeId: this.editItem.assigneeId || '',
-        sprintId: this.editItem.sprintId || ''
-      };
-    } else if (this.defaultSprintId) {
-      this.item.sprintId = this.defaultSprintId;
+      this.item.set({
+        title: editItem.title || '',
+        description: description,
+        acceptanceCriteria: acceptanceCriteria,
+        type: editItem.type || 'UserStory',
+        priority: editItem.priority || 'Medium',
+        storyPoints: editItem.storyPoints ?? 3,
+        estimatedHours: editItem.estimatedHours ?? null,
+        assigneeId: editItem.assigneeId || '',
+        sprintId: editItem.sprintId || '',
+        parentKey: editItem.parentKey || ''
+      });
+    } else if (defaultSprintId) {
+      this.fields.sprintId().value.set(defaultSprintId);
     } else if (this.state.activeSprint()) {
-      this.item.sprintId = this.state.activeSprint()!.id;
+      this.fields.sprintId().value.set(this.state.activeSprint()!.id);
     }
   }
 
-  selectStoryPoints(pts: number): void {
-    this.item.storyPoints = pts;
-    // Suggest default hours if empty
-    if (this.item.estimatedHours === null || this.item.estimatedHours === 0) {
+  selectStoryPoints(points: number): void {
+    this.fields.storyPoints().value.set(points);
+    if (this.item().estimatedHours === null || this.item().estimatedHours === 0) {
       const defaultHourMap: Record<number, number> = {
         0: 0.5,
         1: 2,
@@ -126,57 +135,40 @@ export class AddWorkItemModalComponent implements OnInit {
         8: 32,
         13: 40
       };
-      this.item.estimatedHours = defaultHourMap[pts] ?? (pts * 4);
+      this.fields.estimatedHours().value.set(defaultHourMap[points] ?? (points * 4));
     }
   }
 
   onApplyMatrixEstimation(event: { points: number; hours: number }): void {
-    this.item.storyPoints = event.points;
-    this.item.estimatedHours = event.hours;
+    this.fields.storyPoints().value.set(event.points);
+    this.fields.estimatedHours().value.set(event.hours);
     this.showMatrixModal = false;
   }
 
-  mapTypeToNumber(type: any): number {
-    if (typeof type === 'number') return type;
-    switch (type) {
-      case 'UserStory': return 0;
-      case 'Bug': return 1;
-      case 'TechTask': return 2;
-      default: return 0;
-    }
-  }
-
-  mapPriorityToNumber(priority: any): number {
-    if (typeof priority === 'number') return priority;
-    switch (priority) {
-      case 'Critical': return 3;
-      case 'High': return 2;
-      case 'Medium': return 1;
-      case 'Low': return 0;
-      default: return 1;
-    }
-  }
-
   get availableSprints(): Sprint[] {
-    return this.sprints.length > 0 ? this.sprints : this.state.sprints();
+    return this.sprints().length > 0 ? this.sprints() : this.state.sprints();
   }
 
   get teamMembers(): TeamMember[] {
-    const list = this.members.length > 0 ? this.members : this.state.squadMembers();
+    const list = this.members().length > 0 ? this.members() : this.state.squadMembers();
     return list.filter(member => isDeliveryRole(member.role));
   }
 
-  itemTypes: { value: number; label: string; icon: IconName; desc: string }[] = [
-    { value: 0, label: 'User Story', icon: 'book-open', desc: 'Deliver business value' },
-    { value: 1, label: 'Bug Fix', icon: 'shield-alert', desc: 'Resolve defect in flow' },
-    { value: 2, label: 'Tech Task', icon: 'wrench', desc: 'Refactor / Infra spike' }
+  /** Stories and bugs, because those are what tasks belong to. */
+  readonly possibleParents = computed(() => this.state.workItems().filter(candidate =>
+    (candidate.type === 'UserStory' || candidate.type === 'Bug') && candidate.id !== this.editItem()?.id));
+
+  itemTypes: { value: WorkItemType; label: string; icon: IconName; description: string }[] = [
+    { value: 'UserStory', label: 'User Story', icon: 'book-open', description: 'Something a user needs' },
+    { value: 'Bug', label: 'Bug Fix', icon: 'shield-alert', description: 'Something that is broken' },
+    { value: 'TaskPbi', label: 'Tech Task', icon: 'wrench', description: 'Technical work' }
   ];
 
-  priorities = [
-    { value: 3, label: 'Critical', color: 'var(--accent-danger)' },
-    { value: 2, label: 'High', color: 'var(--accent-warning)' },
-    { value: 1, label: 'Medium', color: 'var(--accent-secondary)' },
-    { value: 0, label: 'Low', color: 'var(--text-secondary)' }
+  priorities: { value: PriorityLevel; label: string; color: string }[] = [
+    { value: 'Critical', label: 'Critical', color: 'var(--danger-text)' },
+    { value: 'High', label: 'High', color: 'var(--warning-text)' },
+    { value: 'Medium', label: 'Medium', color: 'var(--secondary-text)' },
+    { value: 'Low', label: 'Low', color: 'var(--text-secondary)' }
   ];
 
   pointOptions = [0, 1, 2, 3, 5, 8, 13];
@@ -184,48 +176,12 @@ export class AddWorkItemModalComponent implements OnInit {
 
   onSubmit(): void {
     if (this.isSubmitting()) return;
-    const trimmedTitle = this.item.title.trim();
-    if (!trimmedTitle) {
-      this.validationError.set('Work item title is mandatory');
-      return;
-    }
 
-    if (trimmedTitle.length < 3) {
-      this.validationError.set('Work item title must be at least 3 characters');
-      return;
-    }
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
 
-    if (trimmedTitle.length > 250) {
-      this.validationError.set('Work item title cannot exceed 250 characters');
-      return;
-    }
-
-    if (this.isAcceptanceCriteriaMissing) {
-      this.validationError.set('Acceptance criteria is mandatory to add user story');
-      return;
-    }
-
-    if (this.item.description && this.item.description.trim().length > 4000) {
-      this.validationError.set('Description cannot exceed 4000 characters');
-      return;
-    }
-
-    if (this.item.storyPoints < 0 || this.item.storyPoints > 100) {
-      this.validationError.set('Story points must be between 0 and 100');
-      return;
-    }
-
-    if (this.item.estimatedHours !== null && this.item.estimatedHours !== undefined) {
-      const hrs = Number(this.item.estimatedHours);
-      if (isNaN(hrs) || hrs < 0 || hrs > 1000) {
-        this.validationError.set('Estimated hours must be between 0 and 1000');
-        return;
-      }
-    }
-
-    this.validationError.set(null);
-    this.isSubmitting.set(true);
-    this.save.emit(this.item);
+    this.save.emit(this.item());
   }
 
   onDeletePrompt(): void {
@@ -234,8 +190,9 @@ export class AddWorkItemModalComponent implements OnInit {
 
   onConfirmDelete(): void {
     this.showDeleteConfirm.set(false);
-    if (this.editItem?.id) {
-      this.delete.emit(this.editItem.id);
+    const editItem = this.editItem();
+    if (editItem?.id) {
+      this.delete.emit(editItem.id);
     }
   }
 

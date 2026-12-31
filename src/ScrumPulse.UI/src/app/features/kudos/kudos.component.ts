@@ -1,25 +1,36 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { KudosRequest } from '../../core/models/requests';
+import { BadgeType, KudosCard } from '../../core/models/scrum.models';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { NotificationService } from '../../core/services/notification.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { KudosActions } from '../../core/state';
 import { IconComponent, IconName } from '../../core/components/icon/icon.component';
 import { GiveKudosModalComponent } from './components/give-kudos-modal/give-kudos-modal.component';
 
 import { CORE_PIPES } from '../../core/pipes';
 
+const BADGE_ICONS: Record<BadgeType, IconName> = {
+  ProblemSolver: 'rocket',
+  TeamPlayer: 'users',
+  GoalCrusher: 'target',
+  QualityGuardian: 'shield',
+  InnovationStar: 'sparkles',
+  ClientShoutout: 'trophy'
+};
+
 @Component({
   selector: 'app-kudos',
-  standalone: true,
-  imports: [CommonModule, IconComponent, GiveKudosModalComponent, ...CORE_PIPES],
+  imports: [IconComponent, GiveKudosModalComponent, ...CORE_PIPES, DatePipe],
   templateUrl: './kudos.component.html',
   styleUrl: './kudos.component.css'
 })
 export class KudosComponent {
   state = inject(ScrumStateService);
-  notification = inject(NotificationService);
-  showKudosModal = signal(false);
+  private readonly saves = inject(DialogSaves);
+  readonly showKudosModal = signal(false);
 
-  filteredKudos = computed(() => {
+  readonly filteredKudos = computed(() => {
     const list = this.state.kudos();
     const current = this.state.currentTeam();
     if (!current) return list;
@@ -30,29 +41,21 @@ export class KudosComponent {
     );
   });
 
-  onSaveKudos(kudosData: { senderId: string; receiverId: string; badge: number; message: string }) {
-    if (kudosData.senderId && kudosData.receiverId) {
-      this.state.sendKudos({
-        senderId: kudosData.senderId,
-        receiverId: kudosData.receiverId,
-        badge: kudosData.badge,
-        message: kudosData.message
-      });
-      const recipient = this.state.squadMembers().find(m => m.id === kudosData.receiverId);
-      const recipientName = recipient ? recipient.name : 'Team member';
-      this.notification.showSuccess('Kudos Awarded', `Kudos for ${recipientName} added successfully.`, 'gift');
-      this.showKudosModal.set(false);
+  onSaveKudos(kudos: KudosRequest): void {
+    if (kudos.senderId && kudos.receiverId) {
+      this.saves.closeWhenSaved(
+        KudosActions.giveKudosSuccess,
+        () => this.state.giveKudos(kudos),
+        () => this.showKudosModal.set(false)
+      );
     }
   }
 
-  getReactionCount(card: any, key: string): number {
-    if (!card || !card.reactionEmojis) return 0;
-    return card.reactionEmojis[key] || 0;
+  getReactionCount(card: KudosCard, key: string): number {
+    return card.reactionEmojis?.[key] ?? 0;
   }
 
-  getBadgeIcon(badgeType: any): IconName {
-    const icons: IconName[] = ['rocket', 'users', 'target', 'shield', 'sparkles', 'trophy'];
-    if (typeof badgeType === 'number') return icons[badgeType] || 'award';
-    return 'award';
+  getBadgeIcon(badge: BadgeType): IconName {
+    return BADGE_ICONS[badge] ?? 'award';
   }
 }

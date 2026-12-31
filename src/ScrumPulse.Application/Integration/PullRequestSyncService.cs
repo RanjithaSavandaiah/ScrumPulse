@@ -1,29 +1,24 @@
 namespace ScrumPulse.Application.Integration;
 
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ScrumPulse.Application.Common.Interfaces;
+using ScrumPulse.Application.Common.Validation;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Services;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 
-/// <summary>
-/// Implements live Azure DevOps PR synchronization and CSV file import for developer PR analytics.
-/// </summary>
-public sealed class PullRequestSyncService(
-    IAppDbContext db,
+public sealed partial class PullRequestSyncService(
+    IAppDbContext dbContext,
     IBoardSyncClient boardSyncClient,
     TimeProvider timeProvider,
     ILogger<PullRequestSyncService> logger) : IPullRequestSyncService
 {
-    public async Task<PullRequestSyncResultDto> SyncFromAzureDevOpsAsync(CancellationToken ct = default)
+    public async Task<PullRequestSyncResultDto> SyncFromAzureDevOpsAsync(CancellationToken cancellationToken = default)
     {
-        var connections = await db.BoardConnections.ToListAsync(ct);
-        var connection = connections
-            .OrderByDescending(c => !string.IsNullOrEmpty(c.EncryptedCredential))
-            .ThenByDescending(c => c.UpdatedAtUtc ?? c.CreatedAtUtc)
-            .FirstOrDefault()
+        var connection = await FindConnectionAsync(cancellationToken)
             ?? throw new InvalidOperationException("No board connection is configured for this squad.");
 
         if (!connection.IsEnabled)
@@ -38,66 +33,68 @@ public sealed class PullRequestSyncService(
                 ["No access token is stored. Configure a personal access token in board settings."]);
         }
 
-        var rosterMembers = await db.TeamMembers.AsNoTracking().ToListAsync(ct);
+        var rosterMembers = await dbContext.TeamMembers.AsNoTracking().ToListAsync(cancellationToken);
         var rosterIdentities = rosterMembers
-            .Select(m => m.Email)
-            .Where(e => !string.IsNullOrWhiteSpace(e))
+            .Select(member => member.Email)
+            .Where(email => !string.IsNullOrWhiteSpace(email))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var sprints = await db.Sprints.AsNoTracking().ToListAsync(ct);
+        var sprints = await dbContext.Sprints.AsNoTracking().ToListAsync(cancellationToken);
 
         IReadOnlyList<ImportedPullRequest> importedPrs;
         try
         {
-            importedPrs = await boardSyncClient.FetchPullRequestsAsync(connection, rosterIdentities, ct);
+            importedPrs = await boardSyncClient.FetchPullRequestsAsync(connection, rosterIdentities, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogError(ex, "Failed to fetch pull requests from Azure DevOps.");
+            logger.LogError(exception, "Failed to fetch pull requests from Azure DevOps.");
             return new PullRequestSyncResultDto(0, 0, 0, timeProvider.GetUtcNow().UtcDateTime, [],
                 ["Could not reach Azure DevOps Git service or read pull requests. Check your credentials and permissions."]);
         }
 
+        // One query, there can be hundreds.
+        var knownPullRequests = await dbContext.PullRequestReviewLogs.ToListAsync(cancellationToken);
+
         var createdCount = 0;
         var updatedCount = 0;
-        var unmatchedAuthors = new List<string>();
-        var warnings = new List<string>();
+        List<string> unmatchedAuthors = [];
+        List<string> warnings = [];
 
-        foreach (var pr in importedPrs)
+        foreach (var pullRequest in importedPrs)
         {
-            var author = FindMember(pr.AuthorIdentity, pr.AuthorDisplayName, rosterMembers);
+            var author = FindMember(pullRequest.AuthorIdentity, pullRequest.AuthorDisplayName, rosterMembers);
             if (author is null)
             {
-                var label = !string.IsNullOrWhiteSpace(pr.AuthorDisplayName)
-                    ? pr.AuthorDisplayName
-                    : (pr.AuthorIdentity ?? "Unknown Developer");
+                var label = !string.IsNullOrWhiteSpace(pullRequest.AuthorDisplayName)
+                    ? pullRequest.AuthorDisplayName
+                    : (pullRequest.AuthorIdentity ?? "Unknown Developer");
                 unmatchedAuthors.Add(label);
                 continue;
             }
 
-            var reviewer = FindMember(pr.ReviewerIdentity, pr.ReviewerDisplayName, rosterMembers);
-            var prDate = pr.ClosedAtUtc ?? pr.CreatedAtUtc;
-            var sprint = sprints.FirstOrDefault(s => s.StartDate <= prDate && prDate <= s.EndDate.AddDays(1))
-                ?? sprints.FirstOrDefault(s => s.IsActive);
+            var reviewer = FindMember(pullRequest.ReviewerIdentity, pullRequest.ReviewerDisplayName, rosterMembers);
+            var sprint = sprints.FirstOrDefault(candidate => candidate.StartDate.Date <= pullRequest.CreatedAtUtc && pullRequest.CreatedAtUtc < candidate.EndDate.Date.AddDays(1));
 
-            var reviewStatus = MapStatus(pr.Status);
+            var reviewStatus = MapStatus(pullRequest.Status);
+            var (title, url) = ApplyPolicy(connection.ContentPolicy, pullRequest.PrNumber, pullRequest.Title, pullRequest.Url);
 
-            var existing = await db.PullRequestReviewLogs
-                .FirstOrDefaultAsync(l => l.PrNumber == pr.PrNumber || (!string.IsNullOrEmpty(pr.Url) && l.PrUrl == pr.Url), ct);
+            var existing = knownPullRequests.FirstOrDefault(known => known.PrNumber == pullRequest.PrNumber || (!string.IsNullOrEmpty(pullRequest.Url) && known.PrUrl == pullRequest.Url));
 
             if (existing != null)
             {
-                existing.PrTitle = pr.Title;
-                existing.TotalCommentsCount = pr.TotalCommentsCount;
-                existing.ActionableCommentsCount = pr.ActionableCommentsCount;
-                existing.ReviewSummary = pr.ReviewSummary;
+                existing.PrTitle = title;
+                existing.PrUrl = url;
+                existing.TotalCommentsCount = pullRequest.TotalCommentsCount;
+                existing.ActionableCommentsCount = pullRequest.ActionableCommentsCount;
+                existing.ReviewSummary = pullRequest.ReviewSummary;
                 existing.ReviewStatus = reviewStatus;
                 if (reviewer != null) existing.ReviewerId = reviewer.Id;
-                if (sprint != null && !existing.SprintId.HasValue) existing.SprintId = sprint.Id;
+                existing.SprintId = sprint?.Id ?? existing.SprintId;
                 if (reviewStatus == ReviewStatusType.Merged)
                 {
-                    existing.MergedAtUtc = pr.ClosedAtUtc ?? timeProvider.GetUtcNow().UtcDateTime;
+                    existing.MergedAtUtc = pullRequest.ClosedAtUtc ?? timeProvider.GetUtcNow().UtcDateTime;
                 }
                 updatedCount++;
             }
@@ -105,21 +102,22 @@ public sealed class PullRequestSyncService(
             {
                 var newLog = new PullRequestReviewLog
                 {
+                    CreatedAtUtc = pullRequest.CreatedAtUtc,
                     AuthorId = author.Id,
                     ReviewerId = reviewer?.Id,
                     SprintId = sprint?.Id,
-                    PrNumber = pr.PrNumber,
-                    PrTitle = pr.Title,
-                    PrUrl = pr.Url,
-                    TotalCommentsCount = pr.TotalCommentsCount,
-                    ActionableCommentsCount = pr.ActionableCommentsCount,
-                    ReviewSummary = pr.ReviewSummary,
+                    PrNumber = pullRequest.PrNumber,
+                    PrTitle = title,
+                    PrUrl = url,
+                    TotalCommentsCount = pullRequest.TotalCommentsCount,
+                    ActionableCommentsCount = pullRequest.ActionableCommentsCount,
+                    ReviewSummary = pullRequest.ReviewSummary,
                     ReviewStatus = reviewStatus,
                     MergedAtUtc = reviewStatus == ReviewStatusType.Merged
-                        ? (pr.ClosedAtUtc ?? timeProvider.GetUtcNow().UtcDateTime)
+                        ? (pullRequest.ClosedAtUtc ?? timeProvider.GetUtcNow().UtcDateTime)
                         : null
                 };
-                db.PullRequestReviewLogs.Add(newLog);
+                dbContext.PullRequestReviewLogs.Add(newLog);
                 createdCount++;
             }
         }
@@ -129,7 +127,7 @@ public sealed class PullRequestSyncService(
             warnings.Add($"{unmatchedAuthors.Distinct().Count()} author(s) not found on squad roster were skipped.");
         }
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
             "Azure DevOps PR sync complete: {Imported} total, {Created} created, {Updated} updated",
@@ -142,25 +140,26 @@ public sealed class PullRequestSyncService(
             createdCount,
             updatedCount,
             timeProvider.GetUtcNow().UtcDateTime,
-            unmatchedAuthors.Distinct().ToList(),
+            [.. unmatchedAuthors.Distinct()],
             warnings);
     }
 
-    public async Task<PullRequestSyncResultDto> ImportFromCsvAsync(string csvContent, CancellationToken ct = default)
+    public async Task<PullRequestSyncResultDto> ImportFromCsvAsync(string csvContent, CancellationToken cancellationToken = default)
     {
         var parseResult = PullRequestExportParser.Parse(csvContent);
         if (parseResult.Items.Count == 0)
         {
-            return new PullRequestSyncResultDto(0, 0, 0, timeProvider.GetUtcNow().UtcDateTime, [], parseResult.Warnings.ToList());
+            return new PullRequestSyncResultDto(0, 0, 0, timeProvider.GetUtcNow().UtcDateTime, [], [.. parseResult.Warnings]);
         }
 
-        var rosterMembers = await db.TeamMembers.AsNoTracking().ToListAsync(ct);
-        var sprints = await db.Sprints.AsNoTracking().ToListAsync(ct);
+        var rosterMembers = await dbContext.TeamMembers.AsNoTracking().ToListAsync(cancellationToken);
+        var sprints = await dbContext.Sprints.AsNoTracking().ToListAsync(cancellationToken);
+        var contentPolicy = (await FindConnectionAsync(cancellationToken))?.ContentPolicy ?? ContentSensitivityPolicy.MetricsOnly;
 
         var createdCount = 0;
         var updatedCount = 0;
-        var unmatchedAuthors = new List<string>();
-        var warnings = new List<string>(parseResult.Warnings);
+        List<string> unmatchedAuthors = [];
+        List<string> warnings = [.. parseResult.Warnings];
 
         foreach (var item in parseResult.Items)
         {
@@ -178,25 +177,28 @@ public sealed class PullRequestSyncService(
             Sprint? sprint = null;
             if (!string.IsNullOrWhiteSpace(item.Sprint))
             {
-                sprint = sprints.FirstOrDefault(s => s.Name.Equals(item.Sprint, StringComparison.OrdinalIgnoreCase));
+                sprint = sprints.FirstOrDefault(candidate => candidate.Name.Equals(item.Sprint, StringComparison.OrdinalIgnoreCase));
             }
             if (sprint == null && item.CreatedAtUtc.HasValue)
             {
-                sprint = sprints.FirstOrDefault(s => s.StartDate <= item.CreatedAtUtc && item.CreatedAtUtc <= s.EndDate.AddDays(1));
+                sprint = sprints.FirstOrDefault(candidate => candidate.StartDate <= item.CreatedAtUtc && item.CreatedAtUtc <= candidate.EndDate.AddDays(1));
             }
-            sprint ??= sprints.FirstOrDefault(s => s.IsActive);
+            sprint ??= sprints.FirstOrDefault(candidate => candidate.IsActive);
 
             var reviewStatus = MapStatus(item.ReviewStatus);
+            var (title, url) = ApplyPolicy(contentPolicy, item.PrNumber, item.Title, item.PrUrl);
+            var summary = KeepsText(contentPolicy) ? SensitiveContentRedactor.Redact(item.ReviewSummary) ?? string.Empty : string.Empty;
 
-            var existing = await db.PullRequestReviewLogs
-                .FirstOrDefaultAsync(l => l.PrNumber == item.PrNumber || (!string.IsNullOrEmpty(item.PrUrl) && l.PrUrl == item.PrUrl), ct);
+            var existing = await dbContext.PullRequestReviewLogs
+                .FirstOrDefaultAsync(pullRequest => pullRequest.PrNumber == item.PrNumber || (!string.IsNullOrEmpty(item.PrUrl) && pullRequest.PrUrl == item.PrUrl), cancellationToken);
 
             if (existing != null)
             {
-                existing.PrTitle = item.Title;
+                existing.PrTitle = title;
+                existing.PrUrl = url;
                 existing.TotalCommentsCount = item.TotalCommentsCount;
                 existing.ActionableCommentsCount = item.ActionableCommentsCount;
-                existing.ReviewSummary = item.ReviewSummary;
+                existing.ReviewSummary = summary;
                 existing.ReviewStatus = reviewStatus;
                 if (reviewer != null) existing.ReviewerId = reviewer.Id;
                 if (sprint != null && !existing.SprintId.HasValue) existing.SprintId = sprint.Id;
@@ -210,21 +212,22 @@ public sealed class PullRequestSyncService(
             {
                 var newLog = new PullRequestReviewLog
                 {
+                    CreatedAtUtc = item.CreatedAtUtc ?? timeProvider.GetUtcNow().UtcDateTime,
                     AuthorId = author.Id,
                     ReviewerId = reviewer?.Id,
                     SprintId = sprint?.Id,
                     PrNumber = item.PrNumber,
-                    PrTitle = item.Title,
-                    PrUrl = item.PrUrl,
+                    PrTitle = title,
+                    PrUrl = url,
                     TotalCommentsCount = item.TotalCommentsCount,
                     ActionableCommentsCount = item.ActionableCommentsCount,
-                    ReviewSummary = item.ReviewSummary,
+                    ReviewSummary = summary,
                     ReviewStatus = reviewStatus,
                     MergedAtUtc = reviewStatus == ReviewStatusType.Merged
                         ? (item.CreatedAtUtc ?? timeProvider.GetUtcNow().UtcDateTime)
                         : null
                 };
-                db.PullRequestReviewLogs.Add(newLog);
+                dbContext.PullRequestReviewLogs.Add(newLog);
                 createdCount++;
             }
         }
@@ -234,7 +237,7 @@ public sealed class PullRequestSyncService(
             warnings.Add($"{unmatchedAuthors.Distinct().Count()} author(s) not found on squad roster were skipped.");
         }
 
-        await db.SaveChangesAsync(ct);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         logger.LogInformation(
             "Pull request CSV import complete: {Imported} total, {Created} created, {Updated} updated",
@@ -247,9 +250,36 @@ public sealed class PullRequestSyncService(
             createdCount,
             updatedCount,
             timeProvider.GetUtcNow().UtcDateTime,
-            unmatchedAuthors.Distinct().ToList(),
+            [.. unmatchedAuthors.Distinct()],
             warnings);
     }
+
+    private async Task<BoardConnection?> FindConnectionAsync(CancellationToken cancellationToken)
+    {
+        var connections = await dbContext.BoardConnections.ToListAsync(cancellationToken);
+
+        return connections
+            .OrderByDescending(connection => !string.IsNullOrEmpty(connection.EncryptedCredential))
+            .ThenByDescending(connection => connection.UpdatedAtUtc ?? connection.CreatedAtUtc)
+            .FirstOrDefault();
+    }
+
+    /// <summary>Links contain the names of the organisation, the project and the repository.</summary>
+    private static (string Title, string Url) ApplyPolicy(ContentSensitivityPolicy policy, string number, string title, string url)
+    {
+        var neutralTitle = $"Pull request {number}";
+
+        return KeepsText(policy)
+            ? (SensitiveContentRedactor.Redact(title) ?? neutralTitle, WebLinkAttribute.IsWebLink(url) ? url : string.Empty)
+            : (neutralTitle, string.Empty);
+    }
+
+    // Unknown policies are treated as the strictest one.
+    private static bool KeepsText(ContentSensitivityPolicy policy) =>
+        policy is ContentSensitivityPolicy.RedactedTitles or ContentSensitivityPolicy.RedactedTitlesAndDescriptions;
+
+    [GeneratedRegex(@"^(\p{L}\.)+\d*$")]
+    private static partial Regex InitialsPattern();
 
     private static TeamMember? FindMember(string? identity, string? displayName, IReadOnlyList<TeamMember> rosterMembers)
     {
@@ -258,13 +288,19 @@ public sealed class PullRequestSyncService(
             return null;
         }
 
-        return rosterMembers.FirstOrDefault(m =>
-            (!string.IsNullOrWhiteSpace(identity) && !string.IsNullOrWhiteSpace(m.Email) && m.Email.Equals(identity, StringComparison.OrdinalIgnoreCase)) ||
-            (!string.IsNullOrWhiteSpace(displayName) && !string.IsNullOrWhiteSpace(m.Email) && m.Email.Equals(displayName, StringComparison.OrdinalIgnoreCase)) ||
-            (!string.IsNullOrWhiteSpace(displayName) && m.Name.Equals(displayName, StringComparison.OrdinalIgnoreCase)) ||
-            (!string.IsNullOrWhiteSpace(identity) && m.Name.Equals(identity, StringComparison.OrdinalIgnoreCase)) ||
-            (!string.IsNullOrWhiteSpace(displayName) && m.Name.Contains(displayName, StringComparison.OrdinalIgnoreCase)) ||
-            (!string.IsNullOrWhiteSpace(displayName) && displayName.Contains(m.Name, StringComparison.OrdinalIgnoreCase)));
+        // A masked file has initials for people outside the squad, and "E." is part of many names.
+        if (displayName is not null && identity == displayName && InitialsPattern().IsMatch(displayName))
+        {
+            return rosterMembers.FirstOrDefault(member => member.Name.Equals(displayName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return rosterMembers.FirstOrDefault(member =>
+            (!string.IsNullOrWhiteSpace(identity) && !string.IsNullOrWhiteSpace(member.Email) && member.Email.Equals(identity, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(displayName) && !string.IsNullOrWhiteSpace(member.Email) && member.Email.Equals(displayName, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(displayName) && member.Name.Equals(displayName, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(identity) && member.Name.Equals(identity, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(displayName) && member.Name.Contains(displayName, StringComparison.OrdinalIgnoreCase)) ||
+            (!string.IsNullOrWhiteSpace(displayName) && displayName.Contains(member.Name, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static ReviewStatusType MapStatus(string status)

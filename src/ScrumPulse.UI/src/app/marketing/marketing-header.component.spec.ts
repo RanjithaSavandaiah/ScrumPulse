@@ -28,10 +28,10 @@ describe('MarketingHeaderComponent', () => {
     expect(component).toBeTruthy();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand')?.textContent).toContain('ScrumPulse');
-    expect(compiled.querySelector('.btn-launch')?.textContent).toContain('Launch Dashboard');
+    expect(compiled.querySelector('.btn-launch')?.textContent).toContain('Open the app');
   });
 
-  it('should disable demo mode when Launch Dashboard is clicked', () => {
+  it('should disable demo mode when the app is opened', () => {
     demoMode.enable();
     expect(demoMode.isActive()).toBeTrue();
 

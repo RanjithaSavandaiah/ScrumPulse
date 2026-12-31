@@ -21,6 +21,17 @@ describe('AppComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('applies the chosen theme on pages without a theme button', () => {
+    localStorage.setItem('scrumpulse.theme', 'light');
+    document.documentElement.dataset['theme'] = 'dark';
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.createComponent(AppComponent);
+
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    localStorage.removeItem('scrumpulse.theme');
+  });
+
   it('should contain a router outlet for SPA view rendering', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('router-outlet')).toBeTruthy();

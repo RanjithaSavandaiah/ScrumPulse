@@ -1,39 +1,48 @@
-import { Component, EventEmitter, Input, OnInit, Output, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, signal, input, output } from '@angular/core';
+
+import { FormField, form } from '@angular/forms/signals';
 import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
-import { Blocker } from '../../../../core/models/scrum.models';
+import { firstError, numberBetween, text } from '../../../../core/forms/rules';
+import { BlockerRequest } from '../../../../core/models/requests';
+import { Blocker, BlockerCategory } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { VoiceInputDirective } from '../../../../core/directives/voice-input.directive';
 
 @Component({
   selector: 'app-add-blocker-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, VoiceInputDirective],
+  imports: [FormField, IconComponent, VoiceInputDirective],
   templateUrl: './add-blocker-modal.component.html',
   styleUrl: './add-blocker-modal.component.css'
 })
 export class AddBlockerModalComponent implements OnInit {
-  @Input() editBlocker: Blocker | null = null;
-  @Output() close = new EventEmitter<void>();
-  @Output() save = new EventEmitter<{ title: string; description: string; category: number; slaHoursLimit: number; blockedHours: number }>();
-  @Output() delete = new EventEmitter<string>();
+  readonly editBlocker = input<Blocker | null>(null);
+  readonly close = output<void>();
+  readonly save = output<BlockerRequest>();
+  readonly delete = output<string>();
 
-  isSubmitting = signal(false);
-  validationError = signal<string | null>(null);
+  readonly isSubmitting = injectSaving();
+  readonly validationError = signal<string | null>(null);
 
-  blocker = {
+  readonly blocker = signal<BlockerRequest>({
     title: '',
     description: '',
-    category: 0,
+    category: 'ClientClarification',
     slaHoursLimit: 4,
     blockedHours: 0
-  };
+  });
 
-  categories: { value: number; label: string; icon: IconName; desc: string }[] = [
-    { value: 0, label: 'Client Requirement', icon: 'building', desc: 'Awaiting PO clarification' },
-    { value: 1, label: 'Tech Lead / Arch', icon: 'user-check', desc: 'Design signoff required' },
-    { value: 2, label: 'Environment & Access', icon: 'wrench', desc: 'DevOps / KeyVault / CI' },
-    { value: 3, label: 'Third-Party Dependency', icon: 'git-merge', desc: 'External microservice API' }
+  readonly fields = form(this.blocker, path => {
+    text(path.title, 'Blocker title', { min: 3, max: 250, mandatory: true });
+    text(path.description, 'Blocker context', { max: 2000, mandatory: true });
+    numberBetween(path.slaHoursLimit, 1, 168, 'SLA limit must be between 1 and 168 hours');
+    numberBetween(path.blockedHours, 0, 1000, 'Blocked hours must be between 0 and 1000');
+  });
+
+  categories: { value: BlockerCategory; label: string; icon: IconName; description: string }[] = [
+    { value: 'ClientClarification', label: 'Client Requirement', icon: 'building', description: 'Awaiting PO clarification' },
+    { value: 'TechLeadArchitecture', label: 'Tech Lead / Arch', icon: 'user-check', description: 'Design signoff required' },
+    { value: 'EnvironmentAccess', label: 'Environment & Access', icon: 'wrench', description: 'DevOps / KeyVault / CI' },
+    { value: 'ThirdPartyApi', label: 'Third-Party Dependency', icon: 'git-merge', description: 'External microservice API' }
   ];
 
   slaOptions = [
@@ -51,83 +60,40 @@ export class AddBlockerModalComponent implements OnInit {
   ];
 
   ngOnInit(): void {
-    if (this.editBlocker) {
-      // Map category string to number if needed
-      let catNum = 0;
-      if (typeof this.editBlocker.category === 'string') {
-        const catMap: Record<string, number> = {
-          'ClientRequirement': 0,
-          'ClientClarification': 0,
-          'TechLead': 1,
-          'TechLeadReview': 1,
-          'Environment': 2,
-          'EnvironmentAccess': 2,
-          'ThirdParty': 3,
-          'ThirdPartyDependency': 3
-        };
-        catNum = catMap[this.editBlocker.category] ?? 0;
-      } else if (typeof this.editBlocker.category === 'number') {
-        catNum = this.editBlocker.category;
-      }
-
-      this.blocker = {
-        title: this.editBlocker.title || '',
-        description: this.editBlocker.description || '',
-        category: catNum,
-        slaHoursLimit: this.editBlocker.slaHoursLimit || 4,
-        blockedHours: this.editBlocker.blockedHours || 0
-      };
+    const editBlocker = this.editBlocker();
+    if (editBlocker) {
+      this.blocker.set({
+        title: editBlocker.title || '',
+        description: editBlocker.description || '',
+        category: editBlocker.category || 'ClientClarification',
+        slaHoursLimit: editBlocker.slaHoursLimit || 4,
+        blockedHours: editBlocker.blockedHours || 0
+      });
     }
   }
 
   applyPreset(preset: string): void {
-    this.blocker.title = preset;
-    this.blocker.description = `Urgent unblocking requested from onshore stakeholders to prevent sprint delay.`;
+    this.blocker.update(blocker => ({
+      ...blocker,
+      title: preset,
+      description: 'Needs an answer to keep the sprint on track.'
+    }));
   }
 
   onSubmit(): void {
     if (this.isSubmitting()) return;
 
-    const trimmedTitle = this.blocker.title?.trim() || '';
-    if (!trimmedTitle) {
-      this.validationError.set('Blocker title is mandatory');
-      return;
-    }
-    if (trimmedTitle.length < 3) {
-      this.validationError.set('Blocker title must be at least 3 characters');
-      return;
-    }
-    if (trimmedTitle.length > 250) {
-      this.validationError.set('Blocker title cannot exceed 250 characters');
-      return;
-    }
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
 
-    const trimmedDesc = this.blocker.description?.trim() || '';
-    if (!trimmedDesc) {
-      this.validationError.set('Blocker context is mandatory');
-      return;
-    }
-    if (trimmedDesc.length > 2000) {
-      this.validationError.set('Blocker context cannot exceed 2000 characters');
-      return;
-    }
-
-    const sla = Number(this.blocker.slaHoursLimit);
-    if (isNaN(sla) || sla < 1 || sla > 168) {
-      this.validationError.set('SLA limit must be between 1 and 168 hours');
-      return;
-    }
-
-    this.blocker.blockedHours = Math.max(0, Number(this.blocker.blockedHours) || 0);
-    this.blocker.slaHoursLimit = sla;
-    this.validationError.set(null);
-    this.isSubmitting.set(true);
-    this.save.emit(this.blocker);
+    this.save.emit({ ...this.blocker(), blockedHours: this.blocker().blockedHours || 0 });
   }
 
   onDelete(): void {
-    if (this.editBlocker?.id) {
-      this.delete.emit(this.editBlocker.id);
+    const editBlocker = this.editBlocker();
+    if (editBlocker?.id) {
+      this.delete.emit(editBlocker.id);
     }
   }
 }

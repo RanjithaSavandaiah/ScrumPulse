@@ -1,19 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { DemoModeService } from './demo-mode.service';
 
 /**
- * Turns demo mode on, then hands over to the application.
- *
- * A route rather than a query parameter on /app, so the entry point is a clean shareable URL
- * and the application itself needs no knowledge of how demo mode was requested. The redirect
- * replaces this entry in history, so the browser back button returns to the page the visitor
- * arrived from rather than re-triggering the demo.
+ * Turns demo mode on and opens the application. Replaces itself in the history, so "back" does not start the
+ * demo again.
  */
 @Component({
   selector: 'app-demo-entry',
-  standalone: true,
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <p class="demo-loading" role="status">Loading the ScrumPulse demo…</p>
   `,

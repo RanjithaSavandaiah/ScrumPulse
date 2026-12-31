@@ -1,12 +1,11 @@
-import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormField, form } from '@angular/forms/signals';
 import { IconComponent } from '../../../../core/components/icon/icon.component';
 import { DailyStandup } from '../../../../core/models/scrum.models';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
-import { NotificationService } from '../../../../core/services/notification.service';
 import { CORE_PIPES } from '../../../../core/pipes';
-import { cleanName, isDeliveryRole } from '../../../../core/utils/format-utils';
+import { isDeliveryRole } from '../../../../core/utils/format-utils';
 
 import { ConfirmModalComponent } from '../../../../core/components/confirm-modal/confirm-modal.component';
 import { PersistSelectionDirective } from '../../../../core/directives/persist-selection.directive';
@@ -16,32 +15,36 @@ export const INITIAL_PAGE_NUMBER = 1;
 
 @Component({
   selector: 'app-standup-feed',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ConfirmModalComponent, ...CORE_PIPES, PersistSelectionDirective],
+  imports: [FormField, IconComponent, ConfirmModalComponent, ...CORE_PIPES, PersistSelectionDirective, DatePipe],
   templateUrl: './standup-feed.component.html',
   styleUrl: './standup-feed.component.css'
 })
 export class StandupFeedComponent {
   state = inject(ScrumStateService);
-  private notification = inject(NotificationService);
 
-  @Input() standups: DailyStandup[] = [];
-  @Output() logStandup = new EventEmitter<void>();
-  @Output() editStandup = new EventEmitter<DailyStandup>();
+  readonly standups = input<DailyStandup[]>([]);
+  readonly logStandup = output<void>();
+  readonly editStandup = output<DailyStandup>();
 
-  // Filter signals
-  selectedSprintId = signal<string>('ALL');
-  selectedMemberId = signal<string>('ALL');
+  readonly selectedSprintId = signal<string>('ALL');
+  readonly selectedMemberId = signal<string>('ALL');
 
-  // Pagination signals
-  currentPage = signal<number>(INITIAL_PAGE_NUMBER);
-  pageSize = signal<number>(DEFAULT_PAGE_SIZE);
+  /** Selects return text. */
+  private readonly pageSizeChoice = signal(String(DEFAULT_PAGE_SIZE));
+  readonly pageSize = computed(() => Number(this.pageSizeChoice()));
+  /** Back to the first page when a filter changes. */
+  readonly currentPage = linkedSignal({
+    source: () => [this.selectedSprintId(), this.selectedMemberId(), this.pageSize()],
+    computation: () => INITIAL_PAGE_NUMBER
+  });
 
-  // Custom Delete Confirmation Modal Signal
-  standupToDelete = signal<DailyStandup | null>(null);
+  readonly sprintField = form(this.selectedSprintId);
+  readonly memberField = form(this.selectedMemberId);
+  readonly pageSizeField = form(this.pageSizeChoice);
 
-  // Reactive filtered list directly bound to state signals
-  filteredStandups = computed(() => {
+  readonly standupToDelete = signal<DailyStandup | null>(null);
+
+  readonly filteredStandups = computed(() => {
     let list = this.state.standups();
     const current = this.state.currentTeam();
     if (current) {
@@ -60,20 +63,17 @@ export class StandupFeedComponent {
     return list;
   });
 
-  // Total pages
-  totalPages = computed(() => {
+  readonly totalPages = computed(() => {
     const total = this.filteredStandups().length;
     return Math.max(1, Math.ceil(total / this.pageSize()));
   });
 
-  // Paginated slice
-  paginatedStandups = computed(() => {
+  readonly paginatedStandups = computed(() => {
     const start = (this.currentPage() - 1) * this.pageSize();
     return this.filteredStandups().slice(start, start + this.pageSize());
   });
 
-  // Contributing members for filter
-  contributingMembers = computed(() => {
+  readonly contributingMembers = computed(() => {
     return this.state.squadMembers().filter(member => isDeliveryRole(member.role));
   });
 
@@ -99,7 +99,6 @@ export class StandupFeedComponent {
         this.currentPage.update(previousPage => previousPage - 1);
       }
       this.standupToDelete.set(null);
-      this.notification.showSuccess('Standup Deleted', 'The standup update has been removed.');
     }
   }
 

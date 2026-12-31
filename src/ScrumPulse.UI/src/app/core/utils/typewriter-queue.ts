@@ -3,19 +3,11 @@ export type TypewriterEmitter = (text: string) => void;
 export interface TypewriterOptions {
   readonly tickMs?: number;
 
-  /**
-   * Upper bound on how long the queue may take to drain. Speech outruns a comfortable typing
-   * speed, so a fixed rate falls further behind the longer someone talks.
-   */
+  /** Types faster when there is more to type, so it never takes longer than this. */
   readonly maximumDrainMs?: number;
 }
 
-/**
- * Reveals transcribed text a few characters at a time instead of dropping whole phrases in.
- *
- * Recognition emits at pauses rather than on a schedule, so raw output lands in bursts; the
- * queue turns that into steady movement. No Angular here, so fake timers are enough to test it.
- */
+/** Types text a few characters at a time. Has no Angular in it, so tests can use fake timers. */
 export class TypewriterQueue {
   private readonly tickMs: number;
   private readonly maximumDrainMs: number;
@@ -36,12 +28,10 @@ export class TypewriterQueue {
     return this.timerHandle !== null;
   }
 
-  /** Exposed for tests and for the "catching up" indicator. */
   get pendingLength(): number {
     return this.pending.length;
   }
 
-  /** Appends, so a phrase arriving mid-reveal queues behind the current one. */
   enqueue(text: string): void {
     if (!text) {
       return;
@@ -53,7 +43,6 @@ export class TypewriterQueue {
     this.startRevealing();
   }
 
-  /** Dumps everything queued at once, when capture stops. */
   flush(): void {
     this.stopRevealing();
 
@@ -64,7 +53,6 @@ export class TypewriterQueue {
     }
   }
 
-  /** Teardown: discards queued text without emitting it. */
   dispose(): void {
     this.stopRevealing();
     this.pending = '';
@@ -79,11 +67,6 @@ export class TypewriterQueue {
   }
 
   private releaseNextSlice(): void {
-    if (!this.pending) {
-      this.stopRevealing();
-      return;
-    }
-
     const slice = this.pending.slice(0, this.charactersPerTick());
     this.pending = this.pending.slice(slice.length);
     this.remainingTicks = Math.max(1, this.remainingTicks - 1);
@@ -94,7 +77,6 @@ export class TypewriterQueue {
     }
   }
 
-  // Scaled to the backlog and remaining drain window so the queue drains within maximumDrainMs.
   private charactersPerTick(): number {
     const ticksAvailable = Math.max(1, this.remainingTicks);
 

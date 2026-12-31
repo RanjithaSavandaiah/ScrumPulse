@@ -1,22 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { FooterComponent } from '../../core/components/footer/footer.component';
 import { MarketingHeaderComponent } from '../marketing-header.component';
 import { PageMetadataService } from '../page-metadata.service';
 
-/**
- * About page.
- *
- * Establishes who built the product and from what experience. Beyond being a page visitors
- * look for, first-hand authorship is the signal that distinguishes a tool written by someone
- * doing the job from assembled content, which is what reviewers and search ranking both
- * weigh.
- */
 @Component({
   selector: 'app-about',
-  standalone: true,
-  imports: [RouterLink, MarketingHeaderComponent],
+  imports: [RouterLink, MarketingHeaderComponent, FooterComponent],
   styleUrl: '../marketing.css',
-  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-marketing-header />
 
@@ -25,7 +16,8 @@ import { PageMetadataService } from '../page-metadata.service';
 
       <p>
         ScrumPulse is built and maintained by
-        <strong>Ranjitha Savandaiah</strong>, a scrum master working with distributed delivery
+        <a href="https://www.linkedin.com/in/ranjitha-savandaiah" target="_blank" rel="noopener">Ranjitha Savandaiah</a>, a software
+        engineer with more than eleven years of experience in .NET and Angular, working with distributed delivery
         teams. It started as a way to answer a question that kept coming up in sprint reviews
         and that no tool on hand could answer: not <em>what</em> was delivered, but
         <em>where the time went</em>.
@@ -60,19 +52,31 @@ import { PageMetadataService } from '../page-metadata.service';
         read by nobody. The metric would improve and the practice would get worse.
       </p>
 
+      <h2>How the articles are made</h2>
+      <p>
+        Every <a routerLink="/blog">article</a> explains one idea and follows the same rules. Claims about research or about the Scrum Guide
+        link to the original. Worked examples are marked as examples, and their numbers are calculated, not invented to fit. If a widely
+        quoted "fact" turns out to be wrong or outdated, the article says so. Drafts are prepared with the help of AI tools and are then
+        checked and edited by the author, who is responsible for every sentence.
+      </p>
+      <p>
+        If you find a mistake, please <a routerLink="/contact">write to me</a>. Corrections are made on the page, with the date of the change.
+      </p>
+
+      <h2>How the site is paid for</h2>
+      <p>
+        ScrumPulse is free and its source code is public. The articles and calculators may show advertisements. The app itself never does,
+        because it contains your team's data. Advertisers have no influence on what is written here.
+      </p>
+
       <h2>How it is built</h2>
       <p>
-        ASP.NET Core on .NET 10 with a clean-architecture separation, Angular on the front end,
+        ASP.NET Core on .NET 11 with a clean-architecture separation, Angular on the front end,
         PostgreSQL in production. The AI coaching runs on the Microsoft Agent Framework over
         Groq and Gemini, and degrades to a deterministic rule-based analysis when the model
         quota is exhausted rather than failing - the reasoning being that a tool which stops
         working when a free tier runs out is not a tool anyone can rely on.
       </p>
-      <p>
-        The <a routerLink="/blog">delivery notes</a> go into the reasoning behind particular
-        metrics in more depth.
-      </p>
-
       <h2>Contact</h2>
       <p>
         Feedback, corrections and disagreement are all welcome - particularly disagreement about
@@ -80,6 +84,8 @@ import { PageMetadataService } from '../page-metadata.service';
         has the ways to get in touch.
       </p>
     </main>
+
+    <app-footer />
   `
 })
 export class AboutComponent {
@@ -87,7 +93,7 @@ export class AboutComponent {
     inject(PageMetadataService).apply({
       title: 'About ScrumPulse and its author',
       description:
-        'ScrumPulse is built by Ranjitha Savandaiah, a scrum master working with distributed delivery teams. Why the tool exists and the principles behind its metrics.',
+        'Who builds ScrumPulse and writes its articles, how facts are checked, how the site is paid for, and the principles behind the metrics.',
       path: '/about'
     });
   }

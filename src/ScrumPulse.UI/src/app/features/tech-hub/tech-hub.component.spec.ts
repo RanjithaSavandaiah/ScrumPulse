@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore } from '@ngrx/store';
 import { TechHubComponent } from './tech-hub.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers } from '../../core/state';
 import { TechDebtItem, TechTalkLog } from '../../core/models/scrum.models';
 
@@ -46,6 +47,7 @@ describe('TechHubComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(TechHubComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -75,28 +77,27 @@ describe('TechHubComponent', () => {
     spyOn(stateService, 'createTechDebt');
     spyOn(stateService, 'updateTechDebt');
 
-    // Create
-    component.saveTechDebt({ title: 'Upgrade NSwag', severity: 'Medium' });
-    expect(stateService.createTechDebt).toHaveBeenCalledWith({ title: 'Upgrade NSwag', severity: 'Medium' });
+    component.saveTechDebt({ title: 'Upgrade NSwag', severity: 'Medium' } as never);
+    expect(stateService.createTechDebt).toHaveBeenCalledWith({ title: 'Upgrade NSwag', severity: 'Medium' } as never);
 
-    // Update
-    component.saveTechDebt({ id: 'td-1', title: 'Upgrade NSwag v14', severity: 'High' });
+    component.openEditTechDebt(mockDebt);
+    component.saveTechDebt({ title: 'Upgrade NSwag v14', severity: 'High' } as never);
     expect(stateService.updateTechDebt).toHaveBeenCalledWith('td-1', jasmine.objectContaining({ title: 'Upgrade NSwag v14' }));
   });
 
   it('should manage tech talk modal and saving', () => {
-    spyOn(stateService, 'createTechTalk');
+    spyOn(stateService, 'logTechTalk');
     spyOn(stateService, 'updateTechTalk');
 
     component.openCreateTechTalk();
     expect(component.isTechTalkModalOpen()).toBeTrue();
 
-    component.saveTechTalk({ topic: 'Deep dive into Signals' });
-    expect(stateService.createTechTalk).toHaveBeenCalledWith({ topic: 'Deep dive into Signals' });
+    component.saveTechTalk({ topic: 'Deep dive into Signals' } as never);
+    expect(stateService.logTechTalk).toHaveBeenCalledWith({ topic: 'Deep dive into Signals' } as never);
     expect(component.isTechTalkModalOpen()).toBeFalse();
 
     component.openEditTechTalk(mockTalk);
-    component.saveTechTalk({ id: 'tt-1', topic: 'Signals in depth' });
+    component.saveTechTalk({ topic: 'Signals in depth' } as never);
     expect(stateService.updateTechTalk).toHaveBeenCalledWith('tt-1', jasmine.objectContaining({ topic: 'Signals in depth' }));
   });
 
@@ -109,7 +110,7 @@ describe('TechHubComponent', () => {
     expect(mockEvent.stopPropagation).toHaveBeenCalled();
     expect(stateService.resolveTechDebt).toHaveBeenCalledWith('td-1', 'Resolved');
 
-    const resolvedDebt = { ...mockDebt, status: 'Resolved' };
+    const resolvedDebt: TechDebtItem = { ...mockDebt, status: 'Resolved' };
     component.toggleResolveTechDebt(resolvedDebt, mockEvent);
     expect(stateService.resolveTechDebt).toHaveBeenCalledWith('td-1', 'Identified');
   });

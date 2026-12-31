@@ -1,8 +1,3 @@
-/*
- * Every colour resolves through the theme custom properties declared in styles.css, so the
- * dialog follows the light and dark toggle without a second set of rules.
- */
-
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -19,7 +14,6 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  /* min() rather than a fixed width so the dialog fits a phone without horizontal scroll. */
   max-width: min(680px, 100%);
   max-height: min(90vh, 900px);
   background: var(--bg-surface);
@@ -51,7 +45,7 @@
   padding: 0.25rem 0.7rem;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--accent-danger);
+  color: var(--danger-text);
   background: color-mix(in srgb, var(--accent-danger) 12%, transparent);
   border-radius: var(--radius-full);
 }
@@ -74,10 +68,7 @@
   }
 }
 
-/*
- * The indicator signals an active microphone, so it must stay legible for anyone who has
- * asked the system to reduce motion. The pulse stops; the badge does not.
- */
+/* Only the animation stops, the badge stays. */
 @media (prefers-reduced-motion: reduce) {
   .recording-dot {
     animation: none;
@@ -163,7 +154,6 @@
 
 .consent-checkbox input {
   margin-top: 0.15rem;
-  /* Comfortably tappable on a phone, where 16px checkboxes are easy to miss. */
   width: 18px;
   height: 18px;
   flex-shrink: 0;
@@ -189,7 +179,7 @@ textarea,
   width: 100%;
   padding: 0.7rem 0.85rem;
   font-family: var(--font-body);
-  /* 16px minimum: anything smaller makes iOS Safari zoom the page on focus. */
+  /* Below 16px, Safari on iOS zooms in on focus. */
   font-size: 1rem;
   line-height: 1.55;
   color: var(--text-primary);
@@ -240,17 +230,17 @@ textarea:focus-visible {
 }
 
 .confidence-high {
-  color: var(--accent-success);
+  color: var(--success-text);
   background: color-mix(in srgb, var(--accent-success) 14%, transparent);
 }
 
 .confidence-medium {
-  color: var(--accent-warning);
+  color: var(--warning-text);
   background: color-mix(in srgb, var(--accent-warning) 14%, transparent);
 }
 
 .confidence-low {
-  color: var(--accent-danger);
+  color: var(--danger-text);
   background: color-mix(in srgb, var(--accent-danger) 14%, transparent);
 }
 
@@ -285,7 +275,7 @@ textarea:focus-visible {
 
 .btn-primary {
   color: #fff;
-  background: var(--accent-primary);
+  background: var(--primary-fill);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -303,10 +293,6 @@ textarea:focus-visible {
   background: var(--bg-glass);
 }
 
-/*
- * On a phone the dialog fills the screen and the footer buttons stack full width, so they
- * stay reachable with a thumb rather than crowding onto one line.
- */
 @media (max-width: 600px) {
   .modal-backdrop {
     padding: 0;

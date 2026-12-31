@@ -1,45 +1,40 @@
 namespace ScrumPulse.Api.Middleware;
 
-/// <summary>
-/// Adds OWASP recommended security headers to all HTTP responses.
-/// Critical for a publicly hosted site.
-/// </summary>
-public class SecurityHeadersMiddleware(RequestDelegate next)
+using ScrumPulse.Api.Security;
+
+public class SecurityHeadersMiddleware(RequestDelegate next, string appInlineScripts = "")
 {
+    /// <summary>The strict one is for everything. Public pages replace it with their own, see <see cref="PublicSite"/>.</summary>
+    private readonly string _policy = ContentSecurityPolicy.WithoutOtherSites(appInlineScripts);
+
     public Task InvokeAsync(HttpContext httpContext)
     {
         var headers = httpContext.Response.Headers;
 
-        // Prevent MIME type sniffing
         headers["X-Content-Type-Options"] = "nosniff";
 
-        // Prevent clickjacking via framing
         headers["X-Frame-Options"] = "DENY";
 
-        // Enable browser XSS protection
-        headers["X-XSS-Protection"] = "1; mode=block";
+        // Off, the old filter had security holes of its own.
+        headers["X-XSS-Protection"] = "0";
 
-        // Enforce HTTPS via HSTS (1 year)
+        headers["Cross-Origin-Opener-Policy"] = "same-origin";
+
         headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
 
-        // Restrict referrer leakage
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
 
-        // Content Security Policy (Hardened + Google AdSense & Traffic Quality Whitelisted)
-        headers["Content-Security-Policy"] =
-            "default-src 'self'; " +
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://adservice.google.com https://www.googletagservices.com https://tpc.googlesyndication.com https://ep2.adtrafficquality.google https://*.adtrafficquality.google https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net; " +
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-            "font-src 'self' https://fonts.gstatic.com data:; " +
-            "img-src 'self' data: https: https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.google.com https://*.g.doubleclick.net https://*.adtrafficquality.google; " +
-            "connect-src 'self' https: https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://ep2.adtrafficquality.google https://*.adtrafficquality.google https://*.googlesyndication.com https://*.google.com https://*.doubleclick.net; " +
-            "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.google.com https://*.google.com https://*.googlesyndication.com https://*.doubleclick.net https://ep2.adtrafficquality.google https://*.adtrafficquality.google; " +
-            "frame-ancestors 'none';";
+        headers["Content-Security-Policy"] = _policy;
 
-        // Prevent embedding in cross origin contexts and allow microphone only for self (voice dictation & meeting capture)
+        // Other sites cannot use these files or answers.
+        headers["Cross-Origin-Resource-Policy"] = "same-origin";
+
+        // Answers of the API show people's data, which must not stay on a shared computer.
+        if (httpContext.Request.Path.StartsWithSegments("/api")) headers.CacheControl = "no-store";
+
+        // The microphone is for dictation and voice standup.
         headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()";
 
-        // Suppress technology stack fingerprinting headers (defense against targeted attacks)
         headers.Remove("X-Powered-By");
         headers.Remove("Server");
 

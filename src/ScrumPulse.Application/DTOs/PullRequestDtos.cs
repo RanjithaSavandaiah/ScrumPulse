@@ -1,5 +1,8 @@
 namespace ScrumPulse.Application.DTOs;
 
+using System.ComponentModel.DataAnnotations;
+using ScrumPulse.Application.Common.Validation;
+
 public record PullRequestLogDto(
     Guid Id,
     Guid? WorkItemId,
@@ -26,13 +29,13 @@ public record CreatePullRequestLogRequest(
     Guid AuthorId,
     Guid? ReviewerId,
     Guid? SprintId,
-    string PrNumber,
-    string PrTitle,
-    string PrUrl,
+    [StringLength(50)] string PrNumber,
+    [StringLength(300)] string PrTitle,
+    [StringLength(500)][WebLink] string PrUrl,
     int TotalCommentsCount,
     int ActionableCommentsCount,
-    string ReviewSummary,
-    string ReviewStatus
+    [StringLength(2000)] string ReviewSummary,
+    [StringLength(50)] string ReviewStatus
 );
 
 public record DeveloperPrMetricsDto(

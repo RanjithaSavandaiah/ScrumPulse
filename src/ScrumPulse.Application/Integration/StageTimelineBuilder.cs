@@ -2,13 +2,9 @@ namespace ScrumPulse.Application.Integration;
 
 using ScrumPulse.Domain.Enums;
 
-/// <summary>One state change recorded by the board, as read from its revision history.</summary>
 public readonly record struct BoardStateChange(string BoardState, DateTime ChangedAtUtc);
 
-/// <summary>
-/// Stage timestamps derived from a board's revision history. Each is the moment the item
-/// <em>first</em> reached that stage; null means it never did.
-/// </summary>
+/// <summary>When an item first reached each stage. Null means never.</summary>
 public sealed class StageTimeline
 {
     public DateTime? PickedUpAtUtc { get; init; }
@@ -18,14 +14,11 @@ public sealed class StageTimeline
     public DateTime? QaStartedAtUtc { get; init; }
     public DateTime? CompletedAtUtc { get; init; }
 
-    /// <summary>Board states encountered that the mapping did not cover.</summary>
     public IReadOnlyList<string> UnmappedStates { get; init; } = [];
 }
 
 /// <summary>
-/// Turns a board's state transition history into the stage timestamps ScrumPulse measures. The
-/// <em>first</em> entry into a stage is kept rather than the last, so an item bounced back from
-/// review shows its full elapsed time instead of a flattering restart. Skipped stages stay null.
+/// Uses the first time an item entered a stage, so work that comes back from review keeps its full duration.
 /// </summary>
 public static class StageTimelineBuilder
 {
@@ -33,14 +26,14 @@ public static class StageTimelineBuilder
         IEnumerable<BoardStateChange> stateChanges,
         BoardStateMapping mapping)
     {
-        // Ordered because revision APIs do not guarantee it.
+        // Azure DevOps does not guarantee the order.
         var orderedChanges = stateChanges
             .Where(change => !string.IsNullOrWhiteSpace(change.BoardState))
             .OrderBy(change => change.ChangedAtUtc)
             .ToList();
 
         var firstEntryByStage = new Dictionary<WorkItemStatus, DateTime>();
-        var observedStates = new List<string>(orderedChanges.Count);
+        List<string> observedStates = [with(capacity: orderedChanges.Count)];
 
         foreach (var change in orderedChanges)
         {
@@ -52,7 +45,6 @@ public static class StageTimelineBuilder
                 continue;
             }
 
-            // TryAdd keeps the earliest: a later revisit of the same stage is ignored.
             firstEntryByStage.TryAdd(stage.Value, change.ChangedAtUtc);
         }
 

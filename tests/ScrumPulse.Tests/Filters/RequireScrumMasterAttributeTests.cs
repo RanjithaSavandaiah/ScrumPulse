@@ -11,15 +11,6 @@ using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Domain.Enums;
 using Xunit;
 
-/// <summary>
-/// Covers the privileged-action boundary.
-/// </summary>
-/// <remarks>
-/// The previous version of this suite asserted that a request with no role header and a
-/// request with an unparseable role were both allowed through. That was an accurate
-/// description of the filter at the time, and it was precisely the vulnerability: sending no
-/// headers at all passed every check it guarded. Those two cases now assert the opposite.
-/// </remarks>
 public class RequireScrumMasterAttributeTests
 {
     private static AuthorizationFilterContext CreateFilterContext(RoleType? role)
@@ -74,8 +65,6 @@ public class RequireScrumMasterAttributeTests
     [Fact]
     public void OnAuthorization_RejectsAnonymousCaller()
     {
-        // The regression that mattered: a bare request carrying no session used to pass
-        // every endpoint this filter guarded.
         var filter = new RequireScrumMasterAttribute();
         var context = CreateFilterContext(role: null);
 
@@ -88,8 +77,8 @@ public class RequireScrumMasterAttributeTests
     [Fact]
     public void OnAuthorization_IgnoresSpoofedRoleHeader()
     {
-        // Authorisation reads the signed session, not the request. Setting the old header by
-        // hand gains the caller nothing.
+        // Authorisation reads the signed session, not the request. Setting a role
+        // header by hand gains the caller nothing.
         var filter = new RequireScrumMasterAttribute();
         var context = CreateFilterContext(RoleType.Developer);
         context.HttpContext.Request.Headers["X-User-Role"] = "ScrumMaster";
@@ -103,8 +92,6 @@ public class RequireScrumMasterAttributeTests
     [Fact]
     public void OnAuthorization_TreatsUnknownRoleAsUnprivileged()
     {
-        // A token carrying a role this build does not recognise, for instance after a rename,
-        // degrades to Developer rather than being treated as privileged.
         var httpContext = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(

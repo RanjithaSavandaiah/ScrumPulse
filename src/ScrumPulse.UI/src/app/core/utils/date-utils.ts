@@ -1,3 +1,7 @@
+export const DAY_IN_MS = 24 * 60 * 60 * 1000;
+export const ONE_WEEK_IN_MS = 7 * DAY_IN_MS;
+export const TWO_WEEKS_IN_MS = 14 * DAY_IN_MS;
+
 export interface SelectOption<T = string> {
   value: T;
   label: string;
@@ -8,11 +12,7 @@ export interface DateRangePreset {
   endDate: string;
 }
 
-/**
- * Dynamically generates a rolling list of months (e.g. past N months + upcoming N months)
- * based on the current live runtime date.
- */
-export function generateDynamicMonths(pastCount = 11, futureCount = 3, includeAllOption = false): SelectOption<string>[] {
+export function generateDynamicMonths(pastCount: number, futureCount: number, includeAllOption = false): SelectOption<string>[] {
   const options: SelectOption<string>[] = [];
   
   if (includeAllOption) {
@@ -23,15 +23,15 @@ export function generateDynamicMonths(pastCount = 11, futureCount = 3, includeAl
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth(); // 0-indexed
 
-  for (let i = futureCount; i >= -pastCount; i--) {
-    const d = new Date(currentYear, currentMonth + i, 1);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const value = `${y}-${m}`;
+  for (let offset = futureCount; offset >= -pastCount; offset--) {
+    const date = new Date(currentYear, currentMonth + offset, 1);
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const value = `${year}-${month}`;
     
-    const monthName = d.toLocaleString('default', { month: 'long' });
-    const isCurrent = i === 0;
-    const label = `${monthName} ${y}${isCurrent ? ' (Current)' : ''}`;
+    const monthName = date.toLocaleString('default', { month: 'long' });
+    const isCurrent = offset === 0;
+    const label = `${monthName} ${year}${isCurrent ? ' (Current)' : ''}`;
 
     options.push({ value, label });
   }
@@ -39,20 +39,17 @@ export function generateDynamicMonths(pastCount = 11, futureCount = 3, includeAl
   return options;
 }
 
-/**
- * Dynamically generates all 12 calendar months (January to December) for a given year.
- */
 export function generateCalendarYearMonths(year: number): SelectOption<string>[] {
   const options: SelectOption<string>[] = [];
   const now = new Date();
   const currentYear = now.getFullYear();
   const currentMonth = now.getMonth();
 
-  for (let m = 0; m < 12; m++) {
-    const d = new Date(year, m, 1);
-    const monthName = d.toLocaleString('default', { month: 'long' });
-    const value = `${year}-${String(m + 1).padStart(2, '0')}`;
-    const isCurrent = year === currentYear && m === currentMonth;
+  for (let month = 0; month < 12; month++) {
+    const date = new Date(year, month, 1);
+    const monthName = date.toLocaleString('default', { month: 'long' });
+    const value = `${year}-${String(month + 1).padStart(2, '0')}`;
+    const isCurrent = year === currentYear && month === currentMonth;
     options.push({
       value,
       label: `${monthName} ${year}${isCurrent ? ' (Current)' : ''}`
@@ -61,10 +58,7 @@ export function generateCalendarYearMonths(year: number): SelectOption<string>[]
   return options;
 }
 
-/**
- * Gets the calendar year date range strictly from January 1 to December 31.
- * Leaves and annual capacity follow the calendar year (Jan to Dec), not financial year.
- */
+/** Leave follows the calendar year, not the financial year. */
 export function getCalendarYearRange(year: number): DateRangePreset {
   return {
     startDate: `${year}-01-01`,
@@ -72,32 +66,22 @@ export function getCalendarYearRange(year: number): DateRangePreset {
   };
 }
 
-/**
- * Formats a Date or ISO string into a normalized YYYY-MM-DD string for exact date comparisons.
- */
-export function toDateOnlyString(val: string | Date | null | undefined): string | null {
-  if (!val) return null;
-  if (typeof val === 'string') {
-    if (/^\d{4}-\d{2}-\d{2}/.test(val)) {
-      return val.substring(0, 10);
+export function toDateOnlyString(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}/.test(value)) {
+      return value.substring(0, 10);
     }
   }
-  const d = new Date(val);
-  if (isNaN(d.getTime())) return null;
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return null;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
-/**
- * Checks whether a leave interval overlaps with a requested period.
- * Supports:
- *  - 'ALL': Matches any leave.
- *  - 'YEAR_<YYYY>': Calendar Year (strictly January 1 to December 31 of <YYYY>).
- *  - '<YYYY>-<MM>': Specific calendar month (1st to last day of that month).
- *  - 'CUSTOM': User-specified date range [customStart, customEnd].
- */
+/** Whether a leave overlaps a period: 'ALL', 'YEAR_2026', '2026-03' or 'CUSTOM'. */
 export function isLeaveInPeriod(
   leave: { startDate?: string | Date | null; endDate?: string | Date | null },
   period: string,
@@ -118,7 +102,6 @@ export function isLeaveInPeriod(
     const yearStr = period.replace('YEAR_', '');
     const year = parseInt(yearStr, 10);
     if (isNaN(year)) return true;
-    // Strict calendar year: Jan 1 to Dec 31
     rangeStart = `${year}-01-01`;
     rangeEnd = `${year}-12-31`;
   } else if (period === 'CUSTOM') {
@@ -139,15 +122,10 @@ export function isLeaveInPeriod(
     return true;
   }
 
-  // Two intervals [leaveStart, leaveEnd] and [rangeStart, rangeEnd] overlap if:
-  // leaveStart <= rangeEnd AND leaveEnd >= rangeStart
   return leaveStart <= rangeEnd && leaveEnd >= rangeStart;
 }
 
-/**
- * Dynamically generates rolling quarters based on the current runtime date.
- */
-export function generateDynamicQuarters(pastCount = 7, futureCount = 1): SelectOption<string>[] {
+export function generateDynamicQuarters(pastCount: number, futureCount: number): SelectOption<string>[] {
   const options: SelectOption<string>[] = [];
   const now = new Date();
   const currentYear = now.getFullYear();
@@ -161,21 +139,21 @@ export function generateDynamicQuarters(pastCount = 7, futureCount = 1): SelectO
   };
 
   for (let offset = futureCount; offset >= -pastCount; offset--) {
-    let q = currentQuarter + offset;
-    let y = currentYear;
+    let quarter = currentQuarter + offset;
+    let year = currentYear;
 
-    while (q < 1) {
-      q += 4;
-      y -= 1;
+    while (quarter < 1) {
+      quarter += 4;
+      year -= 1;
     }
-    while (q > 4) {
-      q -= 4;
-      y += 1;
+    while (quarter > 4) {
+      quarter -= 4;
+      year += 1;
     }
 
-    const value = `${y}-Q${q}`;
+    const value = `${year}-Q${quarter}`;
     const isCurrent = offset === 0;
-    const label = `Q${q} ${y} (${quarterMonths[q]})${isCurrent ? ' (Current)' : ''}`;
+    const label = `Q${quarter} ${year} (${quarterMonths[quarter]})${isCurrent ? ' (Current)' : ''}`;
 
     options.push({ value, label });
   }
@@ -183,29 +161,20 @@ export function generateDynamicQuarters(pastCount = 7, futureCount = 1): SelectO
   return options;
 }
 
-/**
- * Get current month value (YYYY-MM) dynamically.
- */
 export function getCurrentMonthValue(): string {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
 }
 
-/**
- * Get current quarter value (YYYY-Q#) dynamically.
- */
 export function getCurrentQuarterValue(): string {
   const now = new Date();
-  const y = now.getFullYear();
-  const q = Math.floor(now.getMonth() / 3) + 1;
-  return `${y}-Q${q}`;
+  const year = now.getFullYear();
+  const quarter = Math.floor(now.getMonth() / 3) + 1;
+  return `${year}-Q${quarter}`;
 }
 
-/**
- * Calculates date range for a rolling N days preset (e.g. 7d, 14d, 30d).
- */
 export function getDatePresetRange(days: number): DateRangePreset {
   const end = new Date();
   const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -221,9 +190,6 @@ export function getDatePresetRange(days: number): DateRangePreset {
   };
 }
 
-/**
- * Calculates date range for "This Month" (from 1st of month to today).
- */
 export function getThisMonthDateRange(): DateRangePreset {
   const now = new Date();
   const year = now.getFullYear();
@@ -235,9 +201,6 @@ export function getThisMonthDateRange(): DateRangePreset {
   };
 }
 
-/**
- * Formats a sprint's start/end dates into ISO date strings.
- */
 export function getSprintDateRange(startDate?: string | Date | null, endDate?: string | Date | null): DateRangePreset | null {
   if (!startDate || !endDate) return null;
   return {
@@ -246,10 +209,7 @@ export function getSprintDateRange(startDate?: string | Date | null, endDate?: s
   };
 }
 
-/**
- * Calculates exact business / working days between startDate and endDate (inclusive),
- * strictly excluding Saturdays and Sundays.
- */
+/** Weekdays from start to end, both included. */
 export function calculateWorkingDays(startDate?: string | Date | null, endDate?: string | Date | null): number {
   if (!startDate || !endDate) return 10;
   const start = new Date(startDate);
@@ -259,21 +219,18 @@ export function calculateWorkingDays(startDate?: string | Date | null, endDate?:
   if (end < start) return 0;
 
   let workingDays = 0;
-  const cur = new Date(start);
-  while (cur <= end) {
-    const dayOfWeek = cur.getDay();
+  const current = new Date(start);
+  while (current <= end) {
+    const dayOfWeek = current.getDay();
     if (dayOfWeek !== 0 && dayOfWeek !== 6) { // 0 = Sunday, 6 = Saturday
       workingDays++;
     }
-    cur.setDate(cur.getDate() + 1);
+    current.setDate(current.getDate() + 1);
   }
   return Math.max(1, workingDays);
 }
 
-/**
- * Calculates working business hours between two timestamps, excluding overnight non-working
- * hours (default 5:30 PM to 9:00 AM) and weekend days (Saturdays and Sundays).
- */
+/** Hours without evenings, nights and weekends. */
 export function calculateWorkingHours(
   startDate?: string | Date | null,
   endDate?: string | Date | null,
@@ -287,17 +244,16 @@ export function calculateWorkingHours(
 
   const workDayEndHour = workDayStartHour + dailyWorkingHours; // 17.5 = 17:30
 
-  const isWorkingDay = (d: Date) => {
-    const day = d.getDay();
+  const isWorkingDay = (date: Date) => {
+    const day = date.getDay();
     return day !== 0 && day !== 6;
   };
 
   const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
 
-  const getDayDecimalHours = (d: Date) => d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  const getDayDecimalHours = (date: Date) => date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
 
-  // Same calendar day
   if (startDay.getTime() === endDay.getTime()) {
     if (!isWorkingDay(start)) return 0;
     const startTod = getDayDecimalHours(start);
@@ -308,10 +264,8 @@ export function calculateWorkingHours(
     return Math.round((effectiveEnd - effectiveStart) * 10) / 10;
   }
 
-  // Multi-day transition
   let totalHours = 0;
 
-  // 1. Start day
   if (isWorkingDay(start)) {
     const startTod = getDayDecimalHours(start);
     if (startTod < workDayEndHour) {
@@ -320,17 +274,15 @@ export function calculateWorkingHours(
     }
   }
 
-  // 2. Full business days between
-  const cur = new Date(startDay);
-  cur.setDate(cur.getDate() + 1);
-  while (cur < endDay) {
-    if (isWorkingDay(cur)) {
+  const current = new Date(startDay);
+  current.setDate(current.getDate() + 1);
+  while (current < endDay) {
+    if (isWorkingDay(current)) {
       totalHours += dailyWorkingHours;
     }
-    cur.setDate(cur.getDate() + 1);
+    current.setDate(current.getDate() + 1);
   }
 
-  // 3. End day
   if (isWorkingDay(end)) {
     const endTod = getDayDecimalHours(end);
     if (endTod > workDayStartHour) {
@@ -341,4 +293,3 @@ export function calculateWorkingHours(
 
   return Math.round(Math.max(0, totalHours) * 10) / 10;
 }
-

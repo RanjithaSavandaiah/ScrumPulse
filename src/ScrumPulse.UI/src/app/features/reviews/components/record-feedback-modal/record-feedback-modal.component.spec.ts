@@ -28,39 +28,36 @@ describe('RecordFeedbackModalComponent', () => {
 
   it('should create and format role labels', () => {
     expect(component).toBeTruthy();
-    expect(component.getRoleLabel('Developer')).toBe('Developer');
-    expect(component.getRoleLabel('ScrumMaster')).toBe('Scrum Master');
-    expect(component.getRoleLabel('Cdl')).toBe('CDL');
   });
 
   it('should emit save when submitted with valid fields', () => {
     spyOn(component.save, 'emit');
 
-    component.feedback.teamMemberId = 'm-1';
-    component.feedback.monthYear = '2026-09';
-    component.feedback.scrumMasterFeedback = 'Good progress';
+    component.fields.teamMemberId().value.set('m-1');
+    component.fields.monthYear().value.set('2026-09');
+    component.fields.scrumMasterFeedback().value.set('Good progress');
     component.onSubmit();
 
-    expect(component.save.emit).toHaveBeenCalledWith(component.feedback);
+    expect(component.save.emit).toHaveBeenCalledWith(component.feedback());
     expect(component.validationError()).toBeNull();
   });
 
   it('should validate mandatory fields on submit', () => {
     spyOn(component.save, 'emit');
 
-    component.feedback.teamMemberId = '';
+    component.fields.teamMemberId().value.set('');
     component.onSubmit();
     expect(component.validationError()).toBe('Please select a team member');
     expect(component.save.emit).not.toHaveBeenCalled();
 
-    component.feedback.teamMemberId = 'm-1';
-    component.feedback.monthYear = '';
+    component.fields.teamMemberId().value.set('m-1');
+    component.fields.monthYear().value.set('');
     component.onSubmit();
     expect(component.validationError()).toBe('Month/Year is mandatory');
     expect(component.save.emit).not.toHaveBeenCalled();
 
-    component.feedback.monthYear = '2026-09';
-    component.feedback.scrumMasterFeedback = '   ';
+    component.fields.monthYear().value.set('2026-09');
+    component.fields.scrumMasterFeedback().value.set('   ');
     component.onSubmit();
     expect(component.validationError()).toBe('Scrum Master feedback is mandatory');
     expect(component.save.emit).not.toHaveBeenCalled();

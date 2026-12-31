@@ -3,10 +3,10 @@
     <div class="modal-header">
       <div>
         <h3 class="modal-title">
-          <app-icon name="check-circle" [size]="22" color="var(--accent-success)"></app-icon>
-          Resolve Blocker SLA
+          <app-icon name="check-circle" [size]="22" color="var(--success-text)" />
+          Resolve blocker
         </h3>
-        <p class="modal-subtitle">Document resolution actions and stop the SLA latency timer</p>
+        <p class="modal-subtitle">How was it solved?</p>
       </div>
       <button (click)="close.emit()" class="close-btn">&times;</button>
     </div>
@@ -14,62 +14,54 @@
     <div class="modal-body">
       @if (validationError()) {
         <div class="validation-alert-banner animate-fade-in">
-          <app-icon name="alert-circle" [size]="16" color="#f87171"></app-icon>
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
           <span>{{ validationError() }}</span>
         </div>
       }
 
-      <!-- Blocker Summary Info Banner -->
       <div class="blocker-summary-box">
         <div class="summary-header">
-          <span class="category-badge">{{ blocker.category }}</span>
-          <span class="sla-badge" [class.breached]="blocker.isSlaBreached">
-            {{ blocker.isSlaBreached ? 'SLA Breached (' + blocker.hoursWaiting + 'h)' : 'Waiting ' + blocker.hoursWaiting + 'h / Limit ' + blocker.slaHoursLimit + 'h' }}
+          <span class="category-badge">{{ blocker().category }}</span>
+          <span class="sla-badge" [class.breached]="blocker().isSlaBreached">
+            {{ blocker().isSlaBreached ? 'SLA Breached (' + blocker().hoursWaiting + 'h)' : 'Waiting ' + blocker().hoursWaiting + 'h / Limit ' + blocker().slaHoursLimit + 'h' }}
           </span>
         </div>
-        <h4 class="summary-title">{{ blocker.title }}</h4>
-        <p class="summary-desc">{{ blocker.description }}</p>
+        <h4 class="summary-title">{{ blocker().title }}</h4>
+        <p class="summary-desc">{{ blocker().description }}</p>
       </div>
 
-      <!-- Resolution Notes Input -->
       <div class="form-group">
-        <label for="resolutionNotesTextarea" class="input-label">Resolution Actions & Notes</label>
+        <label for="resolutionNotesTextarea" class="input-label">Solution</label>
         <textarea
           id="resolutionNotesTextarea"
-          name="resolutionNotesTextarea"
-          [(ngModel)]="notes" required
-          placeholder="Describe how this blocker was unblocked (e.g. Received connection string from DevOps and verified access)..."
+          [formField]="fields.notes"
+          placeholder="e.g. DevOps sent the connection string"
           class="interactive-input"
           rows="3"
         ></textarea>
       </div>
 
-      <!-- Final Blocked Hours -->
       <div class="form-group">
         <label for="resolveBlockedHoursInput" class="input-label">
-          Final Blocked Hours (Impediment Duration)
+          Hours lost
         </label>
         <div class="input-with-hint">
           <input
             type="number"
             id="resolveBlockedHoursInput"
-            name="resolveBlockedHoursInput"
-            [(ngModel)]="blockedHours"
-            min="0"
-            max="200"
+            [formField]="fields.blockedHours"
             step="0.5"
             placeholder="e.g. 8"
             class="interactive-input"
           />
-          <span class="input-hint-badge" style="font-size: 0.75rem; color: var(--accent-warning); margin-top: 4px; display: block;">
-            ⏱️ Total working hours lost to this impediment, deducted from sprint capacity.
+          <span class="input-hint-badge" style="font-size: 0.75rem; color: var(--warning-text); margin-top: 4px; display: block;">
+            Lowers the capacity of the sprint.
           </span>
         </div>
       </div>
 
-      <!-- Quick Resolution Presets -->
       <div class="form-group">
-        <label class="input-label">Quick Resolution Presets</label>
+        <label class="input-label">Suggestions</label>
         <div class="presets-grid">
           @for (preset of presets; track preset) {
             <button type="button" (click)="setPreset(preset)" class="preset-btn">
@@ -80,12 +72,11 @@
       </div>
     </div>
 
-    <!-- Footer Actions -->
     <div class="modal-footer">
       <button (click)="close.emit()" [disabled]="isSubmitting()" class="btn-secondary">Cancel</button>
       <button (click)="onConfirm()" [disabled]="isSubmitting()" class="btn-primary btn-confirm">
-        <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16"></app-icon>
-        {{ isSubmitting() ? 'Resolving...' : 'Confirm & Mark Resolved' }}
+        <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" />
+        {{ isSubmitting() ? 'Resolving...' : 'Mark as resolved' }}
       </button>
     </div>
   </div>

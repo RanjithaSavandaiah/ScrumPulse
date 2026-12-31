@@ -40,7 +40,7 @@ describe('ConfigureGatesModalComponent', () => {
 
     fixture = TestBed.createComponent(ConfigureGatesModalComponent);
     component = fixture.componentInstance;
-    component.team = mockTeam;
+    fixture.componentRef.setInput('team', mockTeam);
     fixture.detectChanges();
   });
 
@@ -88,12 +88,10 @@ describe('ConfigureGatesModalComponent', () => {
     expect(component.dorList()[0].label).toBe('AC verified');
     expect(component.dorList()[1].label).toBe('Second criterion');
 
-    // Move second item up
     component.moveUp('dor', 1);
     expect(component.dorList()[0].label).toBe('Second criterion');
     expect(component.dorList()[1].label).toBe('AC verified');
 
-    // Move first item down
     component.moveDown('dor', 0);
     expect(component.dorList()[0].label).toBe('AC verified');
     expect(component.dorList()[1].label).toBe('Second criterion');
@@ -149,7 +147,7 @@ describe('ConfigureGatesModalComponent', () => {
     const stateService = TestBed.inject(ScrumStateService);
     spyOn(stateService, 'configureTeamQualityGates').and.returnValue({
       subscribe: (observer: any) => {
-        observer.error({ error: { error: 'Failed to update quality gates' } });
+        observer.error(new Error('Failed to update quality gates'));
         return { unsubscribe() {} };
       }
     } as any);

@@ -1,32 +1,40 @@
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
 import { catchError, throwError } from 'rxjs';
 
-export const errorInterceptor: HttpInterceptorFn = (req, next) => {
-  return next(req).pipe(
-    catchError((error: HttpErrorResponse) => {
-      let errorMessage = 'An unexpected network error occurred.';
+/** A failed request with a message for the user. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly error: unknown) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
 
-      if (error.error instanceof ErrorEvent) {
-        // Client-side / network error
-        errorMessage = `Client Error: ${error.error.message}`;
-      } else {
-        // Server-side RFC 7807 problem details or standard error
-        if (error.error?.message) {
-          errorMessage = error.error.message;
-        } else if (error.error?.detail) {
-          errorMessage = error.error.detail;
-        } else if (error.error?.title) {
-          errorMessage = error.error.title;
-        } else if (error.status === 0) {
-          errorMessage = 'Unable to connect to ScrumPulse API server. Please check your internet connection.';
-        } else {
-          errorMessage = `HTTP ${error.status}: ${error.statusText || 'Server Error'}`;
-        }
-      }
+export const errorInterceptor: HttpInterceptorFn = (request, next) =>
+  next(request).pipe(
+    catchError((failure: HttpErrorResponse) => {
+      const message = describe(failure);
+      console.error(`[ScrumPulse HTTP Error] [${request.method} ${request.url}]:`, message, failure);
 
-      console.error(`[ScrumPulse HTTP Error] [${req.method} ${req.url}]:`, errorMessage, error);
-
-      return throwError(() => new Error(errorMessage));
+      return throwError(() => new ApiError(message, failure.status, failure.error));
     })
   );
-};
+
+function describe(failure: HttpErrorResponse): string {
+  const body = failure.error;
+
+  if (body instanceof ErrorEvent) {
+    return `Client Error: ${body.message}`;
+  }
+
+  // The title only says that there were validation errors.
+  const fieldErrors = body?.errors ? Object.values(body.errors).flat().join(', ') : '';
+  const explanation = body?.message || body?.detail || body?.error || fieldErrors || body?.title;
+
+  if (explanation) {
+    return explanation;
+  }
+
+  return failure.status === 0
+    ? 'The server cannot be reached. Please check your connection.'
+    : `HTTP ${failure.status}: ${failure.statusText}`;
+}

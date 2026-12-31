@@ -1,17 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormField, form } from '@angular/forms/signals';
 import { VoiceInputDirective } from './voice-input.directive';
 import { DictationTarget, VoiceDictationService } from '../services/voice-dictation.service';
 
-/**
- * Covers the attribute that marks a field as a destination for dictated speech.
- *
- * The bug this exists to prevent is silent data loss. Writing `element.value` fills the box on
- * screen but leaves Angular's model untouched, so the user sees their dictated text, clicks
- * Save, and the component submits an empty string. Every test below that touches a form
- * control is guarding that.
- */
 describe('VoiceInputDirective', () => {
   /** Records target registration without running real audio capture. */
   class FakeDictationService {
@@ -32,17 +24,17 @@ describe('VoiceInputDirective', () => {
   }
 
   @Component({
-    standalone: true,
-    imports: [VoiceInputDirective, ReactiveFormsModule],
+    imports: [VoiceInputDirective, FormField],
     template: `
       @if (isFieldPresent()) {
-        <textarea [formControl]="notes" [voiceInput]="fieldLabel()"></textarea>
+        <textarea [formField]="notesField" [voiceInput]="fieldLabel()"></textarea>
       }
       <input #plain type="text" [voiceInput]="'Plain field'" />
     `
   })
   class HostComponent {
-    readonly notes = new FormControl('');
+    readonly notes = signal('');
+    readonly notesField = form(this.notes);
     readonly fieldLabel = signal('Blocker description');
     readonly isFieldPresent = signal(true);
   }
@@ -84,8 +76,6 @@ describe('VoiceInputDirective', () => {
   });
 
   it('follows a label that changes after binding', () => {
-    // The label reads the input signal rather than copying it, so a field whose name depends
-    // on state - "Update for Priya" - stays accurate in the capture bar.
     boundField().dispatchEvent(new Event('focus'));
     fixture.componentInstance.fieldLabel.set('Update for Priya');
     fixture.detectChanges();
@@ -94,8 +84,6 @@ describe('VoiceInputDirective', () => {
   });
 
   it('does not release the target on blur', () => {
-    // Clicking the capture bar's microphone moves focus off the field. Releasing here would
-    // drop the target at the exact moment dictation starts.
     boundField().dispatchEvent(new Event('focus'));
 
     boundField().dispatchEvent(new Event('blur'));
@@ -116,25 +104,27 @@ describe('VoiceInputDirective', () => {
 
     dictation.target?.append('Finished the migration');
 
-    expect(fixture.componentInstance.notes.value).toBe('Finished the migration');
+    expect(fixture.componentInstance.notes()).toBe('Finished the migration');
   });
 
   it('keeps text the user had already typed', () => {
-    fixture.componentInstance.notes.setValue('Context:');
+    fixture.componentInstance.notes.set('Context:');
+    fixture.detectChanges();
     boundField().dispatchEvent(new Event('focus'));
 
     dictation.target?.append('finished the migration');
 
-    expect(fixture.componentInstance.notes.value).toBe('Context: finished the migration');
+    expect(fixture.componentInstance.notes()).toBe('Context: finished the migration');
   });
 
   it('does not double the space when text already ends in one', () => {
-    fixture.componentInstance.notes.setValue('Context: ');
+    fixture.componentInstance.notes.set('Context: ');
+    fixture.detectChanges();
     boundField().dispatchEvent(new Event('focus'));
 
     dictation.target?.append('finished');
 
-    expect(fixture.componentInstance.notes.value).toBe('Context: finished');
+    expect(fixture.componentInstance.notes()).toBe('Context: finished');
   });
 
   it('adds no leading space to an empty field', () => {
@@ -142,7 +132,7 @@ describe('VoiceInputDirective', () => {
 
     dictation.target?.append('Finished');
 
-    expect(fixture.componentInstance.notes.value).toBe('Finished');
+    expect(fixture.componentInstance.notes()).toBe('Finished');
   });
 
   it('accumulates successive slices, as the typewriter delivers them', () => {
@@ -152,7 +142,7 @@ describe('VoiceInputDirective', () => {
     dictation.target?.append('Fin');
     dictation.target?.append('ished');
 
-    expect(fixture.componentInstance.notes.value).toBe('Finished');
+    expect(fixture.componentInstance.notes()).toBe('Finished');
   });
 
   it('leaves the caret at the end so the user can carry on typing', () => {
@@ -186,8 +176,6 @@ describe('VoiceInputDirective', () => {
   });
 
   it('releases the target when the field is destroyed', () => {
-    // A modal closed mid-dictation would otherwise leave the capture bar pointing at a field
-    // that no longer exists, and the text would vanish.
     boundField().dispatchEvent(new Event('focus'));
 
     fixture.componentInstance.isFieldPresent.set(false);

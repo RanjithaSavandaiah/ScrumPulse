@@ -1,15 +1,18 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
 import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
 import { StandupActions } from './standups.actions';
 import { DailyStandup } from '../../models/scrum.models';
+import { NotificationService } from '../../services/notification.service';
+import { saveFailed } from '../save-failed';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class StandupsEffects {
   private actions$ = inject(Actions);
   private http = inject(HttpClient);
+  private notification = inject(NotificationService);
   private apiUrl = '/api';
 
   loadStandups$ = createEffect(() =>
@@ -18,7 +21,7 @@ export class StandupsEffects {
       switchMap(() =>
         this.http.get<DailyStandup[]>(`${this.apiUrl}/standups`).pipe(
           map(standups => StandupActions.loadStandupsSuccess({ standups })),
-          catchError(err => of(StandupActions.loadStandupsFailure({ error: err.message })))
+          catchError(error => of(StandupActions.loadStandupsFailure({ error: error.message })))
         )
       )
     )
@@ -30,10 +33,7 @@ export class StandupsEffects {
       mergeMap(({ standup }) =>
         this.http.post<DailyStandup>(`${this.apiUrl}/standups`, standup).pipe(
           map(saved => StandupActions.submitStandupSuccess({ standup: saved })),
-          catchError(err => {
-            console.error('[StandupsEffects] Failed to submit standup:', err);
-            return of();
-          })
+          catchError(saveFailed(this.notification, 'Standup Not Saved', StandupActions.submitStandupSuccess))
         )
       )
     )
@@ -45,10 +45,7 @@ export class StandupsEffects {
       mergeMap(({ id, standup }) =>
         this.http.put<DailyStandup>(`${this.apiUrl}/standups/${id}`, standup).pipe(
           map(updated => StandupActions.updateStandupSuccess({ standup: updated })),
-          catchError(err => {
-            console.error('[StandupsEffects] Failed to update standup:', err);
-            return of();
-          })
+          catchError(saveFailed(this.notification, 'Standup Not Saved', StandupActions.updateStandupSuccess))
         )
       )
     )
@@ -60,25 +57,7 @@ export class StandupsEffects {
       mergeMap(({ id }) =>
         this.http.delete(`${this.apiUrl}/standups/${id}`).pipe(
           map(() => StandupActions.deleteStandupSuccess({ id })),
-          catchError(err => {
-            console.error('[StandupsEffects] Failed to delete standup:', err);
-            return of();
-          })
-        )
-      )
-    )
-  );
-
-  clearAllStandups$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(StandupActions.clearAllStandups),
-      mergeMap(() =>
-        this.http.delete(`${this.apiUrl}/standups/clear-all`).pipe(
-          map(() => StandupActions.clearAllStandupsSuccess()),
-          catchError(err => {
-            console.error('[StandupsEffects] Failed to clear all standups:', err);
-            return of();
-          })
+          catchError(saveFailed(this.notification, 'Standup Not Deleted', StandupActions.deleteStandupSuccess))
         )
       )
     )

@@ -4,14 +4,6 @@ import { DictationTarget, VoiceDictationService } from './voice-dictation.servic
 import { LiveSpeechRecognitionService } from './live-speech-recognition.service';
 import { MeetingAudioCaptureService } from './meeting-audio-capture.service';
 
-/**
- * Covers the routing between the two speech pipelines and the field they write into.
- *
- * The decisions worth protecting are which pipeline runs for which job, and the fact that no
- * phrase reaches a field twice. Both have obvious failure modes: routing a call through the
- * microphone recogniser silently transcribes only the local speaker, and re-delivering the
- * whole transcript on each poll fills the field with repeats.
- */
 describe('VoiceDictationService', () => {
   /** Captures what a field receives, standing in for a real form control. */
   class RecordingTarget implements DictationTarget {
@@ -149,8 +141,6 @@ describe('VoiceDictationService', () => {
   });
 
   it('keeps the target when a different field releases it', () => {
-    // Focus moves to the capture bar's own button when it is clicked. Clearing on that blur
-    // would drop the target at the exact moment dictation starts.
     const second = new RecordingTarget('Retro note');
     service.setTarget(target);
 
@@ -188,8 +178,6 @@ describe('VoiceDictationService', () => {
   });
 
   it('never routes a call through the microphone recogniser', async () => {
-    // It would hear only the local speaker, and the whole purpose of capturing a call is
-    // everyone else on it. Failing this test means silently losing the squad's updates.
     service.setTarget(target);
 
     await service.startMeetingCapture();
@@ -312,8 +300,6 @@ describe('VoiceDictationService', () => {
   });
 
   it('keeps polling while a chunk is still being transcribed', async () => {
-    // Recording ends when the user clicks Stop, but chunks already uploaded are still in
-    // flight. Stopping the poll there would drop the last part of the standup.
     service.setTarget(target);
     await service.startMeetingCapture();
 

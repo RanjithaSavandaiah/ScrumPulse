@@ -7,30 +7,14 @@ using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Entities;
 
-/// <summary>
-/// EF Core DbContext applying tenant and soft-delete query filters, automatic audit stamping,
-/// and optimistic concurrency support.
-/// </summary>
-public class AppDbContext : DbContext, IAppDbContext
+public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext? tenantContext = null) : DbContext(options), IAppDbContext
 {
-    private readonly ITenantContext? _tenantContext;
+    // Null in tests and at startup.
+    private bool HasTenantContext => tenantContext != null;
 
-    public AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext? tenantContext = null) : base(options)
-    {
-        _tenantContext = tenantContext;
-    }
+    /// <summary>Not null: comparing with null would return the rows that never got a team.</summary>
+    private Guid ActiveTeamId => tenantContext?.CurrentTeamId ?? Guid.Empty;
 
-    // Null in unit tests and background initialisers, where tenant filtering is bypassed.
-    private bool HasTenantContext => _tenantContext != null;
-
-    /// <summary>
-    /// Empty rather than null is what makes the filter fail closed: no row is persisted with an
-    /// empty TeamId, so an anonymous caller matches nothing, whereas a null comparison would
-    /// return every row whose TeamId was never assigned.
-    /// </summary>
-    private Guid ActiveTeamId => _tenantContext?.CurrentTeamId ?? Guid.Empty;
-
-    /// <summary>Audit identity for writes outside a request, such as seeding.</summary>
     private const string SystemAuditIdentity = "system";
 
     public DbSet<Team> Teams => Set<Team>();
@@ -48,6 +32,7 @@ public class AppDbContext : DbContext, IAppDbContext
     public DbSet<TechTalkLog> TechTalkLogs => Set<TechTalkLog>();
     public DbSet<PullRequestReviewLog> PullRequestReviewLogs => Set<PullRequestReviewLog>();
     public DbSet<BoardConnection> BoardConnections => Set<BoardConnection>();
+    public DbSet<MemberSignInCode> MemberSignInCodes => Set<MemberSignInCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -55,24 +40,13 @@ public class AppDbContext : DbContext, IAppDbContext
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
         ApplyGlobalQueryFilters(modelBuilder);
-
-        // --- Concurrency Token Configuration --
-        // SQLite does not natively support [Timestamp]/rowversion, so we skip
-        // concurrency token configuration when using SQLite provider.
-        // For PostgreSQL, the RowVersion is auto configured via [Timestamp] attribute.
+        IndexBySquad(modelBuilder);
     }
 
     /// <summary>
-    /// Soft-delete filter on every entity, tenant filter on all but <see cref="Team"/>.
+    /// Hides deleted rows and rows of other squads. Team has no tenant filter, because joining must find a squad
+    /// you are not in yet.
     /// </summary>
-    /// <remarks>
-    /// Tenancy lives here because it used to depend on every handler remembering a
-    /// <c>Where</c> clause, and the ones that forgot exposed other squads' standups and
-    /// one-to-one feedback. <see cref="Team"/> is exempt: a team row is keyed by its own
-    /// <c>Id</c>, and joining a squad must find a team the caller is not yet scoped to, so
-    /// team access is gated by join code and session token instead. Cross-team rollups opt out
-    /// with <c>IgnoreQueryFilters()</c>.
-    /// </remarks>
     private void ApplyGlobalQueryFilters(ModelBuilder modelBuilder)
     {
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
@@ -84,16 +58,13 @@ public class AppDbContext : DbContext, IAppDbContext
 
             var entity = Expression.Parameter(entityType.ClrType, "entity");
 
-            // entity.IsDeleted == false
             Expression filter = Expression.Equal(
                 Expression.Property(entity, nameof(BaseEntity.IsDeleted)),
                 Expression.Constant(false));
 
             if (entityType.ClrType != typeof(Team))
             {
-                // !this.HasTenantContext || entity.TeamId == this.ActiveTeamId
-                // Property access keeps it dynamic: EF re-evaluates per query rather than
-                // baking in the first request's team.
+                // A property of the context, so EF reads the current squad for each query.
                 var hasTenantContext = Expression.Property(
                     Expression.Constant(this),
                     nameof(HasTenantContext));
@@ -118,10 +89,45 @@ public class AppDbContext : DbContext, IAppDbContext
         }
     }
 
+    /// <summary>Every query filters by squad.</summary>
+    private static void IndexBySquad(ModelBuilder modelBuilder)
+    {
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var isFilteredBySquad = typeof(BaseEntity).IsAssignableFrom(entityType.ClrType) && entityType.ClrType != typeof(Team);
+            if (isFilteredBySquad && !entityType.GetIndexes().Any(index => index.Properties[0].Name == nameof(BaseEntity.TeamId)))
+            {
+                modelBuilder.Entity(entityType.ClrType).HasIndex(nameof(BaseEntity.TeamId));
+            }
+        }
+    }
+
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         StampAuditFields();
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    // Each attempt lets at least one request through, so this many can change one row at once.
+    private const int MaxSaveAttempts = 60;
+
+    public async Task SaveWithRetryAsync<T>(T entity, Action<T> change, CancellationToken cancellationToken = default) where T : BaseEntity
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            change(entity);
+
+            try
+            {
+                await SaveChangesAsync(cancellationToken);
+                return;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < MaxSaveAttempts)
+            {
+                await Task.Delay(Random.Shared.Next(20), cancellationToken);
+                await Entry(entity).ReloadAsync(cancellationToken);
+            }
+        }
     }
 
     public override int SaveChanges()
@@ -133,10 +139,10 @@ public class AppDbContext : DbContext, IAppDbContext
     private void StampAuditFields()
     {
         var now = DateTime.UtcNow;
-        var currentUser = string.IsNullOrWhiteSpace(_tenantContext?.CurrentUser)
+        var currentUser = string.IsNullOrWhiteSpace(tenantContext?.CurrentUser)
             ? SystemAuditIdentity
-            : _tenantContext.CurrentUser;
-        var activeTeamId = _tenantContext?.CurrentTeamId;
+            : tenantContext.CurrentUser;
+        var activeTeamId = tenantContext?.CurrentTeamId;
 
         foreach (var entry in ChangeTracker.Entries<BaseEntity>())
         {
@@ -159,7 +165,7 @@ public class AppDbContext : DbContext, IAppDbContext
         string currentUser,
         Guid? activeTeamId)
     {
-        // Seeded and imported rows carry a historical timestamp the metrics depend on.
+        // Imported rows bring their own date.
         if (entry.Entity.CreatedAtUtc == default)
         {
             entry.Entity.CreatedAtUtc = now;
@@ -174,9 +180,7 @@ public class AppDbContext : DbContext, IAppDbContext
 
         entry.Entity.UpdatedBy ??= entry.Entity.CreatedBy;
 
-        // Ownership comes from the session, never the request body. Overwriting rather than
-        // defaulting stops a caller planting a row in another squad via a posted TeamId.
-        // Team rows are exempt: a team owns itself and its TeamId stays null.
+        // Always the squad of the session, whatever the request says. A team belongs to no squad.
         if (activeTeamId.HasValue && entry.Entity is not Team)
         {
             entry.Entity.TeamId = activeTeamId;
@@ -188,10 +192,7 @@ public class AppDbContext : DbContext, IAppDbContext
         entry.Entity.UpdatedAtUtc = now;
         entry.Entity.UpdatedBy = currentUser;
 
-        // Creation metadata and ownership are immutable after insert. Marking them unmodified
-        // blocks mass assignment: an update cannot rewrite history or move a row between
-        // squads even if something upstream mutated the tracked entity. TeamMember is exempt
-        // because members do get reassigned.
+        // Nobody changes who created a row or which squad it belongs to. Members are the exception, they can move.
         entry.Property(nameof(BaseEntity.CreatedAtUtc)).IsModified = false;
         entry.Property(nameof(BaseEntity.CreatedBy)).IsModified = false;
         if (entry.Entity is not TeamMember)

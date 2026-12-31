@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Store, provideStore } from '@ngrx/store';
 import { RetroComponent } from './retro.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { savesSucceed } from '../../testing/saves-succeed.spec';
 import { appReducers, RetroActions } from '../../core/state';
 import { RetroActionItem, RetroCard } from '../../core/models/scrum.models';
 
@@ -35,6 +36,7 @@ describe('RetroComponent', () => {
       ]
     }).compileComponents();
 
+    savesSucceed();
     fixture = TestBed.createComponent(RetroComponent);
     component = fixture.componentInstance;
     stateService = TestBed.inject(ScrumStateService);
@@ -48,16 +50,16 @@ describe('RetroComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should filter retro cards by category index', () => {
-    const wentWellCards = component.getCardsByCategory(0);
+  it('should filter retro cards by category', () => {
+    const wentWellCards = component.getCardsByCategory('WentWell');
     expect(wentWellCards.length).toBe(1);
     expect(wentWellCards[0].content).toBe('Great team momentum');
 
-    const didntGoWellCards = component.getCardsByCategory(1);
+    const didntGoWellCards = component.getCardsByCategory('DidntGoWell');
     expect(didntGoWellCards.length).toBe(1);
     expect(didntGoWellCards[0].content).toBe('CI pipeline was flaky');
 
-    const ideasCards = component.getCardsByCategory(2);
+    const ideasCards = component.getCardsByCategory('Ideas');
     expect(ideasCards.length).toBe(1);
     expect(ideasCards[0].content).toBe('Adopt mob programming on spikes');
   });
@@ -97,7 +99,7 @@ describe('RetroComponent', () => {
     component.showRetroModal.set(true);
 
     component.onSaveRetroCard({
-      category: 0,
+      category: 'WentWell',
       authorId: 'm1',
       content: 'Refactored state machine',
       isAnonymous: false
@@ -105,7 +107,7 @@ describe('RetroComponent', () => {
 
     expect(stateService.createRetroCard).toHaveBeenCalledWith(jasmine.objectContaining({
       content: 'Refactored state machine',
-      category: 0,
+      category: 'WentWell',
       isAnonymous: false
     }));
     expect(component.showRetroModal()).toBeFalse();
@@ -116,7 +118,7 @@ describe('RetroComponent', () => {
 
     component.onEditCard(mockCards[0]);
     component.onSaveRetroCard({
-      category: 0,
+      category: 'WentWell',
       authorId: 'm1',
       content: 'Updated content',
       isAnonymous: false
@@ -135,39 +137,17 @@ describe('RetroComponent', () => {
     spyOn(stateService, 'updateRetroAction');
     spyOn(stateService, 'deleteRetroAction');
 
-    // Add action modal
     component.onOpenAddAction();
-    expect(component.showActionModal()).toBeTrue();
-    expect(component.editingAction()).toBeNull();
-    expect(component.actionForm.title).toBe('');
-
-    // Save empty action should not trigger create
-    component.actionForm.title = '   ';
-    component.onSaveAction();
-    expect(stateService.createRetroAction).not.toHaveBeenCalled();
-    expect(component.actionValidationError()).toBe('Action item title is mandatory');
-
-    // Valid create
-    component.actionForm.title = 'Review flaky test report';
-    component.onSaveAction();
-    expect(stateService.createRetroAction).toHaveBeenCalledWith(jasmine.objectContaining({
-      title: 'Review flaky test report'
-    }));
+    expect([component.showActionModal(), component.editingAction()]).toEqual([true, null]);
+    component.onSaveAction({ title: 'Review flaky test report', assigneeId: '', dueDate: '', isCompleted: false });
+    expect(stateService.createRetroAction).toHaveBeenCalledWith(jasmine.objectContaining({ title: 'Review flaky test report' }));
     expect(component.showActionModal()).toBeFalse();
 
-    // Edit action
     component.onEditAction(mockActions[0]);
-    expect(component.showActionModal()).toBeTrue();
-    expect(component.editingAction()).toBe(mockActions[0]);
-    expect(component.actionForm.title).toBe('Stabilize flaky E2E runners');
+    expect([component.showActionModal(), component.editingAction()]).toEqual([true, mockActions[0]]);
+    component.onSaveAction({ title: 'Stabilize all test runners', assigneeId: 'm1', dueDate: '', isCompleted: false });
+    expect(stateService.updateRetroAction).toHaveBeenCalledWith('a1', jasmine.objectContaining({ title: 'Stabilize all test runners' }));
 
-    component.actionForm.title = 'Stabilize all test runners';
-    component.onSaveAction();
-    expect(stateService.updateRetroAction).toHaveBeenCalledWith('a1', jasmine.objectContaining({
-      title: 'Stabilize all test runners'
-    }));
-
-    // Delete action
     component.onDeleteAction(mockActions[0]);
     expect(component.actionToDelete()).toBe(mockActions[0]);
     component.onCancelDeleteAction();

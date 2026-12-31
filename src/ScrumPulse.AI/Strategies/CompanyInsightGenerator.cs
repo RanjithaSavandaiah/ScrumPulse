@@ -2,142 +2,50 @@ namespace ScrumPulse.AI.Strategies;
 
 using ScrumPulse.Application.DTOs;
 
-/// <summary>
-/// AI insight generator strategy for enterprise-wide strategic intelligence across squads.
-/// </summary>
 public class CompanyInsightGenerator : IInsightGenerator
 {
-    public string Level => "Company";
+    private const string Title = "All sprints";
 
-    public AiSuggestionResponse Generate(InsightContext ctx)
+        public string Level => "Company";
+
+    public AiSuggestionResponse Generate(InsightContext context)
     {
-        if (ctx.SprintsCount == 0 && ctx.TotalWorkItems == 0)
+        if (context.SprintsCount == 0 && context.TotalWorkItems == 0)
         {
-            var noDataFindings = new List<string>
-            {
-                "[NO DATA TO ANALYZE - Sprints]: 0 completed sprints recorded in the database. Delivery velocity trends and cross-sprint predictability cannot be evaluated yet.",
-                "[NO DATA TO ANALYZE - Work Items]: 0 user stories or tasks tracked. Production defect escape ratios and cycle times are unavailable.",
-                "[NO DATA TO ANALYZE - Collaboration]: Daily standups, blocker resolution SLAs, and retrospective items have not been initialized."
-            };
-
-            var noDataRecs = new List<string>
-            {
-                "Create and activate a sprint in Work Items & Lifecycle to begin capturing agile velocity and commitment data.",
-                "Add user stories and development tasks with story points to establish Say-Do predictability telemetry.",
-                "Record daily standup check-ins and log blockers to generate distributed collaboration intelligence."
-            };
-
             return new AiSuggestionResponse(
-                "Company",
-                "Strategic Delivery Trend Summary",
-                "Enterprise-level analysis for CDL, Scrum Master, and Client leadership (Awaiting telemetry).",
-                noDataFindings,
-                noDataRecs,
-                "No Data (Telemetry Pending)",
-                DateTime.UtcNow
-            );
+                Level,
+                Title,
+                "Shows how the squad is doing once it has sprints and work items.",
+                ["There are no sprints or work items yet."],
+                ["Create a sprint and add the first work items."],
+                IInsightGenerator.NoData,
+                DateTime.UtcNow);
         }
 
-        int totalItems = ctx.TotalWorkItems;
-        int doneItems = ctx.CompletedItems;
-        int totalPoints = ctx.TotalStoryPoints;
-        int escapedBugs = ctx.EscapedDefects;
-        double defectRate = totalItems > 0 ? Math.Round((double)escapedBugs / totalItems * 100, 1) : 0;
+        var defectRate = Percent(context.EscapedDefects, context.TotalWorkItems);
 
-        int totalBlockers = ctx.TotalBlockers;
-        int activeBlockers = ctx.ActiveBlockers;
-        int resolvedBlockers = ctx.ResolvedBlockers;
-        double blockerSla = totalBlockers > 0 ? Math.Round((double)resolvedBlockers / totalBlockers * 100, 1) : 100;
+        List<string> findings =
+        [
+            $"{context.CompletedItems} of {context.TotalWorkItems} work items are done, {context.TotalStoryPoints} story points in total.",
+            context.EscapedDefects == 0
+                ? "No bugs were found in production."
+                : $"{context.EscapedDefects} bugs were found in production, {defectRate}% of all work items.",
+            context.TotalBlockers == 0
+                ? "No blockers were recorded."
+                : $"{context.ResolvedBlockers} of {context.TotalBlockers} blockers are resolved ({Percent(context.ResolvedBlockers, context.TotalBlockers)}%), {context.ActiveBlockers} are open.",
+            $"{context.TotalTechTalks} tech talks and {context.TotalKudos} kudos so far."
+        ];
 
-        var findings = new List<string>();
+        List<string> recommendations = [];
+        if (context.ActiveBlockers > 0) recommendations.Add("Go through the open blockers together, the oldest one first.");
+        if (context.EscapedDefects > 0) recommendations.Add("Look at the last bug from production. Which check would have caught it?");
+        if (context.TotalTechTalks == 0) recommendations.Add("Ask who would like to give a short tech talk.");
+        if (recommendations.Count == 0) recommendations.Add("Nothing stands out. Ask in the next retrospective what the figures don't show.");
 
-        if (totalPoints > 0)
-        {
-            findings.Add($"[STRENGTH - Velocity & Delivery]: Team has delivered {totalPoints} story points across {totalItems} work items ({doneItems} completed).");
-        }
-        else
-        {
-            findings.Add($"[METRICS - Delivery Flow]: {totalItems} work items tracked in backlog with {doneItems} completed.");
-        }
+        var risk = context.ActiveBlockers >= 3 || defectRate > 5 ? "High" : context.ActiveBlockers > 0 || defectRate > 2 ? "Medium" : "Low";
 
-        if (escapedBugs == 0)
-        {
-            findings.Add("[QUALITY - Defect Escape]: Zero escaped defects in production across current delivery telemetry.");
-        }
-        else
-        {
-            findings.Add($"[WARNING - Quality]: Escaped defect rate is {defectRate}% ({escapedBugs} escaped defects across {totalItems} items).");
-        }
-
-        if (totalBlockers > 0)
-        {
-            findings.Add($"[RISK - Blocker SLA]: Blocker resolution compliance is at {blockerSla}% ({resolvedBlockers}/{totalBlockers} resolved). Active blockers: {activeBlockers}.");
-        }
-        else
-        {
-            findings.Add("[STRENGTH - Impediment Pipeline]: Zero active blockers detected. Delivery runway is currently unblocked.");
-        }
-
-        if (ctx.TotalKudos > 0 || ctx.TotalTechTalks > 0)
-        {
-            findings.Add($"[CULTURE - Engineering]: {ctx.TotalTechTalks} tech sharing sessions delivered and {ctx.TotalKudos} peer kudos recognitions awarded.");
-        }
-        else
-        {
-            findings.Add("[CULTURE - Baseline]: Culture and knowledge sharing telemetry initializing - log Tech Talks and Kudos to track collaboration index.");
-        }
-
-        var recs = new List<string>();
-        if (activeBlockers > 0)
-        {
-            recs.Add($"Prioritize resolving the {activeBlockers} active blocker(s) during morning overlap hours to protect sprint commitments.");
-        }
-        else
-        {
-            recs.Add("Maintain proactive daily standup identification of dependencies to keep the blocker runway clear.");
-        }
-
-        if (escapedBugs > 0)
-        {
-            recs.Add("Implement Definition of Ready (DoR) and Definition of Done (DoD) verification gates to eliminate escaped defects.");
-        }
-        else
-        {
-            recs.Add("Continue rigorous code review practices and automated test coverage to preserve zero-defect production delivery.");
-        }
-
-        if (ctx.TotalTechTalks == 0)
-        {
-            recs.Add("Institutionalize 30-min bi-weekly tech sharing sessions to foster knowledge sharing across squads.");
-        }
-        else
-        {
-            recs.Add("Showcase automated Say-Do predictability and quality metrics in upcoming stakeholder reviews.");
-        }
-
-        if (ctx.TotalKudos == 0)
-        {
-            recs.Add("Encourage squad recognition on the Appreciation Wall to build team engagement and retention.");
-        }
-        else
-        {
-            recs.Add("Leverage peer kudos recognitions in quarterly talent appraisals to reinforce high collaboration.");
-        }
-
-        string riskLevel = activeBlockers >= 3 || defectRate > 5.0
-            ? "High (Impediments / Quality Attention Required)"
-            : (activeBlockers > 0 || defectRate > 2.0 ? "Medium (Moderate Blocker Activity)" : "Low (Optimal Delivery Flow)");
-
-        var response = new AiSuggestionResponse(
-            "Company",
-            "Strategic Delivery Trend Summary",
-            "Rule-based rollup of delivery, quality and blocker figures across all recorded sprints.",
-            findings,
-            recs,
-            riskLevel,
-            DateTime.UtcNow
-        );
-
-        return response;
+        return new AiSuggestionResponse(Level, Title, "Calculated from all recorded sprints.", findings, recommendations, risk, DateTime.UtcNow);
     }
+
+    private static double Percent(int part, int total) => total == 0 ? 0 : Math.Round(100.0 * part / total, 1);
 }

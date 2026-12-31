@@ -25,7 +25,6 @@ export const techHubReducer = createReducer(
     techTalks,
     loading: false
   })),
-  on(TechHubActions.loadTechHubFailure, (state, { error }) => ({ ...state, loading: false, error })),
   on(TechHubActions.createTechDebtSuccess, (state, { item }) => ({
     ...state,
     techDebt: [item, ...state.techDebt]

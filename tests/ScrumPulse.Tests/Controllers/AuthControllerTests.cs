@@ -7,8 +7,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using ScrumPulse.Api.Controllers;
-using ScrumPulse.Api.Security;
-using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
@@ -16,16 +14,6 @@ using ScrumPulse.Infrastructure.Persistence;
 using ScrumPulse.Infrastructure.Security;
 using Xunit;
 
-/// <summary>
-/// Covers session issuance and PIN elevation.
-/// </summary>
-/// <remarks>
-/// The suite this replaces asserted only that a correct PIN returned <c>Success = true</c>.
-/// That was the whole of the old contract, and it was the problem: the server told the
-/// browser it had authenticated and then kept no record of it, so every later request had to
-/// be trusted on the client's word. These tests assert what the endpoints now produce - a
-/// signed cookie the server can verify - and that the two secrets cannot be bypassed.
-/// </remarks>
 public class AuthControllerTests
 {
     private const string CorrectPin = "4821";
@@ -68,7 +56,7 @@ public class AuthControllerTests
         var controller = new AuthController(
             dbContext,
             new JwtSessionTokenIssuer(signingKey),
-            configuration,
+            TestMediator.Pin(configuredPin),
             NullLogger<AuthController>.Instance)
         {
             ControllerContext = new ControllerContext
@@ -133,12 +121,12 @@ public class AuthControllerTests
     }
 
     [Fact]
-    public void VerifyPin_WithCorrectPin_ElevatesExistingSession()
+    public async Task VerifyPin_WithCorrectPin_ElevatesExistingSession()
     {
-        var teamId = Guid.NewGuid();
-        var (controller, _, _) = CreateController(caller: CreateSession(teamId, RoleType.Developer));
+        var (controller, _, teamId) = CreateController();
+        controller.ControllerContext.HttpContext.User = CreateSession(teamId, RoleType.Developer);
 
-        var result = controller.VerifyPin(new VerifyPinRequest(CorrectPin));
+        var result = await controller.VerifyPin(new VerifyPinRequest(CorrectPin));
 
         var response = Assert.IsType<SessionStateResponse>(Assert.IsType<OkObjectResult>(result.Result).Value);
         Assert.Equal(nameof(RoleType.ScrumMaster), response.Role);
@@ -149,52 +137,88 @@ public class AuthControllerTests
     }
 
     [Fact]
-    public void VerifyPin_WithoutAnExistingSession_IsRejected()
+    public async Task VerifyPin_WithoutAnExistingSession_IsRejected()
     {
-        // The PIN alone must not be a way into a squad. Without membership there is no team
-        // to elevate within, so knowing the PIN gains nothing.
         var (controller, _, _) = CreateController();
 
-        var result = controller.VerifyPin(new VerifyPinRequest(CorrectPin));
+        var result = await controller.VerifyPin(new VerifyPinRequest(CorrectPin));
 
         Assert.IsType<UnauthorizedObjectResult>(result.Result);
         Assert.False(HasSessionCookie(controller));
     }
 
     [Fact]
-    public void VerifyPin_WithIncorrectPin_DoesNotElevate()
+    public async Task VerifyPin_WithIncorrectPin_DoesNotElevate()
     {
-        var (controller, _, _) = CreateController(caller: CreateSession(Guid.NewGuid(), RoleType.Developer));
+        var (controller, _, teamId) = CreateController();
+        controller.ControllerContext.HttpContext.User = CreateSession(teamId, RoleType.Developer);
 
-        var result = controller.VerifyPin(new VerifyPinRequest("0000"));
+        var result = await controller.VerifyPin(new VerifyPinRequest("0000"));
 
         Assert.IsType<UnauthorizedObjectResult>(result.Result);
         Assert.False(HasSessionCookie(controller));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void VerifyPin_WithBlankPin_ReturnsValidationProblem(string? pin)
+    [Fact]
+    public async Task VerifyPin_ForASquadThatIsGone_IsRejected()
     {
         var (controller, _, _) = CreateController(caller: CreateSession(Guid.NewGuid(), RoleType.Developer));
-        controller.ModelState.AddModelError(nameof(VerifyPinRequest.Pin), "Enter the Scrum Master PIN.");
 
-        var result = controller.VerifyPin(new VerifyPinRequest(pin));
-
-        Assert.IsType<ObjectResult>(result.Result);
+        Assert.IsType<UnauthorizedResult>((await controller.VerifyPin(new VerifyPinRequest(CorrectPin))).Result);
+        Assert.False(HasSessionCookie(controller));
     }
 
     [Fact]
-    public void VerifyPin_WhenPinNotConfigured_RefusesRatherThanAllowing()
+    public async Task VerifyPin_AfterTenWrongAttempts_RefusesEvenTheRightPinUntilTheLockEnds()
+    {
+        var (controller, dbContext, teamId) = CreateController();
+        controller.ControllerContext.HttpContext.User = CreateSession(teamId, RoleType.Developer);
+        for (var attempt = 0; attempt < 10; attempt++) await controller.VerifyPin(new VerifyPinRequest("0000"));
+
+        var refused = Assert.IsType<ObjectResult>((await controller.VerifyPin(new VerifyPinRequest(CorrectPin))).Result);
+        Assert.Equal(StatusCodes.Status429TooManyRequests, refused.StatusCode);
+        Assert.Contains("15 minutes", Assert.IsType<ProblemDetails>(refused.Value).Detail);
+        Assert.False(HasSessionCookie(controller));
+
+        var team = await dbContext.Teams.SingleAsync();
+        team.PinLockedUntilUtc = DateTime.UtcNow.AddSeconds(-1);
+        await dbContext.SaveChangesAsync();
+        Assert.IsType<OkObjectResult>((await controller.VerifyPin(new VerifyPinRequest(CorrectPin))).Result);
+        Assert.Equal((0, null), (team.FailedPinAttempts, team.PinLockedUntilUtc));
+    }
+
+    [Fact]
+    public void PinLock_LastsAnHourFromTheSecondTime()
+    {
+        var team = new Team();
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        for (var attempt = 0; attempt < 10; attempt++) Assert.True(team.TryStartPinAttempt(now));
+        Assert.False(team.TryStartPinAttempt(now.AddMinutes(14)));
+
+        Assert.True(team.TryStartPinAttempt(now.AddMinutes(16)));
+
+        Assert.Equal(now.AddMinutes(76), team.PinLockedUntilUtc);
+    }
+
+    [Fact]
+    public async Task PersonalSignIn_NeedsASquadSessionFirst()
+    {
+        var (controller, _, _) = CreateController();
+
+        Assert.IsType<UnauthorizedObjectResult>((await controller.SignInMember(new MemberSignInRequest("ABCD-1234"))).Result);
+        Assert.IsType<NoContentResult>(controller.SignOutMember());
+        Assert.False(HasSessionCookie(controller));
+    }
+
+    [Fact]
+    public async Task VerifyPin_WhenPinNotConfigured_RefusesRatherThanAllowing()
     {
         // A deployment that forgot to set SM_PIN must deny elevation, not grant it.
         var (controller, _, _) = CreateController(
             configuredPin: null,
             caller: CreateSession(Guid.NewGuid(), RoleType.Developer));
 
-        var result = controller.VerifyPin(new VerifyPinRequest("anything"));
+        var result = await controller.VerifyPin(new VerifyPinRequest("anything"));
 
         Assert.IsType<UnauthorizedObjectResult>(result.Result);
     }
@@ -236,8 +260,6 @@ public class AuthControllerTests
         var cookie = Assert.Single(controller.Response.Headers.SetCookie.ToArray());
         Assert.NotNull(cookie);
 
-        // HttpOnly keeps an XSS bug from exfiltrating a Scrum Master session; SameSite=Strict
-        // is what removes the CSRF exposure on the mutating endpoints.
         Assert.Contains("httponly", cookie, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("samesite=strict", cookie, StringComparison.OrdinalIgnoreCase);
     }

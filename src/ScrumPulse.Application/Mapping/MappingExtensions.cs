@@ -5,32 +5,52 @@ using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using System.Text.Json;
 
-/// <summary>
-/// Centralized, zero allocation extension methods for entity to DTO mapping.
-/// Eliminates 40+ duplicate inline mapping blocks across handlers and controllers.
-/// </summary>
 public static class MappingExtensions
 {
-    public static WorkItemDto ToDto(this WorkItem item) => new(
-        item.Id, item.Key, item.Title, item.Description,
-        item.Type, item.Status, item.Priority, item.StoryPoints,
-        item.AssigneeId, item.Assignee?.Name, item.SprintId,
-        item.PrNumber, item.PrUrl, item.PrBranch, item.TargetBranch,
-        item.PrReviewerId, item.PrReviewer?.Name,
-        item.CreatedAtUtc, item.PickedUpAtUtc, item.PrCreatedAtUtc,
-        item.PrApprovedAtUtc, item.PrMergedAtUtc, item.QaStartedAtUtc,
-        item.CompletedAtUtc,
-        item.DorAcceptanceCriteriaDefined, item.DorDependenciesIdentified,
-        item.DorWireframeAvailable, item.DodUnitTestsPassed,
-        item.DodPeerReviewCompleted, item.DodMergedToMaster,
-        item.DodStagingVerified, item.IsEscapedDefect, item.DefectRootCause,
-        item.PickupLatencyHours, item.DevCycleTimeHours,
-        item.PrReviewLatencyHours, item.PrMergeLatencyHours,
-        item.QaTestingLatencyHours, item.TotalCycleTimeHours,
-        item.EstimatedHours,
-        item.DaysInCurrentStatus,
-        GetQualityGateResults(item)
-    );
+    extension(WorkItem item)
+    {
+        public WorkItemDto ToDto() => new(
+            item.Id, item.Key, item.Title, item.Description,
+            item.Type, item.Status, item.Priority, item.StoryPoints,
+            item.AssigneeId, item.Assignee?.Name, item.SprintId,
+            item.PrNumber, item.PrUrl, item.PrBranch, item.TargetBranch,
+            item.PrReviewerId, item.PrReviewer?.Name,
+            item.CreatedAtUtc, item.PickedUpAtUtc, item.PrCreatedAtUtc,
+            item.PrApprovedAtUtc, item.PrMergedAtUtc, item.QaStartedAtUtc,
+            item.CompletedAtUtc,
+            item.DorAcceptanceCriteriaDefined, item.DorDependenciesIdentified,
+            item.DorWireframeAvailable, item.DodUnitTestsPassed,
+            item.DodPeerReviewCompleted, item.DodMergedToMaster,
+            item.DodStagingVerified, item.IsEscapedDefect, item.DefectRootCause,
+            item.PickupLatencyHours, item.DevCycleTimeHours,
+            item.PrReviewLatencyHours, item.PrMergeLatencyHours,
+            item.QaTestingLatencyHours, item.TotalCycleTimeHours,
+            item.EstimatedHours,
+            item.DaysInCurrentStatus,
+            item.QualityGateResults,
+            item.ParentKey,
+            item.BoardState,
+            item.ExternalUrl
+        );
+
+        public Dictionary<string, bool> QualityGateResults
+        {
+            get
+            {
+                var results = Read<Dictionary<string, bool>>(item.QualityGateResultsJson) ?? [];
+
+                results.TryAdd("dor-ac", item.DorAcceptanceCriteriaDefined);
+                results.TryAdd("dor-dep", item.DorDependenciesIdentified);
+                results.TryAdd("dor-wireframe", item.DorWireframeAvailable);
+                results.TryAdd("dod-tests", item.DodUnitTestsPassed);
+                results.TryAdd("dod-review", item.DodPeerReviewCompleted);
+                results.TryAdd("dod-master", item.DodMergedToMaster);
+                results.TryAdd("dod-staging", item.DodStagingVerified);
+
+                return results;
+            }
+        }
+    }
 
     public static IEnumerable<WorkItemDto> ToDtos(this IEnumerable<WorkItem> items) =>
         items.Select(item => item.ToDto());
@@ -92,7 +112,8 @@ public static class MappingExtensions
         feedbacks.Select(feedback => feedback.ToDto());
 
     public static RetroCardDto ToDto(this RetroCard card) => new(
-        card.Id, card.SprintId, card.Category, card.Content, card.AuthorId,
+        card.Id, card.SprintId, card.Category, card.Content,
+        card.IsAnonymous ? null : card.AuthorId,
         card.IsAnonymous ? "Anonymous" : card.Author?.Name,
         card.IsAnonymous, card.UpvotesCount,
         JsonSerializer.Deserialize<List<Guid>>(card.UpvoterMemberIdsJson) ?? []
@@ -153,91 +174,58 @@ public static class MappingExtensions
     public static IEnumerable<TechTalkLogDto> ToDtos(this IEnumerable<TechTalkLog> logs) =>
         logs.Select(log => log.ToDto());
 
-    public static TeamDto ToDto(this Team team) => new(
-        team.Id, team.Name, team.Slug, team.Description,
-        team.JoinCode, team.IsActive, team.CreatedAtUtc,
-        GetTeamDorCriteria(team),
-        GetTeamDodCriteria(team)
-    );
+    extension(Team team)
+    {
+        public TeamDto ToDto() => new(
+            team.Id, team.Name, team.Slug, team.Description,
+            team.JoinCode, team.IsActive, team.CreatedAtUtc,
+            team.DorCriteria,
+            team.DodCriteria
+        );
+
+        /// <summary>The squad's own list, or the default.</summary>
+        public List<QualityGateCriterionDto> DorCriteria =>
+            Read<List<QualityGateCriterionDto>>(team.DorChecklistJson) is { Count: > 0 } own ? own : DefaultDorCriteria;
+
+        /// <summary>The squad's own list, or the default.</summary>
+        public List<QualityGateCriterionDto> DodCriteria =>
+            Read<List<QualityGateCriterionDto>>(team.DodChecklistJson) is { Count: > 0 } own ? own : DefaultDodCriteria;
+    }
 
     public static IEnumerable<TeamDto> ToDtos(this IEnumerable<Team> teams) =>
         teams.Select(team => team.ToDto());
 
     public static readonly List<QualityGateCriterionDto> DefaultDorCriteria =
     [
-        new("dor-ac", "Acceptance Criteria clearly defined", "Clear Given/When/Then acceptance criteria verified by Product Owner", true),
-        new("dor-dep", "Cross-team dependencies identified", "External blockers and upstream API dependencies resolved", true),
-        new("dor-wireframe", "Wireframe / Architecture diagram attached", "Visual designs, API contracts, or architecture schematics attached", false),
-        new("dor-points", "Story points & estimations sized", "Team consensus reached on Fibonacci story point estimation", true)
+        new("dor-ac", "Acceptance criteria are clear", "The Product Owner has checked them", true),
+        new("dor-dep", "Dependencies are known", "Nothing we need from others is missing", true),
+        new("dor-wireframe", "Design is attached", "A wireframe, API or diagram, if it needs one", false),
+        new("dor-points", "Story is estimated", "The team agrees on the points", true)
     ];
 
     public static readonly List<QualityGateCriterionDto> DefaultDodCriteria =
     [
-        new("dod-tests", "Automated unit & integration tests passing", "Target code coverage achieved and regression suite green in CI", true),
-        new("dod-review", "Peer code review completed & approved", "At least one senior peer review approval with resolved comments", true),
-        new("dod-master", "Merged to master branch", "Clean PR merge to target deployment branch without merge conflicts", true),
-        new("dod-staging", "QA tested & verified on Staging", "Exploratory QA and staging verification signed off", true),
-        new("dod-docs", "Documentation & release notes updated", "Confluence, README, or API swagger schema updated", false)
+        new("dod-tests", "Tests pass", "In CI, including new tests", true),
+        new("dod-review", "Code is reviewed", "By at least one person, comments are resolved", true),
+        new("dod-master", "Merged", "Into the branch that is deployed", true),
+        new("dod-staging", "Tested on staging", "By somebody other than the developer", true),
+        new("dod-docs", "Documentation is updated", "If something changed for others", false)
     ];
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
-    public static List<QualityGateCriterionDto> GetTeamDorCriteria(Team team)
+    /// <summary>Null when there is nothing or it cannot be read.</summary>
+    private static T? Read<T>(string? json) where T : class
     {
-        if (string.IsNullOrWhiteSpace(team.DorChecklistJson)) return DefaultDorCriteria;
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
         try
         {
-            var parsed = JsonSerializer.Deserialize<List<QualityGateCriterionDto>>(team.DorChecklistJson, JsonOpts);
-            return parsed != null && parsed.Count > 0 ? parsed : DefaultDorCriteria;
+            return JsonSerializer.Deserialize<T>(json, JsonOpts);
         }
-        catch
+        catch (JsonException)
         {
-            return DefaultDorCriteria;
+            return null;
         }
-    }
-
-    public static List<QualityGateCriterionDto> GetTeamDodCriteria(Team team)
-    {
-        if (string.IsNullOrWhiteSpace(team.DodChecklistJson)) return DefaultDodCriteria;
-        try
-        {
-            var parsed = JsonSerializer.Deserialize<List<QualityGateCriterionDto>>(team.DodChecklistJson, JsonOpts);
-            return parsed != null && parsed.Count > 0 ? parsed : DefaultDodCriteria;
-        }
-        catch
-        {
-            return DefaultDodCriteria;
-        }
-    }
-
-    public static Dictionary<string, bool> GetQualityGateResults(WorkItem item)
-    {
-        Dictionary<string, bool> results;
-        if (!string.IsNullOrWhiteSpace(item.QualityGateResultsJson))
-        {
-            try
-            {
-                results = JsonSerializer.Deserialize<Dictionary<string, bool>>(item.QualityGateResultsJson) ?? [];
-            }
-            catch
-            {
-                results = [];
-            }
-        }
-        else
-        {
-            results = [];
-        }
-
-        // Ensure baseline legacy criteria are synced
-        results.TryAdd("dor-ac", item.DorAcceptanceCriteriaDefined);
-        results.TryAdd("dor-dep", item.DorDependenciesIdentified);
-        results.TryAdd("dor-wireframe", item.DorWireframeAvailable);
-        results.TryAdd("dod-tests", item.DodUnitTestsPassed);
-        results.TryAdd("dod-review", item.DodPeerReviewCompleted);
-        results.TryAdd("dod-master", item.DodMergedToMaster);
-        results.TryAdd("dod-staging", item.DodStagingVerified);
-
-        return results;
     }
 }

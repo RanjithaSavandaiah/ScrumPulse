@@ -1,13 +1,5 @@
-import { expect, test } from '@playwright/test';
-
-/**
- * Covers the board connection screen and the boundary protecting it.
- *
- * Split deliberately: the form behaviour is asserted through a page, because a user is who it
- * is for, while the authorisation rule is asserted through `request`, because an attacker is
- * not using the form. Checking the rule by looking for a hidden button would only prove the UI
- * hides it, which is a courtesy rather than a control.
- */
+import { expect, test } from './test';
+import { DEMO_JOIN_CODE } from './demo-squad';
 
 const PAGE_URL = '/app/board-connection';
 
@@ -26,9 +18,14 @@ test.describe('Board connection configuration', () => {
     await expect(page.locator('[data-testid="save-connection"]')).toBeVisible();
   });
 
+  test('a plain member is told that the Scrum Master role is needed', async ({ page }) => {
+    await page.request.post('/api/auth/join', { data: { joinCode: DEMO_JOIN_CODE, displayName: 'Member' } });
+    await page.reload();
+
+    await expect(page.locator('[data-testid="error-banner"]')).toContainText('Scrum Master role required');
+  });
+
   test('mandatory fields are marked before anything is submitted', async ({ page }) => {
-    // The point of the asterisk: a user should know what is required while filling the form
-    // in, not after a failed save has thrown them back to the top.
     const organizationUrl = page.locator('[data-testid="organization-url"]');
     await expect(organizationUrl).toHaveAttribute('required', '');
 
@@ -36,8 +33,7 @@ test.describe('Board connection configuration', () => {
 
     await expect(page.getByText('Fields marked with an asterisk are required.')).toBeVisible();
 
-    // The asterisk itself is a ::after on the label, so its presence is asserted through the
-    // computed style rather than through the label's text.
+    // The asterisk is a ::after on the label, so it only shows in the computed style.
     const marker = await page
       .locator('label[for="organizationUrl"]')
       .evaluate((label) => getComputedStyle(label, '::after').content);
@@ -66,8 +62,6 @@ test.describe('Board connection configuration', () => {
     await expect(token).toHaveAttribute('type', 'password');
     await expect(token).toHaveAttribute('autocomplete', 'off');
 
-    // The API returns no credential in any form, so there is nothing for the field to be
-    // populated from, however the squad is configured.
     await expect(token).toHaveValue('');
   });
 
@@ -92,8 +86,6 @@ test.describe('Board connection configuration', () => {
     expect(box).not.toBeNull();
     expect(box!.width).toBeLessThanOrEqual(390);
 
-    // Nothing may push the layout wider than the viewport: a horizontally scrolling form is
-    // how a phone user loses the right-hand edge of every field.
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth
     );
@@ -111,11 +103,6 @@ test.describe('Board connection configuration', () => {
 });
 
 test.describe('Board connection API boundary', () => {
-  /**
-   * The credential these endpoints accept can read a client's whole backlog, and the content
-   * policy they set decides how much of that client's text is stored here. Neither is a
-   * decision a squad member gets to make on everyone's behalf.
-   */
   const ENDPOINTS = [
     { method: 'get' as const, url: '/api/board-connections' },
     { method: 'post' as const, url: '/api/board-connections/test' },

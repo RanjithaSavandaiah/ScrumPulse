@@ -1,10 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormField, form } from '@angular/forms/signals';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { NotificationService } from '../../core/services/notification.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { LeaveActions } from '../../core/state';
 import { IconComponent } from '../../core/components/icon/icon.component';
-import { TeamLeave, TeamMember } from '../../core/models/scrum.models';
+import { LeaveRequest } from '../../core/models/requests';
+import { TeamLeave } from '../../core/models/scrum.models';
 import { BookLeaveModalComponent } from './components/book-leave-modal/book-leave-modal.component';
 
 import { ConfirmModalComponent } from '../../core/components/confirm-modal/confirm-modal.component';
@@ -14,38 +16,50 @@ import { DEFAULT_DAILY_WORKING_HOURS } from '../../core/constants/scrum.constant
 
 @Component({
   selector: 'app-capacity',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BookLeaveModalComponent, ConfirmModalComponent, ...CORE_PIPES],
+  imports: [FormField, IconComponent, BookLeaveModalComponent, ConfirmModalComponent, ...CORE_PIPES, DatePipe],
   templateUrl: './capacity.component.html',
   styleUrl: './capacity.component.css'
 })
 export class CapacityComponent {
   state = inject(ScrumStateService);
-  notification = inject(NotificationService);
+  private readonly saves = inject(DialogSaves);
 
-  showLeaveModal = signal(false);
-  selectedEditLeave = signal<TeamLeave | null>(null);
-  leaveToDelete = signal<TeamLeave | null>(null);
+  readonly showLeaveModal = signal(false);
+  readonly selectedEditLeave = signal<TeamLeave | null>(null);
+  readonly leaveToDelete = signal<TeamLeave | null>(null);
+
+  constructor() {
+    // Reads the leave too, so the summary follows changes.
+    effect(() => {
+      const sprintId = this.state.activeSprint()?.id;
+      this.state.leaves();
+      untracked(() => this.state.loadSprintCapacity(sprintId));
+    });
+  }
 
   Math = Math;
   get sprintDailyHours(): number {
     return this.state.activeSprint()?.dailyWorkingHours || DEFAULT_DAILY_WORKING_HOURS;
   }
 
-  // Dynamic Calendar Years & Months (Jan to Dec calendar year standard)
   currentYear = new Date().getFullYear();
-  selectedPeriod = signal<string>('YEAR_' + this.currentYear);
-  customStartDate = signal<string>('');
-  customEndDate = signal<string>('');
-  selectedMemberId = signal<string>('ALL');
+  readonly selectedPeriod = signal<string>('YEAR_' + this.currentYear);
+  readonly customStartDate = signal<string>('');
+  readonly customEndDate = signal<string>('');
+  readonly selectedMemberId = signal<string>('ALL');
+
+  readonly periodField = form(this.selectedPeriod);
+  readonly startField = form(this.customStartDate);
+  readonly endField = form(this.customEndDate);
+  readonly memberField = form(this.selectedMemberId);
 
   currentYearMonths: SelectOption<string>[] = generateCalendarYearMonths(this.currentYear);
   nextYearMonths: SelectOption<string>[] = generateCalendarYearMonths(this.currentYear + 1);
   previousYearMonths: SelectOption<string>[] = generateCalendarYearMonths(this.currentYear - 1);
 
-  onPeriodChange(val: string): void {
-    this.selectedPeriod.set(val);
-    if (val === 'CUSTOM') {
+  onPeriodChange(value: string): void {
+    this.selectedPeriod.set(value);
+    if (value === 'CUSTOM') {
       if (!this.customStartDate() && !this.customEndDate()) {
         const now = new Date();
         const year = now.getFullYear();
@@ -57,12 +71,13 @@ export class CapacityComponent {
     }
   }
 
+  /** reset() also clears the inputs. With set(), an input that has just appeared writes its old date back. */
   clearCustomDates(): void {
-    this.customStartDate.set('');
-    this.customEndDate.set('');
+    this.startField().reset('');
+    this.endField().reset('');
   }
 
-  filteredLeaves = computed(() => {
+  readonly filteredLeaves = computed(() => {
     let list = this.state.leaves();
     const current = this.state.currentTeam();
     if (current && this.state.squadMembers().length > 0) {
@@ -98,12 +113,12 @@ export class CapacityComponent {
     this.showLeaveModal.set(true);
   }
 
-  onSaveLeave(leaveData: { teamMemberId: string; startDate: string; endDate: string; leaveSlot?: string; reason: string; leaveType: string }): void {
+  onSaveLeave(leaveData: LeaveRequest): void {
     const editItem = this.selectedEditLeave();
     const cleanStartDate = leaveData.startDate;
     const cleanEndDate = leaveData.endDate < leaveData.startDate ? leaveData.startDate : leaveData.endDate;
 
-    const payload = {
+    const payload: LeaveRequest = {
       teamMemberId: leaveData.teamMemberId,
       startDate: new Date(cleanStartDate).toISOString(),
       endDate: new Date(cleanEndDate).toISOString(),
@@ -114,17 +129,14 @@ export class CapacityComponent {
       createdBy: this.state.currentRole()
     };
 
-    const member = this.state.squadMembers().find(m => m.id === payload.teamMemberId);
-    const memberName = member ? member.name : 'Team member';
-
     if (editItem) {
-      this.state.updateLeave(editItem.id, payload as any);
-      this.notification.showSuccess('Leave Updated', `${payload.leaveType} for ${memberName} updated successfully.`, 'palmtree');
+      this.saves.closeWhenSaved(LeaveActions.updateLeaveSuccess, () => this.state.updateLeave(editItem.id, payload), () => this.closeLeaveModal());
     } else {
-      this.state.submitLeave(payload as any);
-      this.notification.showSuccess('Leave Booked', `${payload.leaveType} for ${memberName} added successfully.`, 'palmtree');
+      this.saves.closeWhenSaved(LeaveActions.submitLeaveSuccess, () => this.state.submitLeave(payload), () => this.closeLeaveModal());
     }
+  }
 
+  closeLeaveModal(): void {
     this.showLeaveModal.set(false);
     this.selectedEditLeave.set(null);
   }
@@ -138,7 +150,6 @@ export class CapacityComponent {
       this.leaveToDelete.set(leave);
     } else {
       this.state.deleteLeave(id);
-      this.notification.showSuccess('Leave Cancelled', 'Leave booking removed.', 'trash-2');
       this.showLeaveModal.set(false);
       this.selectedEditLeave.set(null);
     }
@@ -148,7 +159,6 @@ export class CapacityComponent {
     const target = this.leaveToDelete();
     if (target) {
       this.state.deleteLeave(target.id);
-      this.notification.showSuccess('Leave Cancelled', 'Leave booking removed.', 'trash-2');
       this.leaveToDelete.set(null);
     }
   }

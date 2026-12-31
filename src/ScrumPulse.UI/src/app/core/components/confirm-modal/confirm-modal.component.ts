@@ -1,5 +1,5 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, input, output } from '@angular/core';
+
 import { IconComponent, IconName } from '../icon/icon.component';
 
 export interface ConfirmMemberPreview {
@@ -11,23 +11,22 @@ export interface ConfirmMemberPreview {
 
 @Component({
   selector: 'app-confirm-modal',
-  standalone: true,
-  imports: [CommonModule, IconComponent],
+  imports: [IconComponent],
   templateUrl: './confirm-modal.component.html',
   styleUrl: './confirm-modal.component.css'
 })
 export class ConfirmModalComponent {
-  @Input() title: string = 'Confirm Action';
-  @Input() message: string = 'Are you sure you want to proceed?';
-  @Input() subMessage?: string;
-  @Input() confirmText: string = 'Confirm';
-  @Input() cancelText: string = 'Cancel';
-  @Input() confirmVariant: 'danger' | 'warning' | 'primary' = 'danger';
-  @Input() icon: IconName = 'trash-2';
-  @Input() memberPreview?: ConfirmMemberPreview;
+  readonly title = input<string>('Confirm Action');
+  readonly message = input<string>('Are you sure you want to proceed?');
+  readonly subMessage = input<string>();
+  readonly confirmText = input<string>('Confirm');
+  readonly cancelText = input<string>('Cancel');
+  readonly confirmVariant = input<'danger' | 'warning' | 'primary'>('danger');
+  readonly icon = input<IconName>('trash-2');
+  readonly memberPreview = input<ConfirmMemberPreview>();
 
-  @Output() confirm = new EventEmitter<void>();
-  @Output() cancel = new EventEmitter<void>();
+  readonly confirm = output<void>();
+  readonly cancel = output<void>();
 
   onConfirm(): void {
     this.confirm.emit();

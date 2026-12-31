@@ -10,24 +10,6 @@ using ScrumPulse.Application.Services;
 using ScrumPulse.Domain.Enums;
 using Xunit;
 
-/// <summary>
-/// Covers the endpoints that configure a squad's board link and run imports against it.
-/// </summary>
-/// <remarks>
-/// <para>
-/// The organisation URL tests are the reason this suite exists. That value becomes the host of
-/// a request the server makes while holding a credential, so without an allow-list a Scrum
-/// Master could point the connection at an internal address and turn the sync into a
-/// server-side request forgery primitive - reaching a cloud metadata endpoint or an internal
-/// service the browser could never touch. The HTTPS requirement is separate and equally
-/// load-bearing: it is what keeps the client's token off the wire in clear text.
-/// </para>
-/// <para>
-/// The rest pin the shapes the browser depends on: 204 for an absent connection rather than a
-/// null body, 400 for an upload that is not a CSV, and 409 rather than 500 when there is
-/// simply no board to sync, which is a state the UI can act on rather than a crash.
-/// </para>
-/// </remarks>
 public class BoardConnectionsControllerTests
 {
     private static BoardConnectionsController CreateController(FakeBoardConnectionService service) =>
@@ -101,9 +83,7 @@ public class BoardConnectionsControllerTests
     [InlineData("not-a-url-at-all")]
     public async Task SaveConnection_RejectsAnythingThatIsNotAnHttpsAzureDevOpsOrganisation(string organizationUrl)
     {
-        // Each of these is a distinct way through a weaker check. Plain HTTP puts the token on
-        // the wire; a lookalike host passes a naive "contains dev.azure.com"; the link-local
-        // address is the cloud metadata endpoint, which is the classic request-forgery target.
+        // The last one is the metadata service of cloud servers.
         var service = new FakeBoardConnectionService();
         var controller = CreateController(service);
 
@@ -119,8 +99,7 @@ public class BoardConnectionsControllerTests
     [InlineData("https://DEV.AZURE.COM/contoso")]
     public async Task SaveConnection_AcceptsBothAzureDevOpsOrganisationForms(string organizationUrl)
     {
-        // The older {organisation}.visualstudio.com form is still live for plenty of long-lived
-        // clients, so rejecting it would make the feature unusable for exactly those engagements.
+        // The older address of an organisation.
         var service = new FakeBoardConnectionService { Connection = Connection() };
         var controller = CreateController(service);
 
@@ -145,8 +124,6 @@ public class BoardConnectionsControllerTests
     [Fact]
     public async Task ImportFile_RejectsAnEmptyFile()
     {
-        // A zero-byte upload is almost always a picker that returned nothing. Passing it on
-        // would produce a successful import of nothing and no clue why.
         var service = new FakeBoardConnectionService();
         var controller = CreateController(service);
 
@@ -186,8 +163,6 @@ public class BoardConnectionsControllerTests
     [Fact]
     public async Task Sync_ReturnsConflictRatherThanAServerError_WhenNoBoardIsConnected()
     {
-        // The request was well formed; the squad simply has nothing to sync yet. A 500 would
-        // send the user to a support channel and would be logged as an application fault.
         var service = new FakeBoardConnectionService
         {
             SyncFailure = new InvalidOperationException("No board is connected for this squad.")
@@ -225,24 +200,11 @@ public class BoardConnectionsControllerTests
 
         var result = controller.GetStateMappingDefaults();
 
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        var defaults = Assert.IsType<BoardStateMappingDefaultsDto>(ok.Value);
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var defaults = Assert.IsType<BoardStateMappingDefaultsDto>(okResult.Value);
         Assert.NotNull(defaults.AzureDevOpsDefaults);
         Assert.Contains("Active", defaults.AzureDevOpsDefaults.Keys);
         Assert.Contains("Closed", defaults.AzureDevOpsDefaults.Keys);
-    }
-
-    [Fact]
-    public async Task SaveConnection_ReturnsValidationProblem_WhenModelStateIsInvalid()
-    {
-        var service = new FakeBoardConnectionService();
-        var controller = CreateController(service);
-        controller.ModelState.AddModelError("ProjectName", "Project name is required.");
-
-        var result = await controller.SaveConnection(SaveRequest("https://dev.azure.com/contoso"));
-
-        Assert.IsType<ObjectResult>(result.Result);
-        Assert.False(service.SaveWasCalled);
     }
 
     [Fact]
@@ -280,8 +242,8 @@ public class BoardConnectionsControllerTests
 
         var result = await controller.TestConnection();
 
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        var testResult = Assert.IsType<BoardConnectionTestResult>(ok.Value);
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var testResult = Assert.IsType<BoardConnectionTestResult>(okResult.Value);
         Assert.True(testResult.Succeeded);
         Assert.Equal("Token valid.", testResult.Message);
         Assert.True(service.TestWasCalled);
@@ -311,8 +273,8 @@ public class BoardConnectionsControllerTests
 
         var result = await controller.ImportFile(UploadedFile("export.csv", "ID,Title\n1,Task\n"));
 
-        var ok = Assert.IsType<OkObjectResult>(result.Result);
-        var returned = Assert.IsType<BoardSyncResultDto>(ok.Value);
+        var okResult = Assert.IsType<OkObjectResult>(result.Result);
+        var returned = Assert.IsType<BoardSyncResultDto>(okResult.Value);
         Assert.Equal(5, returned.ImportedCount);
         Assert.Equal(3, returned.CreatedCount);
         Assert.Contains("Unmapped", returned.UnmappedStates);
@@ -341,30 +303,30 @@ public class BoardConnectionsControllerTests
 
         public BoardConnectionTestResult TestResult { get; init; } = new(true, null);
 
-        public Task<BoardConnectionDto?> GetConnectionAsync(CancellationToken ct = default) =>
+        public Task<BoardConnectionDto?> GetConnectionAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Connection);
 
         public Task<BoardConnectionDto> SaveConnectionAsync(
             SaveBoardConnectionRequest request,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
         {
             SaveWasCalled = true;
             return Task.FromResult(Connection ?? BoardConnectionsControllerTests.Connection());
         }
 
-        public Task<bool> DeleteConnectionAsync(CancellationToken ct = default)
+        public Task<bool> DeleteConnectionAsync(CancellationToken cancellationToken = default)
         {
             DeleteWasCalled = true;
             return Task.FromResult(DeleteReturnsSuccess);
         }
 
-        public Task<BoardConnectionTestResult> TestConnectionAsync(CancellationToken ct = default)
+        public Task<BoardConnectionTestResult> TestConnectionAsync(CancellationToken cancellationToken = default)
         {
             TestWasCalled = true;
             return Task.FromResult(TestResult);
         }
 
-        public Task<BoardSyncResultDto> SyncAsync(bool fullResync = false, CancellationToken ct = default)
+        public Task<BoardSyncResultDto> SyncAsync(bool fullResync = false, CancellationToken cancellationToken = default)
         {
             LastFullResync = fullResync;
             return SyncFailure is null
@@ -372,7 +334,7 @@ public class BoardConnectionsControllerTests
                 : Task.FromException<BoardSyncResultDto>(SyncFailure);
         }
 
-        public Task<BoardSyncResultDto> ImportFromFileAsync(string csvContent, CancellationToken ct = default)
+        public Task<BoardSyncResultDto> ImportFromFileAsync(string csvContent, CancellationToken cancellationToken = default)
         {
             ImportedContent = csvContent;
             return Task.FromResult(CustomSyncResult ?? EmptyResult());

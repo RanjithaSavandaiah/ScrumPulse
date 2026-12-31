@@ -1,0 +1,33 @@
+<h3>Patterns in your sprints</h3>
+@if (overview().patternsChecked === 0) {
+  <p class="intro">There is not enough data yet. They appear once a sprint has a few finished work items.</p>
+} @else {
+  <p class="intro">
+    {{ overview().patternsChecked }} checked in the last {{ overview().sprintsChecked === 1 ? 'sprint' : overview().sprintsChecked + ' sprints' }}.
+    @if (patterns().length === 0) { None of them stands out. }
+  </p>
+}
+
+<div class="patterns">
+  @for (pattern of patterns(); track pattern.id) {
+    <article class="glass-panel pattern" [class]="pattern.state.toLowerCase()">
+      <header>
+        <h4>{{ pattern.name }}</h4>
+        <span class="tag">{{ pattern.stateLabel }}</span>
+      </header>
+
+      <div class="bars" role="img" [attr.aria-label]="'From ' + pattern.limit + ' ' + pattern.unit + ' it is a problem'">
+        <span class="limit" [style.bottom.%]="pattern.limitHeight"></span>
+        @for (bar of pattern.bars; track $index) {
+          <span class="bar" [class.present]="bar.isPresent" [style.height.%]="bar.height" [title]="bar.text"></span>
+        }
+      </div>
+
+      <p><strong>{{ pattern.latest.value }}{{ pattern.unit === '%' ? '%' : '' }}</strong> {{ pattern.meaning }} in {{ pattern.latest.sprint }}.</p>
+      @if (pattern.trend) {
+        <p class="trend" [class]="pattern.trend.toLowerCase()"><app-icon [name]="pattern.trendIcon" [size]="14" /> {{ pattern.trend }}</p>
+      }
+      <p class="question">{{ pattern.question }}</p>
+    </article>
+  }
+</div>

@@ -1,6 +1,6 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { ActivatedRoute } from '@angular/router';
+
+import { ActivatedRoute, Router } from '@angular/router';
 import { NavbarComponent } from '../navbar/navbar.component';
 import { IconComponent } from '../../core/components/icon/icon.component';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
@@ -12,19 +12,21 @@ import { BlockersComponent } from '../blockers/blockers.component';
 import { StandupComponent } from '../standup/standup.component';
 import { CapacityComponent } from '../capacity/capacity.component';
 import { ReviewsComponent } from '../reviews/reviews.component';
+import { MyReviewsComponent } from '../my-reviews/my-reviews.component';
 import { RetroComponent } from '../retro/retro.component';
 import { KudosComponent } from '../kudos/kudos.component';
 import { TechHubComponent } from '../tech-hub/tech-hub.component';
 import { ExecutiveComponent } from '../executive/executive.component';
 import { TeamPerformanceComponent } from '../team-performance/team-performance.component';
+import { OverviewComponent } from '../overview/overview.component';
+import { DeveloperReportComponent } from '../developer-report/developer-report.component';
 import { FooterComponent } from '../../core/components/footer/footer.component';
-import { AdBannerComponent } from '../../core/components/ad-banner/ad-banner.component';
+import { FIELD_STATUS_CLASSES } from '../../core/forms/field-status';
 
 @Component({
   selector: 'app-dashboard',
-  standalone: true,
+  providers: [FIELD_STATUS_CLASSES],
   imports: [
-    CommonModule,
     NavbarComponent,
     IconComponent,
     WorkItemsComponent,
@@ -35,22 +37,31 @@ import { AdBannerComponent } from '../../core/components/ad-banner/ad-banner.com
     StandupComponent,
     CapacityComponent,
     ReviewsComponent,
+    MyReviewsComponent,
     RetroComponent,
     KudosComponent,
     TechHubComponent,
     ExecutiveComponent,
     TeamPerformanceComponent,
-    FooterComponent,
-    AdBannerComponent
-  ],
+    OverviewComponent,
+    DeveloperReportComponent,
+    FooterComponent
+],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
 })
 export class DashboardComponent implements OnInit {
   state = inject(ScrumStateService);
   private route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
-  activeTab = signal<string>('standup');
+  readonly activeTab = signal<string>('overview');
+
+  /** The address follows the tab, so a link to a tab also works after switching. */
+  open(tab: string): void {
+    this.activeTab.set(tab);
+    void this.router.navigate([], { relativeTo: this.route, fragment: tab, replaceUrl: true });
+  }
 
   ngOnInit(): void {
     this.route.fragment.subscribe(fragment => {

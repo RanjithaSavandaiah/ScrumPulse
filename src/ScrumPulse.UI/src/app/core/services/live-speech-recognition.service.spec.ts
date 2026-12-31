@@ -1,15 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { LiveSpeechRecognitionService } from './live-speech-recognition.service';
 
-/**
- * Covers the browser-recogniser dictation path.
- *
- * None of this can be exercised against a real recogniser - it needs a microphone, a network
- * round trip to Google and someone talking - so a fake stands in. The fake is written to the
- * API's real behaviour rather than its documentation, in particular the two places where the
- * documentation misleads: Chrome ends a `continuous` session on silence anyway, and it reports
- * that silence as an `error` rather than a normal end.
- */
+/** The fake behaves like Chrome, which ends a continuous session after a pause and reports that as an error. */
 describe('LiveSpeechRecognitionService', () => {
   /** Stand-in for the browser recogniser, driven directly by the tests. */
   class FakeRecogniser {
@@ -130,8 +122,6 @@ describe('LiveSpeechRecognitionService', () => {
   });
 
   it('configures the recogniser for continuous, interim recognition', () => {
-    // These two flags are the whole feature: without them the recogniser returns one block of
-    // text after the user stops talking, which is what this path exists to avoid.
     createService().start(() => undefined);
 
     expect(currentRecogniser().continuous).toBeTrue();
@@ -194,9 +184,6 @@ describe('LiveSpeechRecognitionService', () => {
   });
 
   it('delivers only results from the reported index', () => {
-    // The results list holds the whole session. Reading from zero would re-deliver every
-    // phrase on each event, filling the field with repeats - the single easiest bug to write
-    // against this API.
     const received: string[] = [];
     createService().start((phrase) => received.push(phrase));
 
@@ -211,6 +198,31 @@ describe('LiveSpeechRecognitionService', () => {
     expect(received).toEqual(['Newly spoken']);
   });
 
+  it('stops after a long silence, even when the browser can no longer be asked to', () => {
+    const service = createService();
+    service.start(() => undefined);
+    const recogniser = currentRecogniser();
+    recogniser.abort = () => { throw new Error('already finished'); };
+    const end = recogniser.onend!;
+    const now = Date.now();
+    spyOn(Date, 'now').and.returnValue(now + 120_000);
+
+    end();
+    expect(service.isListening()).toBeFalse();
+    end();
+    expect(service.isListening()).toBeFalse();
+  });
+
+  it('joins a session the browser is still running, and skips results without text', () => {
+    const heard: string[] = [];
+    const service = createService();
+    browserWindow['SpeechRecognition'] = class extends FakeRecogniser { override throwOnStart = true; };
+
+    expect(service.start(text => heard.push(text))).toBeTrue();
+    currentRecogniser().onresult!({ resultIndex: 0, results: [Object.assign([], { isFinal: true })] });
+    expect(heard).toEqual([]);
+  });
+
   it('ignores a committed phrase that is only whitespace', () => {
     const received: string[] = [];
     createService().start((phrase) => received.push(phrase));
@@ -221,8 +233,6 @@ describe('LiveSpeechRecognitionService', () => {
   });
 
   it('restarts when the browser ends the session on its own', () => {
-    // Chrome closes the session after a pause despite `continuous`. Without the restart,
-    // dictation would die the first time the user stopped to think.
     createService().start(() => undefined);
     const recogniser = currentRecogniser();
 
@@ -254,8 +264,6 @@ describe('LiveSpeechRecognitionService', () => {
   });
 
   it('treats silence as normal rather than as a failure', () => {
-    // Chrome reports a pause in speech as `no-speech`. Surfacing it would put a red banner in
-    // front of someone who simply stopped talking for a moment.
     const service = createService();
     service.start(() => undefined);
 
@@ -288,8 +296,6 @@ describe('LiveSpeechRecognitionService', () => {
   });
 
   it('releases the microphone when stopped', () => {
-    // An un-aborted recogniser leaves the browser's recording indicator lit, which looks to
-    // the user like the application is still listening after they stopped it.
     const service = createService();
     service.start(() => undefined);
 

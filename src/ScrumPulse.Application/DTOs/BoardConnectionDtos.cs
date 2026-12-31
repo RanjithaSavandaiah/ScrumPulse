@@ -3,8 +3,7 @@ namespace ScrumPulse.Application.DTOs;
 using System.ComponentModel.DataAnnotations;
 using ScrumPulse.Domain.Enums;
 
-// The credential is absent in every form, token, mask and length alike. HasStoredCredential is
-// all the UI needs.
+// The token is never returned, not even masked.
 public sealed record BoardConnectionDto(
     Guid Id,
     WorkItemOrigin Provider,
@@ -20,11 +19,8 @@ public sealed record BoardConnectionDto(
     int LastSyncItemCount,
     IReadOnlyDictionary<string, WorkItemStatus> StateMapping);
 
-/// <param name="PersonalAccessToken">
-/// Sent once, encrypted immediately, never returned. Null on a later save means keep the stored
-/// token, so correcting the project name does not silently disconnect the board.
-/// </param>
-/// <param name="StateMapping">Empty falls back to the stock Agile, Scrum and CMMI defaults.</param>
+/// <param name="PersonalAccessToken">Null keeps the stored token.</param>
+/// <param name="StateMapping">Empty means the Azure DevOps defaults.</param>
 public sealed record SaveBoardConnectionRequest(
     [Required]
     [Url]
@@ -49,10 +45,7 @@ public sealed record SaveBoardConnectionRequest(
 
     IReadOnlyDictionary<string, WorkItemStatus>? StateMapping = null);
 
-/// <param name="UnmappedStates">
-/// Reported rather than defaulted: a guessed column distorts every figure derived from it with
-/// nothing on screen to explain why.
-/// </param>
+/// <param name="UnmappedStates">Columns without a stage. Reported, because a guess would distort the metrics.</param>
 public sealed record BoardSyncResultDto(
     int ImportedCount,
     int CreatedCount,
@@ -61,7 +54,7 @@ public sealed record BoardSyncResultDto(
     IReadOnlyList<string> Warnings,
     DateTime SyncedAtUtc);
 
-// Message is never the board's raw response, which echoes organisation and identity details.
+// Message never contains the response of the board.
 public sealed record BoardConnectionTestResult(bool Succeeded, string? Message);
 
 public sealed record BoardStateMappingDefaultsDto(
