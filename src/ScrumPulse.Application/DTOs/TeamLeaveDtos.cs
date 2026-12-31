@@ -13,7 +13,9 @@ public record TeamLeaveDto(
     string Location,
     bool IsApproved,
     double TotalDays,
-    string LeaveSlot = "FullDay"
+    string LeaveSlot = "FullDay",
+    string? CreatedBy = null,
+    string? UpdatedBy = null
 );
 
 public record SubmitLeaveRequest(
@@ -23,5 +25,6 @@ public record SubmitLeaveRequest(
     string? Reason = "Planned Leave",
     string? LeaveType = "Privilege Leave",
     string? Location = "Offshore",
-    string LeaveSlot = "FullDay"
+    string LeaveSlot = "FullDay",
+    string? CreatedBy = null
 );

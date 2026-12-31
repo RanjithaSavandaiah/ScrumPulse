@@ -6,10 +6,33 @@ services:
     region: oregon
     dockerfilePath: Dockerfile
     healthCheckPath: /healthz
+
+    # CI calls the deploy hook after the tests have passed.
+    autoDeploy: false
+
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production
       - key: DatabaseProvider
         value: PostgreSql
       - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Auth__ScrumMasterPin
+        sync: false
+      # Set by Render, visitors cannot change it.
+      - key: ClientIpHeader
+        value: CF-Connecting-IP
+      - key: DOTNET_USE_POLLING_FILE_WATCHER
+        value: "true"
+      - key: DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE
+        value: "false"
+
+      # The app does not start without it.
+      - key: SESSION_SIGNING_KEY
+        generateValue: true
+
+      # Optional
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false

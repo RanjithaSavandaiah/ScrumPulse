@@ -1,0 +1,61 @@
+<div class="modal-backdrop" (click)="close.emit()">
+  <div class="modal-card import-modal-card glass-panel" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <app-icon name="upload-cloud" [size]="22" color="var(--secondary-text)" />
+        <h3>Import Pull Requests from CSV</h3>
+      </div>
+      <button class="btn-close" (click)="close.emit()" title="Close">
+        <app-icon name="x" [size]="18" />
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <p class="import-instructions">
+        Pull requests that are already here are updated by their number. The file is masked in your browser first,
+        so titles, links and review summaries stay on this computer.
+      </p>
+
+      <app-import-columns kind="pull-requests" (chosen)="selectedFile.set($event)" />
+
+      <div class="file-dropzone" [class.has-file]="!!selectedFile()">
+        <input
+          type="file"
+          id="prCsvFileInput"
+          accept=".csv,text/csv"
+          (change)="onFileSelected($event)"
+          data-testid="pr-csv-file-input"
+        />
+        <div class="dropzone-label">
+          <app-icon name="file-text" [size]="32" color="var(--secondary-text)" />
+          @if (selectedFile(); as file) {
+            <span class="file-name">{{ file.name }}</span>
+            <span class="file-size">({{ (file.size / 1024).toFixed(1) }} KB)</span>
+          } @else {
+            <span>Click to browse or drop a <strong>.csv</strong> file here</span>
+            <span class="dropzone-sub">CSV file</span>
+          }
+        </div>
+      </div>
+
+      <app-masked-upload #masked [file]="selectedFile()" kind="pull-requests" />
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" (click)="close.emit()">Cancel</button>
+      <button
+        type="button"
+        class="btn-primary"
+        (click)="upload.emit(masked.ready()!)"
+        [disabled]="!masked.ready() || isImporting()"
+        data-testid="confirm-import-pr-csv-btn"
+      >
+        @if (isImporting()) {
+          <app-icon name="loader" [size]="16" class="spin-icon" /> Importing…
+        } @else {
+          <app-icon name="check" [size]="16" /> Import Pull Requests
+        }
+      </button>
+    </div>
+  </div>
+</div>

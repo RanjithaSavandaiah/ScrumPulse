@@ -1,0 +1,295 @@
+/* Growth metrics grid */
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.metric-card {
+  padding: 1.15rem 1.25rem;
+  transition: all 0.25s ease;
+  border-left: 3px solid transparent;
+}
+
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+}
+
+.metric-card.cat-delivery { border-left-color: var(--accent-primary, #6366f1); }
+.metric-card.cat-commitment { border-left-color: var(--accent-secondary, #06b6d4); }
+.metric-card.cat-quality { border-left-color: #10b981; }
+.metric-card.cat-efficiency { border-left-color: #8b5cf6; }
+.metric-card.cat-risk { border-left-color: #f59e0b; }
+.metric-card.cat-culture { border-left-color: #ec4899; }
+.metric-card.cat-capacity { border-left-color: #14b8a6; }
+.metric-card.cat-maturity { border-left-color: #a78bfa; }
+
+.metric-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.metric-icon-box {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.1);
+  color: var(--primary-text);
+}
+
+.metric-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 20px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.metric-trend.trend-up {
+  background: rgba(16, 185, 129, 0.12);
+  color: var(--success-text);
+}
+
+.metric-trend.trend-down {
+  background: rgba(248, 113, 113, 0.12);
+  color: var(--danger-text);
+}
+
+.metric-trend.trend-stable {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--text-muted, #64748b);
+}
+
+.metric-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.5rem;
+}
+
+.metric-name {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #64748b);
+}
+
+.metric-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--text-primary, #e2e8f0);
+  line-height: 1.1;
+}
+
+.metric-unit {
+  font-size: 0.65rem;
+  font-weight: 500;
+  color: var(--text-muted, #64748b);
+  margin-left: 0.2rem;
+}
+
+.metric-client-label {
+  font-size: 0.72rem;
+  color: var(--text-secondary, #94a3b8);
+  line-height: 1.4;
+  margin: 0;
+}
+
+/* Sprint growth trend chart */
+
+.trend-card {
+  padding: 1.5rem 1.75rem;
+}
+
+.trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+
+.trend-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.trend-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary, #e2e8f0);
+  margin: 0;
+}
+
+.trend-subtitle {
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  margin: 0.15rem 0 0 0;
+}
+
+.trend-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  padding: 1rem 0;
+  min-height: 200px;
+  overflow-x: auto;
+}
+
+.trend-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 60px;
+  gap: 0.35rem;
+}
+
+.bar-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bar {
+  width: 22px;
+  border-radius: 4px 4px 0 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  transition: height 0.5s ease;
+  min-height: 14px;
+}
+
+.committed-bar {
+  background: linear-gradient(180deg, rgba(99, 102, 241, 0.5), rgba(99, 102, 241, 0.2));
+  border: 1px solid rgba(99, 102, 241, 0.3);
+}
+
+.delivered-bar {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.5), rgba(16, 185, 129, 0.25));
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.bar-label {
+  font-size: 0.55rem;
+  font-weight: 700;
+  color: var(--text-primary, #e2e8f0);
+  padding-top: 2px;
+}
+
+.trend-sprint-name {
+  font-size: 0.6rem;
+  color: var(--text-muted, #64748b);
+  text-align: center;
+  max-width: 70px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trend-saydo-badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.12);
+  color: var(--primary-text);
+}
+
+.trend-legend {
+  display: flex;
+  gap: 1.25rem;
+  justify-content: center;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.08);
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.68rem;
+  color: var(--text-muted, #64748b);
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.committed-dot { background: rgba(99, 102, 241, 0.6); }
+.delivered-dot { background: rgba(16, 185, 129, 0.7); }
+.saydo-dot { background: rgba(99, 102, 241, 0.3); border: 1px solid rgba(99, 102, 241, 0.5); }
+
+/* How the grade is calculated */
+.grade-parts {
+  padding: 1.1rem 1.5rem;
+  font-size: 0.88rem;
+}
+
+.grade-parts summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.grade-parts p {
+  margin-top: 0.5rem;
+  color: var(--text-secondary);
+}
+
+.grade-parts ul {
+  margin: 0.75rem 0;
+  list-style: none;
+}
+
+.grade-parts li {
+  display: grid;
+  grid-template-columns: 120px 160px 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+}
+
+.grade-parts .without-data {
+  color: var(--text-secondary);
+}
+
+.part-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--border-glass);
+  overflow: hidden;
+}
+
+.part-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent-primary);
+}
+
+.grade-parts .grade-limit {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .grade-parts li { grid-template-columns: 1fr auto; }
+  .part-bar, .part-explanation { grid-column: 1 / -1; }
+  .part-bar { order: 1; }
+  .part-explanation { order: 2; }
+}

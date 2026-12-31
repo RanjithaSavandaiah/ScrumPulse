@@ -40,7 +40,7 @@
   color: var(--text-secondary);
 }
 
-/* Active Speaker Banner */
+/* Active speaker banner */
 .active-speaker-banner {
   background: rgba(99, 102, 241, 0.1);
   border: 1px solid rgba(99, 102, 241, 0.25);
@@ -55,7 +55,7 @@
 .active-label {
   font-size: 0.7rem;
   font-weight: 700;
-  color: var(--accent-primary);
+  color: var(--primary-text);
   letter-spacing: 0.05em;
 }
 
@@ -65,7 +65,7 @@
   color: var(--text-primary);
 }
 
-/* Circular Timer Dial */
+/* Circular timer dial */
 .timer-ring-container {
   display: flex;
   justify-content: center;
@@ -171,16 +171,16 @@
 .btn-next {
   background: rgba(99, 102, 241, 0.15);
   border: 1px solid rgba(99, 102, 241, 0.35);
-  color: var(--accent-primary);
+  color: var(--primary-text);
 }
 
 .btn-next:hover {
-  background: var(--accent-primary);
+  background: var(--primary-fill);
   border-color: var(--accent-primary);
   color: #ffffff;
 }
 
-/* Queue Panel */
+/* Queue panel */
 .queue-panel {
   background: var(--bg-glass);
   border-radius: 0.85rem;
@@ -257,7 +257,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--accent-secondary);
+  background: var(--secondary-fill);
   color: #fff;
   font-size: 0.65rem;
   font-weight: 700;

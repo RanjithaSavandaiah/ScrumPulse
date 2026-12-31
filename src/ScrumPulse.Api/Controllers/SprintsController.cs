@@ -1,20 +1,27 @@
 namespace ScrumPulse.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Api.Filters;
+using Microsoft.AspNetCore.OutputCaching;
+using ScrumPulse.Application.CQRS;
+using ScrumPulse.Application.CQRS.Sprints;
 using ScrumPulse.Application.Common.Interfaces;
-using ScrumPulse.Domain.Entities;
+using ScrumPulse.Application.DTOs;
 
-public class SprintsController(IAppDbContext db) : BaseApiController
+public class SprintsController(IMediator mediator, ITenantContext? tenantContext = null) : BaseApiController
 {
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Sprint>>> GetAll() =>
-        Ok(await db.Sprints.OrderByDescending(sprint => sprint.StartDate).ToListAsync());
+    [OutputCache(PolicyName = "ShortLived")]
+    [ProducesResponseType(typeof(IEnumerable<SprintDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<SprintDto>>> GetAll(CancellationToken cancellationToken) =>
+        Ok(await mediator.QueryAsync(new GetSprintsQuery(), cancellationToken));
 
     [HttpPost]
-    public async Task<ActionResult<Sprint>> Create([FromBody] Sprint sprint)
+    [ProducesResponseType(typeof(SprintDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<SprintDto>> Create([FromBody] CreateSprintRequest request, CancellationToken cancellationToken)
     {
-        if (sprint.EndDate < sprint.StartDate)
+        if (request.EndDate < request.StartDate)
         {
             return BadRequest(new ProblemDetails
             {
@@ -23,43 +30,25 @@ public class SprintsController(IAppDbContext db) : BaseApiController
             });
         }
 
-        if (sprint.IsActive)
-        {
-            var activeSprints = await db.Sprints.Where(s => s.IsActive).ToListAsync();
-            foreach (var active in activeSprints)
-            {
-                active.IsActive = false;
-            }
-        }
-
-        db.Sprints.Add(sprint);
-        await db.SaveChangesAsync();
-        return Ok(sprint);
+        return Ok(await mediator.SendAsync(new CreateSprintCommand(request, tenantContext?.CurrentTeamId), cancellationToken));
     }
 
     [HttpPost("{id:guid}/activate")]
-    public async Task<IActionResult> ActivateSprint(Guid id)
+    [ProducesResponseType(typeof(SprintDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ActivateSprint(Guid id, CancellationToken cancellationToken)
     {
-        var targetSprint = await db.Sprints.FirstOrDefaultAsync(s => s.Id == id);
-        if (targetSprint == null) return NotFound();
-
-        var allSprints = await db.Sprints.ToListAsync();
-        foreach (var sprint in allSprints)
-        {
-            sprint.IsActive = (sprint.Id == id);
-        }
-
-        await db.SaveChangesAsync();
-        return Ok(targetSprint);
+        var result = await mediator.SendAsync(new ActivateSprintCommand(id), cancellationToken);
+        return result != null ? Ok(result) : NotFound();
     }
 
+    [RequireScrumMaster]
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<Sprint>> Update(Guid id, [FromBody] Sprint update)
+    [ProducesResponseType(typeof(SprintDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SprintDto>> Update(Guid id, [FromBody] UpdateSprintRequest request, CancellationToken cancellationToken)
     {
-        var sprint = await db.Sprints.FirstOrDefaultAsync(s => s.Id == id);
-        if (sprint == null) return NotFound();
-
-        if (update.EndDate < update.StartDate)
+        if (request.EndDate < request.StartDate)
         {
             return BadRequest(new ProblemDetails
             {
@@ -68,76 +57,26 @@ public class SprintsController(IAppDbContext db) : BaseApiController
             });
         }
 
-        sprint.Name = update.Name;
-        sprint.Goal = update.Goal;
-        sprint.StartDate = update.StartDate;
-        sprint.EndDate = update.EndDate;
-        sprint.CommittedStoryPoints = update.CommittedStoryPoints;
-        sprint.DeliveredStoryPoints = update.DeliveredStoryPoints;
-        if (update.ConfidenceScore > 0) sprint.ConfidenceScore = update.ConfidenceScore;
-        if (update.ConfidenceNotes != null) sprint.ConfidenceNotes = update.ConfidenceNotes;
-
-        await db.SaveChangesAsync();
-        return Ok(sprint);
+        var result = await mediator.SendAsync(new UpdateSprintCommand(id, request), cancellationToken);
+        return result != null ? Ok(result) : NotFound();
     }
 
     [HttpPost("{id:guid}/confidence")]
-    public async Task<IActionResult> UpdateConfidence(Guid id, [FromQuery] int score, [FromQuery] string? notes)
+    [ProducesResponseType(typeof(SprintDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateConfidence(Guid id, [FromQuery] int score, [FromQuery] string? notes, CancellationToken cancellationToken)
     {
-        var sprint = await db.Sprints.FirstOrDefaultAsync(sprintEntity => sprintEntity.Id == id);
-        if (sprint == null) return NotFound();
-        sprint.ConfidenceScore = Math.Clamp(score, 1, 10);
-        sprint.ConfidenceNotes = notes;
-        await db.SaveChangesAsync();
-        return Ok(sprint);
+        var result = await mediator.SendAsync(new UpdateConfidenceCommand(id, score, notes), cancellationToken);
+        return result != null ? Ok(result) : NotFound();
     }
 
+    [RequireScrumMaster]
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var sprint = await db.Sprints.FirstOrDefaultAsync(s => s.Id == id);
-        if (sprint == null) return NotFound();
-
-        // Safely unlink all dependent entities before deleting the sprint
-        var workItems = await db.WorkItems.Where(w => w.SprintId == id).ToListAsync();
-        foreach (var w in workItems) w.SprintId = null;
-
-        var standups = await db.DailyStandups.Where(s => s.SprintId == id).ToListAsync();
-        foreach (var s in standups) s.SprintId = null;
-
-        var blockers = await db.Blockers.Where(b => b.SprintId == id).ToListAsync();
-        foreach (var b in blockers) b.SprintId = null;
-
-        var retroCards = await db.RetroCards.Where(r => r.SprintId == id).ToListAsync();
-        foreach (var r in retroCards) r.SprintId = null;
-
-        var retroActions = await db.RetroActionItems.Where(a => a.SprintId == id).ToListAsync();
-        foreach (var a in retroActions) a.SprintId = null;
-
-        var prLogs = await db.PullRequestReviewLogs.Where(p => p.SprintId == id).ToListAsync();
-        foreach (var p in prLogs) p.SprintId = null;
-
-        var techDebts = await db.TechDebtItems.Where(t => t.PayoffSprintId == id).ToListAsync();
-        foreach (var t in techDebts) t.PayoffSprintId = null;
-
-        bool wasActive = sprint.IsActive;
-        db.Sprints.Remove(sprint);
-
-        // If the deleted sprint was active, promote the latest remaining sprint to active
-        if (wasActive)
-        {
-            var nextSprint = await db.Sprints
-                .Where(s => s.Id != id)
-                .OrderByDescending(s => s.StartDate)
-                .FirstOrDefaultAsync();
-
-            if (nextSprint != null)
-            {
-                nextSprint.IsActive = true;
-            }
-        }
-
-        await db.SaveChangesAsync();
-        return NoContent();
+        var success = await mediator.SendAsync(new DeleteSprintCommand(id), cancellationToken);
+        return success ? NoContent() : NotFound();
     }
 }

@@ -19,7 +19,7 @@
   gap: 8px;
   font-size: 1.25rem;
   font-weight: 800;
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .section-subtitle {
@@ -65,15 +65,15 @@
 }
 
 .leave-val {
-  color: var(--accent-warning);
+  color: var(--warning-text);
 }
 
 .hours-val {
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
 }
 
 .points-val {
-  color: var(--accent-success);
+  color: var(--success-text);
 }
 
 .breakdown-title {
@@ -108,16 +108,16 @@
 }
 
 .leave-highlight {
-  color: var(--accent-warning);
+  color: var(--warning-text);
 }
 
 .member-cap-points {
-  color: var(--accent-success);
+  color: var(--success-text);
   margin-top: 0.3rem;
   font-weight: 600;
 }
 
-/* Leaves Schedule Panel & Filters */
+/* Leaves schedule panel and filters */
 .leaves-schedule-panel {
   padding: 1.25rem;
   border-radius: 1rem;
@@ -142,6 +142,20 @@
   font-size: 1rem;
   font-weight: 700;
   color: var(--text-primary);
+}
+
+.schedule-count-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: rgba(139, 92, 246, 0.2);
+  color: var(--secondary-text);
+  border: 1px solid rgba(139, 92, 246, 0.35);
+  border-radius: 9999px;
+  padding: 0.1rem 0.55rem;
+  min-width: 1.4rem;
+  text-align: center;
+  display: inline-block;
+  line-height: 1.4;
 }
 
 .schedule-subtitle {
@@ -179,14 +193,79 @@
   font-size: 0.8rem;
   font-family: inherit;
   cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .schedule-select:focus {
   outline: none;
   border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2);
 }
 
-/* Leaves Table */
+.schedule-select optgroup {
+  background: var(--bg-primary, #0f172a);
+  color: var(--secondary-text);
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+.schedule-select option {
+  background: var(--bg-secondary, #1e293b);
+  color: var(--text-primary, #f8fafc);
+  font-weight: 500;
+}
+
+.custom-range-inputs {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  padding: 0.2rem 0.5rem;
+  background: rgba(139, 92, 246, 0.06);
+  border: 1px dashed rgba(139, 92, 246, 0.3);
+  border-radius: 0.5rem;
+  animation: fadeIn 0.2s ease-in-out;
+}
+
+.schedule-date-input {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-glass);
+  border-radius: 0.45rem;
+  color: var(--text-primary);
+  padding: 0.3rem 0.55rem;
+  font-size: 0.78rem;
+  font-family: inherit;
+  cursor: pointer;
+  color-scheme: dark;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.schedule-date-input:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2);
+}
+
+.btn-clear-date {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--border-glass);
+  color: var(--text-secondary);
+  border-radius: 0.35rem;
+  padding: 0.3rem 0.45rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-clear-date:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--danger-text);
+  border-color: #ef4444;
+}
+
+/* Leaves table */
 .leaves-table-wrap {
   overflow-x: auto;
 }
@@ -208,7 +287,7 @@
 
 .leaves-table td {
   padding: 0.65rem 0.85rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 4%, transparent);
   color: var(--text-primary);
 }
 
@@ -222,7 +301,7 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: var(--accent-secondary);
+  background: var(--secondary-fill);
   color: #fff;
   font-size: 0.65rem;
   font-weight: 800;
@@ -234,29 +313,46 @@
 .leave-type-pill {
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--accent-primary);
+  color: var(--primary-text);
   background: rgba(59, 130, 246, 0.12);
   padding: 0.2rem 0.5rem;
   border-radius: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+}
+
+.leave-type-pill.sick {
+  color: var(--danger-text);
+  background: rgba(244, 63, 94, 0.14);
+}
+
+.leave-type-pill.comp {
+  color: var(--secondary-text);
+  background: rgba(168, 85, 247, 0.14);
+}
+
+.leave-type-pill.holiday {
+  color: var(--warning-text);
+  background: rgba(245, 158, 11, 0.14);
 }
 
 .slot-pill {
   font-size: 0.72rem;
   font-weight: 600;
-  color: var(--accent-success);
+  color: var(--success-text);
   background: rgba(16, 185, 129, 0.12);
   padding: 0.2rem 0.5rem;
   border-radius: 0.35rem;
 }
 
 .slot-pill.half-day {
-  color: var(--accent-warning);
+  color: var(--warning-text);
   background: rgba(245, 158, 11, 0.15);
 }
 
 .dates-text {
   font-weight: 600;
-  color: #fff;
+  color: var(--text-primary);
 }
 
 .cell-reason {
@@ -288,12 +384,12 @@
 }
 
 .edit-btn:hover {
-  color: var(--accent-primary);
+  color: var(--primary-text);
   background: rgba(59, 130, 246, 0.15);
 }
 
 .delete-btn:hover {
-  color: #f87171;
+  color: var(--danger-text);
   background: rgba(239, 68, 68, 0.15);
 }
 
@@ -302,6 +398,23 @@
   padding: 2rem 1rem;
   color: var(--text-muted);
   font-style: italic;
+}
+
+.days-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hours-deducted-badge {
+  font-size: 0.72rem;
+  color: var(--warning-text);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.3rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 @media (max-width: 1024px) {

@@ -1,26 +1,23 @@
 <section class="animate-fade-in pr-metrics-section">
-  <!-- Header with Sprint Control -->
   <div class="section-header">
     <div>
       <div class="title-wrap">
-        <app-icon name="git-pull-request" [size]="22" color="var(--accent-primary)"></app-icon>
-        <h3>Developer PR & Code Review Analytics</h3>
+        <app-icon name="git-pull-request" [size]="22" color="var(--primary-text)" />
+        <h3>Pull requests</h3>
       </div>
-      <p class="section-subtitle">Track PR throughput, total code review comments, and actionable architectural suggestions per developer</p>
+      <p class="section-subtitle">Reviews and comments per developer</p>
     </div>
 
     <div class="header-right-actions">
-      <!-- Sprint Selector Dropdown -->
       <div class="filter-dropdown-wrap">
-        <app-icon name="calendar" [size]="16" color="var(--accent-primary)"></app-icon>
+        <app-icon name="calendar" [size]="16" color="var(--primary-text)" />
         <label for="prSprintSelect" class="filter-label">Sprint:</label>
         <select
           id="prSprintSelect"
-          [ngModel]="selectedSprintId()"
-          (ngModelChange)="selectedSprintId.set($event)"
+          [formField]="sprintField"
           class="pr-filter-select"
         >
-          <option value="ALL">All Sprints (Historical)</option>
+          <option value="ALL">All sprints</option>
           @for (sprint of state.sprints(); track sprint.id) {
             <option [value]="sprint.id">
               {{ sprint.name }} {{ sprint.isActive ? '(Active)' : '(Completed)' }}
@@ -29,119 +26,184 @@
         </select>
       </div>
 
-      <button (click)="openLogPrModal()" class="btn-primary">
-        <app-icon name="plus" [size]="16"></app-icon> Log PR & Review Comments
+      <button
+        id="btnSyncAzureDevopsPrs"
+        (click)="onSyncAzureDevopsPrs()"
+        [disabled]="isSyncingPrs()"
+        class="btn-secondary btn-azure-sync"
+        title="Read pull requests from Azure DevOps"
+        data-testid="sync-pr-azure-btn"
+      >
+        @if (isSyncingPrs()) {
+          <app-icon name="loader" [size]="16" class="spin-icon" />
+          <span>Syncing PRs…</span>
+        } @else {
+          <app-icon name="git-branch" [size]="16" color="var(--primary-text)" />
+          <span>Azure DevOps Sync</span>
+        }
+      </button>
+
+      <button
+        id="btnImportPrCsv"
+        (click)="openImportPrModal()"
+        class="btn-secondary btn-import-pr"
+        title="Read pull requests from a CSV file"
+        data-testid="import-pr-csv-btn"
+      >
+        <app-icon name="upload" [size]="16" color="var(--secondary-text)" />
+        <span>Import PR CSV</span>
+      </button>
+
+      <button (click)="showLogPrModal.set(true)" class="btn-primary" data-testid="log-pr-btn">
+        <app-icon name="plus" [size]="16" /> Log pull request
       </button>
     </div>
   </div>
 
-  <!-- KPI Overview Cards -->
+  @if (syncResultBanner(); as result) {
+    <div class="pr-alert is-success animate-fade-in" data-testid="pr-sync-success-banner">
+      <div class="pr-alert-content">
+        <app-icon name="check-circle" [size]="18" color="var(--success-text)" />
+        <div>
+          <strong>Sync complete!</strong>
+          <span>Imported {{ result.importedCount }} pull request(s) ({{ result.createdCount }} new, {{ result.updatedCount }} updated).</span>
+          @if (result.unmatchedAuthors.length > 0) {
+            <p class="pr-alert-hint">
+              Unmatched author(s) skipped (not on squad roster): {{ result.unmatchedAuthors.join(', ') }}
+            </p>
+          }
+        </div>
+      </div>
+      <button (click)="dismissBanner()" class="pr-alert-close" title="Dismiss">
+        <app-icon name="x" [size]="14" />
+      </button>
+    </div>
+  }
+
+  @if (syncErrorMessage(); as error) {
+    <div class="pr-alert is-error animate-fade-in" data-testid="pr-sync-error-banner">
+      <div class="pr-alert-content">
+        <app-icon name="alert-triangle" [size]="18" color="var(--danger-text)" />
+        <div>
+          <strong>Sync failed</strong>
+          <span>{{ error }}</span>
+          <div class="pr-alert-actions">
+            <a routerLink="/app/board-connection" class="pr-link-action" data-testid="configure-board-link">
+              <app-icon name="settings" [size]="14" /> Connect Azure DevOps
+            </a>
+          </div>
+        </div>
+      </div>
+      <button (click)="dismissBanner()" class="pr-alert-close" title="Dismiss">
+        <app-icon name="x" [size]="14" />
+      </button>
+    </div>
+  }
+
   <div class="kpi-grid">
+
     <div class="glass-panel kpi-card">
-      <div class="kpi-icon-wrap" style="color: var(--accent-primary);">
-        <app-icon name="git-pull-request" [size]="22"></app-icon>
+      <div class="kpi-icon-wrap" style="color: var(--primary-text);">
+        <app-icon name="git-pull-request" [size]="22" />
       </div>
       <div class="kpi-content">
-        <span class="kpi-label">Total PRs Created</span>
+        <span class="kpi-label">Pull requests</span>
         <span class="kpi-val">{{ totalPrs() }}</span>
-        <span class="kpi-sub">Across selected sprint scope</span>
+        <span class="kpi-sub">In the chosen sprint</span>
       </div>
     </div>
 
     <div class="glass-panel kpi-card">
-      <div class="kpi-icon-wrap" style="color: var(--accent-secondary);">
-        <app-icon name="message-square" [size]="22"></app-icon>
+      <div class="kpi-icon-wrap" style="color: var(--secondary-text);">
+        <app-icon name="message-square" [size]="22" />
       </div>
       <div class="kpi-content">
         <span class="kpi-label">Total Review Comments</span>
         <span class="kpi-val">{{ totalComments() }}</span>
-        <span class="kpi-sub">Peer & lead review discussions</span>
+        <span class="kpi-sub">From all reviewers</span>
       </div>
     </div>
 
     <div class="glass-panel kpi-card">
-      <div class="kpi-icon-wrap" style="color: var(--accent-warning);">
-        <app-icon name="sparkles" [size]="22"></app-icon>
+      <div class="kpi-icon-wrap" style="color: var(--warning-text);">
+        <app-icon name="sparkles" [size]="22" />
       </div>
       <div class="kpi-content">
         <span class="kpi-label">Actionable Comments</span>
         <span class="kpi-val">{{ totalActionableComments() }}</span>
-        <span class="kpi-sub">Architectural, edge-case & test fixes</span>
+        <span class="kpi-sub">Led to a change</span>
       </div>
     </div>
 
     <div class="glass-panel kpi-card">
-      <div class="kpi-icon-wrap" style="color: var(--accent-success);">
-        <app-icon name="target" [size]="22"></app-icon>
+      <div class="kpi-icon-wrap" style="color: var(--success-text);">
+        <app-icon name="target" [size]="22" />
       </div>
       <div class="kpi-content">
-        <span class="kpi-label">Actionability Rate</span>
+        <span class="kpi-label">Actionable share</span>
         <span class="kpi-val">{{ overallActionabilityRate() }}%</span>
-        <span class="kpi-sub">Ratio of actionable feedback</span>
+        <span class="kpi-sub">Of all comments</span>
       </div>
     </div>
   </div>
 
-  <!-- Developer PR & Review Scorecards -->
   <div class="dev-cards-header">
     <h4 class="sub-heading">
-      <app-icon name="users" [size]="18" color="var(--accent-primary)"></app-icon>
-      Developer PR & Review Scoreboard
+      <app-icon name="users" [size]="18" color="var(--primary-text)" />
+      Per developer
     </h4>
   </div>
 
   <div class="scorecards-grid">
-    @for (dev of developerMetrics(); track dev.developerId) {
+    @for (developer of developerMetrics(); track developer.developerId) {
       <div class="glass-panel dev-card">
         <div class="dev-card-top">
           <div class="dev-avatar-info">
-            <div class="dev-avatar">{{ dev.developerName | initials }}</div>
+            <div class="dev-avatar">{{ developer.developerName | initials }}</div>
             <div>
-              <h5 class="dev-name">{{ dev.developerName | cleanName }}</h5>
-              <span class="dev-role">{{ dev.developerRole | roleLabel }}</span>
+              <h5 class="dev-name">{{ developer.developerName | cleanName }}</h5>
+              <span class="dev-role">{{ developer.developerRole | roleLabel }}</span>
             </div>
           </div>
           <span class="prs-count-badge">
-            <app-icon name="git-pull-request" [size]="14"></app-icon>
-            <strong>{{ dev.totalPrsCreated }}</strong> PRs
+            <app-icon name="git-pull-request" [size]="14" />
+            <strong>{{ developer.totalPrsCreated }}</strong> PRs
           </span>
         </div>
 
         <div class="dev-stats-row">
           <div class="stat-col">
             <span class="stat-title">Total Comments</span>
-            <span class="stat-num">{{ dev.totalCommentsReceived }}</span>
+            <span class="stat-num">{{ developer.totalCommentsReceived }}</span>
           </div>
           <div class="stat-col">
             <span class="stat-title">Actionable</span>
-            <span class="stat-num actionable-color">{{ dev.actionableCommentsReceived }}</span>
+            <span class="stat-num actionable-color">{{ developer.actionableCommentsReceived }}</span>
           </div>
           <div class="stat-col">
             <span class="stat-title">Avg / PR</span>
-            <span class="stat-num">{{ dev.avgCommentsPerPr }}</span>
+            <span class="stat-num">{{ developer.avgCommentsPerPr }}</span>
           </div>
         </div>
 
-        <!-- Actionability Progress Bar -->
         <div class="progress-wrap">
           <div class="progress-labels">
-            <span>Actionability Index</span>
-            <strong>{{ dev.actionabilityRatePercentage }}%</strong>
+            <span>Actionable share</span>
+            <strong>{{ developer.actionabilityRatePercentage }}%</strong>
           </div>
           <div class="progress-bar-bg">
-            <div class="progress-bar-fill" [style.width.%]="dev.actionabilityRatePercentage"></div>
+            <div class="progress-bar-fill" [style.width.%]="developer.actionabilityRatePercentage"></div>
           </div>
         </div>
       </div>
     }
   </div>
 
-  <!-- PR Logs Table -->
   <div class="table-section">
     <div class="dev-cards-header">
       <h4 class="sub-heading">
-        <app-icon name="file-text" [size]="18" color="var(--accent-primary)"></app-icon>
-        Sprint Pull Request Review Logs
+        <app-icon name="file-text" [size]="18" color="var(--primary-text)" />
+        All pull requests
       </h4>
     </div>
 
@@ -161,45 +223,45 @@
           </tr>
         </thead>
         <tbody>
-          @for (pr of filteredPrLogs(); track pr.id) {
+          @for (pullRequest of filteredPrLogs(); track pullRequest.id) {
             <tr>
               <td>
                 <div class="pr-title-box">
-                  <span class="pr-number">{{ pr.prNumber }}</span>
-                  <span class="pr-title">{{ pr.prTitle }}</span>
+                  <span class="pr-number">{{ pullRequest.prNumber }}</span>
+                  <span class="pr-title">{{ pullRequest.prTitle }}</span>
                 </div>
               </td>
               <td>
-                <span class="author-tag">{{ pr.authorName }}</span>
+                <span class="author-tag">{{ pullRequest.authorName }}</span>
               </td>
               <td>
-                <span class="reviewer-tag">{{ pr.reviewerName || 'Unassigned' }}</span>
+                <span class="reviewer-tag">{{ pullRequest.reviewerName || 'Unassigned' }}</span>
               </td>
               <td>
-                <span class="sprint-tag">{{ pr.sprintName || 'Current Sprint' }}</span>
+                <span class="sprint-tag">{{ pullRequest.sprintName || 'Current Sprint' }}</span>
               </td>
               <td>
-                <span class="count-badge total-badge">{{ pr.totalCommentsCount }} comments</span>
+                <span class="count-badge total-badge">{{ pullRequest.totalCommentsCount }} comments</span>
               </td>
               <td>
-                <span class="count-badge actionable-badge">{{ pr.actionableCommentsCount }} actionable</span>
+                <span class="count-badge actionable-badge">{{ pullRequest.actionableCommentsCount }} actionable</span>
               </td>
               <td>
-                <span class="summary-text" [title]="pr.reviewSummary">{{ pr.reviewSummary }}</span>
+                <span class="summary-text" [title]="pullRequest.reviewSummary">{{ pullRequest.reviewSummary }}</span>
               </td>
               <td>
-                <span class="status-pill" [style.color]="getReviewStatusColor(pr.reviewStatus)">
-                  {{ pr.reviewStatus }}
+                <span class="status-pill" [style.color]="getReviewStatusColor(pullRequest.reviewStatus)">
+                  {{ pullRequest.reviewStatus }}
                 </span>
               </td>
               <td>
-                <button (click)="onDeletePr(pr.id)" class="delete-pr-btn" title="Remove Log">&times;</button>
+                <button (click)="prToDelete.set(pullRequest)" class="delete-pr-btn btn-delete-pr" title="Remove Log">&times;</button>
               </td>
             </tr>
           } @empty {
             <tr>
               <td colspan="9" class="empty-table-cell">
-                No Pull Requests logged for this sprint. Click "Log PR & Review Comments" to add the first review!
+                No pull requests in this sprint.
               </td>
             </tr>
           }
@@ -208,95 +270,32 @@
     </div>
   </div>
 
-  <!-- Log PR Modal -->
+  @if (prToDelete(); as pullRequest) {
+    <app-confirm-modal title="Delete pull request?"
+      [message]="'Are you sure you want to delete the record of ' + pullRequest.prNumber + '?'"
+      subMessage="This removes it from the review statistics. The pull request itself is not touched."
+      confirmText="Delete Record"
+      cancelText="Cancel"
+      confirmVariant="danger"
+      icon="trash-2"
+      (confirm)="onConfirmDeletePr()"
+      (cancel)="prToDelete.set(null)"
+     />
+  }
+
   @if (showLogPrModal()) {
-    <div class="modal-backdrop">
-      <div class="glass-panel modal-content animate-fade-in">
-        <div class="modal-header">
-          <div>
-            <h3 class="modal-title">
-              <app-icon name="git-pull-request" [size]="22" color="var(--accent-primary)"></app-icon>
-              Log Pull Request & Review Feedback
-            </h3>
-            <p class="modal-subtitle">Track comments, actionable code improvements, and peer reviewer notes</p>
-          </div>
-          <button (click)="showLogPrModal.set(false)" class="close-btn">&times;</button>
-        </div>
+    <app-log-pull-request-modal [members]="possibleAuthors()"
+      [sprints]="state.sprints()"
+      [defaultSprintId]="state.activeSprint()?.id ?? ''"
+      (close)="showLogPrModal.set(false)"
+      (save)="onSavePrLog($event)"
+     />
+  }
 
-        <div class="modal-body">
-          <div class="split-controls">
-            <div class="control-col">
-              <label class="input-label">PR Author (Developer)</label>
-              <select [(ngModel)]="newPr.authorId" class="interactive-input">
-                @for (member of developerMembers(); track member.id) {
-                  <option [value]="member.id">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
-                }
-              </select>
-            </div>
-
-            <div class="control-col">
-              <label class="input-label">Sprint Board</label>
-              <select [(ngModel)]="newPr.sprintId" class="interactive-input">
-                <option value="">Unassigned Sprint</option>
-                @for (sprint of state.sprints(); track sprint.id) {
-                  <option [value]="sprint.id">{{ sprint.name }}</option>
-                }
-              </select>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label class="input-label">PR Identifier</label>
-            <input [(ngModel)]="newPr.prNumber" placeholder="e.g. PR-713" class="interactive-input" />
-          </div>
-
-          <div class="form-group">
-            <label class="input-label">PR Title & Deliverable</label>
-            <input [(ngModel)]="newPr.prTitle" placeholder="e.g. Implement Webhook Retries & Idempotency Key" class="interactive-input" />
-          </div>
-
-          <div class="split-controls">
-            <div class="control-col">
-              <label class="input-label">Total Review Comments Received</label>
-              <input type="number" min="0" max="100" [(ngModel)]="newPr.totalCommentsCount" class="interactive-input" />
-            </div>
-
-            <div class="control-col">
-              <label class="input-label">Actionable Review Comments</label>
-              <input type="number" min="0" [max]="newPr.totalCommentsCount" [(ngModel)]="newPr.actionableCommentsCount" class="interactive-input" />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label class="input-label">Review Summary & Key Takeaways</label>
-            <textarea
-              [(ngModel)]="newPr.reviewSummary"
-              placeholder="e.g. Suggested moving DB call out of loop, added cancellation token handling, unit test edge cases."
-              class="interactive-input"
-              rows="2"
-            ></textarea>
-          </div>
-
-          <div class="split-controls">
-            <div class="control-col">
-              <label class="input-label">PR Status</label>
-              <select [(ngModel)]="newPr.reviewStatus" class="interactive-input">
-                <option value="Approved">Approved</option>
-                <option value="Merged">Merged</option>
-                <option value="ChangesRequested">Changes Requested</option>
-                <option value="InReview">In Review</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button (click)="showLogPrModal.set(false)" class="btn-secondary">Cancel</button>
-          <button (click)="onSavePrLog()" [disabled]="!newPr.prTitle.trim() || !newPr.authorId" class="btn-primary btn-save">
-            <app-icon name="check" [size]="16"></app-icon> Save PR Review Log
-          </button>
-        </div>
-      </div>
-    </div>
+  @if (showImportPrModal()) {
+    <app-import-pull-requests-modal [isImporting]="isImportingCsv()"
+      (close)="showImportPrModal.set(false)"
+      (upload)="onImportCsv($event)"
+     />
   }
 </section>

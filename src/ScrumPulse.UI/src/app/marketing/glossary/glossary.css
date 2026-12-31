@@ -1,0 +1,22 @@
+.glossary {
+  margin: 2rem 0;
+}
+
+.glossary > div {
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+  scroll-margin-top: 5rem;
+}
+
+.glossary dt {
+  margin-bottom: 0.3rem;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.glossary dd {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--text-secondary);
+}

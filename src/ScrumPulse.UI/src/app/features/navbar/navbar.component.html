@@ -1,59 +1,97 @@
 <header class="glass-panel navbar-header">
   <div class="navbar-brand">
     <div class="brand-logo">
-      <app-icon name="zap" [size]="24" color="#ffffff"></app-icon>
+      <app-icon name="zap" [size]="24" color="#ffffff" />
     </div>
     <div>
       <div class="brand-title-wrap">
         <h2 class="brand-title">ScrumPulse</h2>
-        <span class="glass-badge brand-badge">
-          <app-icon name="sparkles" [size]="12"></app-icon> Enterprise v10.0
-        </span>
       </div>
-      <p class="brand-subtitle">Distributed Velocity & Microsoft AI Agile Intelligence</p>
+      <p class="brand-subtitle">Sprint tracking for Scrum teams</p>
     </div>
   </div>
 
   <div class="navbar-actions">
     <div class="metric-block">
       <span class="metric-subtitle">Active Blockers</span>
-      <div class="metric-number" [style.color]="state.activeBlockersCount() > 0 ? 'var(--accent-danger)' : 'var(--text-secondary)'">
+      <div class="metric-number" [style.color]="state.activeBlockersCount() > 0 ? 'var(--danger-text)' : 'var(--text-secondary)'">
         {{ state.activeBlockersCount() }}
       </div>
     </div>
 
+    <div class="role-selector squad-selector">
+      <app-icon name="users" [size]="14" color="var(--secondary-text)" />
+      <label for="squadSelect" class="role-label">Squad:</label>
+      <select id="squadSelect" name="squadSelect" (change)="onSquadChange($event)" class="role-select" data-testid="squad-select" title="Switch squad">
+        <option value="" [selected]="!state.currentTeam()">All Squads (Default)</option>
+        @for (team of state.teams(); track team.id) {
+          <option [value]="team.id" [selected]="team.id === state.currentTeam()?.id">{{ team.name }}</option>
+        }
+        @if (!state.canEditOrDelete()) {
+          <option value="__join__">&rarr; Join Squad with Code...</option>
+        }
+      </select>
+      @if (state.canEditOrDelete()) {
+        <button (click)="openSquadModal('create')" class="btn-squad-action" title="Create New Squad">
+          <app-icon name="plus" [size]="12" />
+        </button>
+      }
+    </div>
+
     <div class="role-selector">
-      <app-icon name="user" [size]="14" color="var(--text-secondary)"></app-icon>
-      <span class="role-label">Role:</span>
-      <select [value]="state.currentRole()" (change)="onRoleChange($event)" class="role-select">
-        <option value="ScrumMaster">Scrum Master (Protected)</option>
+      <app-icon name="user" [size]="14" color="var(--text-secondary)" />
+      <label for="roleSelect" class="role-label">Role:</label>
+      <select id="roleSelect" name="roleSelect" [value]="state.currentRole()" (change)="onRoleChange($event)" class="role-select" data-testid="role-select">
+        <option value="ScrumMaster">Scrum Master</option>
         <option value="Developer">Developer</option>
         <option value="QaEngineer">QA Engineer</option>
-        <option value="Cdl">CDL Lead</option>
-        <option value="ClientStakeholder">Client / PO</option>
+        <option value="Cdl">CDL</option>
+        <option value="ProductOwner">Product Owner</option>
+        <option value="AgileCoach">Agile Coach</option>
       </select>
 
       @if (state.isSmAuthenticated() && state.currentRole() === 'ScrumMaster') {
-        <button (click)="lockSm()" class="btn-sm-locked" title="Scrum Master Mode Active. Click to lock session.">
-          <app-icon name="shield-check" [size]="13" color="#10b981"></app-icon>
+        <button (click)="lockSm()" class="btn-sm-locked" title="Leave Scrum Master mode">
+          <app-icon name="shield-check" [size]="13" color="var(--success-text)" />
           <span>Unlocked (Lock)</span>
         </button>
       }
     </div>
 
-    <button (click)="toggleTheme()" class="btn-secondary icon-btn" title="Toggle Dark/Light Mode">
-      <app-icon [name]="isDark ? 'moon' : 'sun'" [size]="16"></app-icon>
+    <a
+      routerLink="/app/board-connection"
+      class="btn-secondary nav-azure-btn"
+      title="Azure DevOps connection and CSV import"
+      data-testid="nav-azure-btn"
+    >
+      <app-icon name="git-branch" [size]="14" color="var(--primary-text)" />
+      <span>Azure DevOps</span>
+    </a>
+
+    <button
+      (click)="toggleTheme()"
+      class="btn-secondary icon-btn"
+      [attr.title]="isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+      [attr.aria-label]="isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+    >
+      <app-icon [name]="isDark() ? 'moon' : 'sun'" [size]="16" />
     </button>
 
     <button (click)="state.refreshAllData()" class="btn-secondary icon-btn" title="Refresh Data">
-      <app-icon name="refresh-cw" [size]="16"></app-icon>
+      <app-icon name="refresh-cw" [size]="16" />
     </button>
   </div>
 </header>
 
+@if (showSquadModal()) {
+  <app-squad-modal [initialTab]="squadModalTab()"
+    [reason]="squadModalReason()"
+    (closed)="showSquadModal.set(false)"
+   />
+}
+
 @if (showPinModal()) {
-  <app-sm-pin-modal
-    (authenticated)="onPinAuthenticated()"
+  <app-sm-pin-modal (authenticated)="onPinAuthenticated()"
     (cancelled)="onPinCancelled()"
-  ></app-sm-pin-modal>
+   />
 }

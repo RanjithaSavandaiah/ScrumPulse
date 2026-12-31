@@ -11,6 +11,8 @@ using Xunit;
 
 public class PullRequestsControllerTests
 {
+    private static readonly CancellationToken NoCancellation = CancellationToken.None;
+
     private static AppDbContext CreateInMemoryDb()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()
@@ -22,21 +24,20 @@ public class PullRequestsControllerTests
     [Fact]
     public async Task Create_And_GetDeveloperMetrics_CalculatesActionabilityCorrectly()
     {
-        using var db = CreateInMemoryDb();
-        var dev = new TeamMember { Name = "Kaushik (Developer)", Email = "kaushik@test.com", Role = RoleType.Developer };
-        var reviewer = new TeamMember { Name = "Athul (Developer)", Email = "athul@test.com", Role = RoleType.Developer };
+        using var dbContext = CreateInMemoryDb();
+        var developer = new TeamMember { Name = "Karin (Developer)", Email = "karin@test.com", Role = RoleType.Developer };
+        var reviewer = new TeamMember { Name = "Oscar (Developer)", Email = "oscar@test.com", Role = RoleType.Developer };
         var sprint = new Sprint { Name = "Sprint 25", StartDate = DateTime.UtcNow, EndDate = DateTime.UtcNow.AddDays(14) };
 
-        db.TeamMembers.AddRange(dev, reviewer);
-        db.Sprints.Add(sprint);
-        await db.SaveChangesAsync();
+        dbContext.TeamMembers.AddRange(developer, reviewer);
+        dbContext.Sprints.Add(sprint);
+        await dbContext.SaveChangesAsync();
 
-        var controller = new PullRequestsController(db);
+        var controller = new PullRequestsController(dbContext, null!);
 
-        // Create PR 1: 10 total comments, 4 actionable
         var request1 = new CreatePullRequestLogRequest(
             WorkItemId: null,
-            AuthorId: dev.Id,
+            AuthorId: developer.Id,
             ReviewerId: reviewer.Id,
             SprintId: sprint.Id,
             PrNumber: "PR-101",
@@ -48,10 +49,9 @@ public class PullRequestsControllerTests
             ReviewStatus: "Approved"
         );
 
-        // Create PR 2: 6 total comments, 2 actionable
         var request2 = new CreatePullRequestLogRequest(
             WorkItemId: null,
-            AuthorId: dev.Id,
+            AuthorId: developer.Id,
             ReviewerId: reviewer.Id,
             SprintId: sprint.Id,
             PrNumber: "PR-102",
@@ -63,15 +63,14 @@ public class PullRequestsControllerTests
             ReviewStatus: "Merged"
         );
 
-        await controller.Create(request1);
-        await controller.Create(request2);
+        await controller.Create(request1, NoCancellation);
+        await controller.Create(request2, NoCancellation);
 
-        // Fetch Developer Metrics
-        var result = await controller.GetDeveloperMetrics(sprint.Id);
+        var result = await controller.GetDeveloperMetrics(sprint.Id, NoCancellation);
         var okResult = Assert.IsType<OkObjectResult>(result.Result);
         var metrics = Assert.IsAssignableFrom<IEnumerable<DeveloperPrMetricsDto>>(okResult.Value);
 
-        var devMetric = metrics.First(m => m.DeveloperId == dev.Id);
+        var devMetric = metrics.First(metric => metric.DeveloperId == developer.Id);
         Assert.Equal(2, devMetric.TotalPrsCreated);
         Assert.Equal(16, devMetric.TotalCommentsReceived);
         Assert.Equal(6, devMetric.ActionableCommentsReceived);

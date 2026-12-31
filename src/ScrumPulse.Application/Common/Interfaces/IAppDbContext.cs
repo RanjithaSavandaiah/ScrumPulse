@@ -1,9 +1,11 @@
 namespace ScrumPulse.Application.Common.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Entities;
 
 public interface IAppDbContext
 {
+    DbSet<Team> Teams { get; }
     DbSet<Sprint> Sprints { get; }
     DbSet<TeamMember> TeamMembers { get; }
     DbSet<WorkItem> WorkItems { get; }
@@ -17,6 +19,14 @@ public interface IAppDbContext
     DbSet<TechDebtItem> TechDebtItems { get; }
     DbSet<TechTalkLog> TechTalkLogs { get; }
     DbSet<PullRequestReviewLog> PullRequestReviewLogs { get; }
+    DbSet<BoardConnection> BoardConnections { get; }
+    DbSet<MemberSignInCode> MemberSignInCodes { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// For changes that build on the stored value, such as a counter. Reads the entity again and repeats the change
+    /// when somebody else saved first.
+    /// </summary>
+    Task SaveWithRetryAsync<T>(T entity, Action<T> change, CancellationToken cancellationToken = default) where T : BaseEntity;
 }

@@ -1,137 +1,81 @@
 namespace ScrumPulse.Infrastructure.Persistence;
+
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Application.CQRS.Teams;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using System.Text.RegularExpressions;
 
+using Microsoft.Extensions.Logging;
+
 public static class DbInitializer
 {
-    public static async Task EnsureSchemaUpToDateAsync(AppDbContext context)
+    /// <summary>Hash of the old demo code, which is still in the git history.</summary>
+    private const string RetiredJoinCodeHash = "2ACDAB857C2D09CB4421461D956094D322C06D505B655A0C83C29B3261747380";
+
+    /// <summary>Nobody can own a .example address.</summary>
+    private static readonly string[] DemoEmails =
+        ["sm@scrumpulse.example", "dev1@scrumpulse.example", "dev2@scrumpulse.example", "qa@scrumpulse.example"];
+
+    /// <summary>Older versions saved this link when nobody had entered a pull request.</summary>
+    private const string InventedPullRequestUrl = "https://github.com/ScrumPulse/pulls/101";
+    private const string InventedActionItems = "Maintain focus on DoD quality checks and architectural mentoring";
+    private const string InventedGoals = "Lead architectural spike for distributed cloud streaming";
+
+    /// <summary>The old code is in the git history, so it must not work any more.</summary>
+    private static async Task ReplaceRetiredJoinCodeAsync(AppDbContext context, string? demoJoinCode, ILogger? logger)
     {
-        try
+        foreach (var team in await context.Teams.IgnoreQueryFilters().ToListAsync())
         {
-            var connection = context.Database.GetDbConnection();
-            var wasOpen = connection.State == System.Data.ConnectionState.Open;
-            if (!wasOpen) await context.Database.OpenConnectionAsync();
-
-            using var command = connection.CreateCommand();
-
-            // 1. Ensure PullRequestReviewLogs table exists
-            command.CommandText = @"
-                CREATE TABLE IF NOT EXISTS ""PullRequestReviewLogs"" (
-                    ""Id"" TEXT NOT NULL CONSTRAINT ""PK_PullRequestReviewLogs"" PRIMARY KEY,
-                    ""WorkItemId"" TEXT NULL,
-                    ""AuthorId"" TEXT NOT NULL,
-                    ""ReviewerId"" TEXT NULL,
-                    ""SprintId"" TEXT NULL,
-                    ""PrNumber"" TEXT NOT NULL,
-                    ""PrTitle"" TEXT NOT NULL,
-                    ""PrUrl"" TEXT NOT NULL,
-                    ""TotalCommentsCount"" INTEGER NOT NULL,
-                    ""ActionableCommentsCount"" INTEGER NOT NULL,
-                    ""ReviewSummary"" TEXT NOT NULL,
-                    ""ReviewStatus"" TEXT NOT NULL,
-                    ""CreatedAtUtc"" TEXT NOT NULL,
-                    ""MergedAtUtc"" TEXT NULL,
-                    ""UpdatedAtUtc"" TEXT NULL,
-                    ""IsDeleted"" INTEGER NOT NULL DEFAULT 0
-                );
-            ";
-            await command.ExecuteNonQueryAsync();
-
-            // 1b. Check if IsDeleted column exists in PullRequestReviewLogs
-            command.CommandText = "PRAGMA table_info(\"PullRequestReviewLogs\");";
-            using var prReader = await command.ExecuteReaderAsync();
-            var hasIsDeleted = false;
-            while (await prReader.ReadAsync())
+            if (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(team.JoinCode))) == RetiredJoinCodeHash)
             {
-                var colName = prReader["name"]?.ToString();
-                if (string.Equals(colName, "IsDeleted", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasIsDeleted = true;
-                    break;
-                }
+                team.JoinCode = await NewJoinCodeAsync(context, demoJoinCode, team.Name, logger);
+                await context.SaveChangesAsync();
             }
-            await prReader.CloseAsync();
-
-            if (!hasIsDeleted)
-            {
-                await context.Database.ExecuteSqlRawAsync("ALTER TABLE \"PullRequestReviewLogs\" ADD COLUMN \"IsDeleted\" INTEGER NOT NULL DEFAULT 0;");
-            }
-
-            // 2. Ensure TeamLeaves has LeaveSlot column
-            command.CommandText = "PRAGMA table_info(\"TeamLeaves\");";
-            using var reader = await command.ExecuteReaderAsync();
-            var hasLeaveSlot = false;
-            while (await reader.ReadAsync())
-            {
-                var colName = reader["name"]?.ToString();
-                if (string.Equals(colName, "LeaveSlot", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasLeaveSlot = true;
-                    break;
-                }
-            }
-            await reader.CloseAsync();
-
-            if (!hasLeaveSlot)
-            {
-                await context.Database.ExecuteSqlRawAsync("ALTER TABLE \"TeamLeaves\" ADD COLUMN \"LeaveSlot\" TEXT NOT NULL DEFAULT 'FullDay';");
-            }
-
-            // 3. Ensure DailyStandups has SprintId column
-            command.CommandText = "PRAGMA table_info(\"DailyStandups\");";
-            using var reader2 = await command.ExecuteReaderAsync();
-            var hasSprintId = false;
-            while (await reader2.ReadAsync())
-            {
-                var colName = reader2["name"]?.ToString();
-                if (string.Equals(colName, "SprintId", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasSprintId = true;
-                    break;
-                }
-            }
-            await reader2.CloseAsync();
-
-            if (!hasSprintId)
-            {
-                await context.Database.ExecuteSqlRawAsync("ALTER TABLE \"DailyStandups\" ADD COLUMN \"SprintId\" TEXT NULL;");
-            }
-
-            // 4. Ensure WorkItems has EstimatedHours column
-            command.CommandText = "PRAGMA table_info(\"WorkItems\");";
-            using var reader3 = await command.ExecuteReaderAsync();
-            var hasEstimatedHours = false;
-            while (await reader3.ReadAsync())
-            {
-                var colName = reader3["name"]?.ToString();
-                if (string.Equals(colName, "EstimatedHours", StringComparison.OrdinalIgnoreCase))
-                {
-                    hasEstimatedHours = true;
-                    break;
-                }
-            }
-            await reader3.CloseAsync();
-
-            if (!hasEstimatedHours)
-            {
-                await context.Database.ExecuteSqlRawAsync("ALTER TABLE \"WorkItems\" ADD COLUMN \"EstimatedHours\" REAL NULL;");
-            }
-
-            if (!wasOpen) await context.Database.CloseConnectionAsync();
-        }
-        catch
-        {
-            // Table or database initialization error handled gracefully
         }
     }
 
-    public static async Task SeedAsync(AppDbContext context)
+    private static async Task<string> NewJoinCodeAsync(AppDbContext context, string? configured, string squad, ILogger? logger)
     {
-        await EnsureSchemaUpToDateAsync(context);
+        // The app converts codes to capitals.
+        var chosen = configured?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrEmpty(chosen) && !await context.Teams.IgnoreQueryFilters().AnyAsync(team => team.JoinCode == chosen)) return chosen;
 
-        // Clean existing team members' names to prevent duplicate role suffix in brackets
+        var code = await SquadJoinCode.GenerateUnusedAsync(context, CancellationToken.None);
+        // Otherwise nobody would know the code.
+        logger?.LogWarning("The join code of squad {Squad} is now {JoinCode}. It can be changed on the Team Roster page.", squad, code);
+        return code;
+    }
+
+    /// <param name="demoJoinCode">Join code of the sample squad. A random one is used and logged when it is missing.</param>
+    public static async Task SeedAsync(AppDbContext context, bool seedDemoData = false, ILogger? logger = null, string? demoJoinCode = null)
+    {
+        await ReplaceRetiredJoinCodeAsync(context, demoJoinCode, logger);
+
+        // Older versions created this squad. Its members move to one that still exists.
+        var legacyCoreSquads = await context.Teams
+            .Where(candidate => candidate.Slug == "core-engineering" || candidate.Name == "Core Engineering Squad")
+            .ToListAsync();
+        if (legacyCoreSquads.Count > 0)
+        {
+            var legacyIds = legacyCoreSquads.Select(candidate => candidate.Id).ToList();
+            var remainingTeams = await context.Teams.Where(candidate => candidate.IsActive && !legacyIds.Contains(candidate.Id)).ToListAsync();
+            var targetSquad = remainingTeams.FirstOrDefault(candidate => candidate.Slug.Contains("fikacoders") || candidate.Name.Contains("Fikacoders", StringComparison.OrdinalIgnoreCase))
+                ?? remainingTeams.FirstOrDefault();
+            var membersLinked = await context.TeamMembers
+                .Where(candidate => candidate.TeamId.HasValue && legacyIds.Contains(candidate.TeamId.Value))
+                .ToListAsync();
+            foreach (var currentMember in membersLinked)
+            {
+                currentMember.TeamId = targetSquad?.Id;
+            }
+            context.Teams.RemoveRange(legacyCoreSquads);
+            await context.SaveChangesAsync();
+        }
+
+        // Older versions put the role behind the name.
         var existingMembers = await context.TeamMembers.ToListAsync();
         foreach (var member in existingMembers)
         {
@@ -142,18 +86,101 @@ public static class DbInitializer
             }
         }
 
-        // Seed Default Team Members if database is newly initialized
-        if (!await context.TeamMembers.AnyAsync())
+        var inventedPullRequests = await context.WorkItems
+            .IgnoreQueryFilters()
+            .Where(item => item.PrUrl == InventedPullRequestUrl)
+            .ToListAsync();
+        foreach (var item in inventedPullRequests)
         {
-            var sm = new TeamMember { Name = "Ranjitha", Email = "ranjitha.sm@scrumpulse.io", Role = RoleType.ScrumMaster, Location = "Offshore", Avatar = "RS", ActiveWipLimit = 5 };
-            var dev1 = new TeamMember { Name = "Kaushik", Email = "kaushik.dev@scrumpulse.io", Role = RoleType.Developer, Location = "Offshore", Avatar = "KD", ActiveWipLimit = 3 };
-            var dev2 = new TeamMember { Name = "Athul", Email = "athul.dev@scrumpulse.io", Role = RoleType.Developer, Location = "Offshore", Avatar = "AD", ActiveWipLimit = 3 };
-            var dev3 = new TeamMember { Name = "Venkat", Email = "venkat.dev@scrumpulse.io", Role = RoleType.Developer, Location = "Offshore", Avatar = "VD", ActiveWipLimit = 3 };
-            var dev4 = new TeamMember { Name = "Suhaim", Email = "suhaim.dev@scrumpulse.io", Role = RoleType.Developer, Location = "Offshore", Avatar = "SD", ActiveWipLimit = 3 };
-            var qa1 = new TeamMember { Name = "Angan", Email = "angan.qa@scrumpulse.io", Role = RoleType.QaEngineer, Location = "Offshore", Avatar = "AQ", ActiveWipLimit = 4 };
-            var cdl = new TeamMember { Name = "Rahul", Email = "rahul.cdl@scrumpulse.io", Role = RoleType.Cdl, Location = "Offshore", Avatar = "RC", ActiveWipLimit = 5 };
+            item.PrUrl = null;
+            if (item.PrNumber == "#101") item.PrNumber = null;
+        }
 
-            context.TeamMembers.AddRange(sm, dev1, dev2, dev3, dev4, qa1, cdl);
+        // Older versions filled in agreements nobody had made.
+        var inventedAgreements = await context.Monthly1on1Feedbacks
+            .IgnoreQueryFilters()
+            .Where(feedback => feedback.ActionItems == InventedActionItems || feedback.NextMonthGoals == InventedGoals)
+            .ToListAsync();
+        foreach (var feedback in inventedAgreements)
+        {
+            if (feedback.ActionItems == InventedActionItems) feedback.ActionItems = string.Empty;
+            if (feedback.NextMonthGoals == InventedGoals) feedback.NextMonthGoals = string.Empty;
+        }
+
+        // Earlier versions added demo members in production too. They are hidden here.
+        if (!seedDemoData)
+        {
+            var legacyDemoMembers = await context.TeamMembers
+                .Where(candidate => DemoEmails.Contains(candidate.Email))
+                .ToListAsync();
+
+            if (legacyDemoMembers.Count > 0)
+            {
+                foreach (var member in legacyDemoMembers)
+                {
+                    member.IsDeleted = true;
+                    member.IsActive = false;
+                }
+            }
+        }
+        else
+        {
+            var demoTeam = await context.Teams.OrderBy(team => team.CreatedAtUtc).FirstOrDefaultAsync();
+            if (demoTeam == null)
+            {
+                demoTeam = new Team
+                {
+                    Name = "Fikacoders",
+                    Slug = "fikacoders",
+                    Description = "Primary Engineering Squad",
+                    JoinCode = await NewJoinCodeAsync(context, demoJoinCode, "Fikacoders", logger),
+                    IsActive = true
+                };
+                context.Teams.Add(demoTeam);
+                await context.SaveChangesAsync();
+            }
+
+            // Nobody is signed in yet, so the squad filter would hide everything.
+            if (!await context.Sprints.IgnoreQueryFilters().AnyAsync())
+            {
+                var now = DateTime.UtcNow;
+                var sprint = new Sprint
+                {
+                    Name = "Sprint 1",
+                    StartDate = now.AddDays(-7),
+                    EndDate = now.AddDays(7),
+                    Goal = "Customers can pay by invoice",
+                    IsActive = true,
+                    CommittedStoryPoints = 40,
+                    TeamId = demoTeam.Id
+                };
+                context.Sprints.Add(sprint);
+                await context.SaveChangesAsync();
+            }
+
+            var softDeletedDemoMembers = await context.TeamMembers
+                .IgnoreQueryFilters()
+                .Where(candidate => DemoEmails.Contains(candidate.Email))
+                .ToListAsync();
+
+            if (softDeletedDemoMembers.Count > 0)
+            {
+                foreach (var member in softDeletedDemoMembers)
+                {
+                    member.IsDeleted = false;
+                    member.IsActive = true;
+                    if (member.TeamId == null) member.TeamId = demoTeam.Id;
+                }
+            }
+            else if (!await context.TeamMembers.IgnoreQueryFilters().AnyAsync())
+            {
+                var scrumMaster = new TeamMember { TeamId = demoTeam.Id, Name = "Scrum Master", Email = "sm@scrumpulse.example", Role = RoleType.ScrumMaster, Location = "Offshore", Avatar = "SM", ActiveWipLimit = 5 };
+                var dev1 = new TeamMember { TeamId = demoTeam.Id, Name = "Developer 1", Email = "dev1@scrumpulse.example", Role = RoleType.Developer, Location = "Offshore", Avatar = "D1", ActiveWipLimit = 3 };
+                var dev2 = new TeamMember { TeamId = demoTeam.Id, Name = "Developer 2", Email = "dev2@scrumpulse.example", Role = RoleType.Developer, Location = "Offshore", Avatar = "D2", ActiveWipLimit = 3 };
+                var qa1 = new TeamMember { TeamId = demoTeam.Id, Name = "QA Engineer", Email = "qa@scrumpulse.example", Role = RoleType.QaEngineer, Location = "Offshore", Avatar = "QA", ActiveWipLimit = 4 };
+
+                context.TeamMembers.AddRange(scrumMaster, dev1, dev2, qa1);
+            }
         }
 
         await context.SaveChangesAsync();

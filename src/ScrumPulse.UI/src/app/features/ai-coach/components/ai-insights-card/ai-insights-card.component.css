@@ -43,7 +43,13 @@
 }
 
 .insight-title {
-  color: var(--accent-primary);
+  color: var(--primary-text);
+}
+
+.insight-source {
+  margin-left: auto;
+  margin-right: 8px;
+  color: var(--text-secondary);
 }
 
 .insight-summary {
@@ -59,11 +65,11 @@
 }
 
 .findings-heading {
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
 }
 
 .recommendations-heading {
-  color: var(--accent-success);
+  color: var(--success-text);
 }
 
 .findings-list, .recommendations-list {
@@ -84,8 +90,8 @@
 .finding-item {
   padding: 0.45rem 0.75rem;
   border-radius: 0.5rem;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 6%, transparent);
   font-size: 0.84rem;
   line-height: 1.4;
 }
@@ -93,13 +99,20 @@
 .strength-item {
   background: rgba(16, 185, 129, 0.08);
   border-color: rgba(16, 185, 129, 0.25);
-  color: #34d399;
+  color: var(--success-text);
 }
 
 .weakness-item {
   background: rgba(239, 68, 68, 0.08);
   border-color: rgba(239, 68, 68, 0.25);
-  color: #f87171;
+  color: var(--danger-text);
+}
+
+.pending-item {
+  background: rgba(148, 163, 184, 0.06);
+  border-color: rgba(148, 163, 184, 0.2);
+  color: var(--text-secondary);
+  border-left: 3px solid #64748b;
 }
 
 .rec-item {
@@ -111,8 +124,8 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
   padding: 0.6rem 0.85rem;
   border-radius: 0.65rem;
   margin-bottom: 1rem;
@@ -128,12 +141,35 @@
 }
 
 .picker-select {
-  background: #1e293b;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #fff;
-  padding: 0.35rem 0.65rem;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-glass);
+  color: var(--text-primary);
+  padding: 0.4rem 0.75rem;
   border-radius: 0.45rem;
   font-size: 0.84rem;
   outline: none;
   cursor: pointer;
+}
+
+.picker-select option {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+/* Light theme */
+[data-theme="light"] .target-picker-bar {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .picker-select {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="light"] .picker-select option {
+  background: #ffffff;
+  color: #0f172a;
 }

@@ -22,6 +22,7 @@ import { ReviewsEffects } from './reviews/reviews.effects';
 import { RetrosEffects } from './retros/retros.effects';
 import { KudosEffects } from './kudos/kudos.effects';
 import { TechHubEffects } from './tech-hub/tech-hub.effects';
+import { SuccessMessagesEffects } from './success-messages.effects';
 
 export interface AppState {
   sprints: SprintsState;
@@ -62,10 +63,10 @@ export const appEffects = [
   ReviewsEffects,
   RetrosEffects,
   KudosEffects,
-  TechHubEffects
+  TechHubEffects,
+  SuccessMessagesEffects
 ];
 
-// Re-export all feature actions and selectors
 export * from './sprints/sprints.actions';
 export * from './sprints/sprints.selectors';
 export * from './work-items/work-items.actions';

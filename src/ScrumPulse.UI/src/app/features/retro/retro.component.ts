@@ -1,31 +1,35 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+
+import { FormField, form } from '@angular/forms/signals';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { RetroActions } from '../../core/state';
 import { IconComponent } from '../../core/components/icon/icon.component';
 import { ConfirmModalComponent } from '../../core/components/confirm-modal/confirm-modal.component';
-import { AddRetroCardModalComponent } from './components/add-retro-card-modal/add-retro-card-modal.component';
-import { RetroActionItem, RetroCard, Sprint } from '../../core/models/scrum.models';
+import { AddRetroCardModalComponent, RetroCardForm } from './components/add-retro-card-modal/add-retro-card-modal.component';
+import { RetroActionForm, RetroActionModalComponent } from './components/retro-action-modal/retro-action-modal.component';
+import { RetroActionItem, RetroCard, RetroCategory } from '../../core/models/scrum.models';
 
 @Component({
   selector: 'app-retro',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, AddRetroCardModalComponent, ConfirmModalComponent],
+  imports: [FormField, IconComponent, AddRetroCardModalComponent, RetroActionModalComponent, ConfirmModalComponent],
   templateUrl: './retro.component.html',
   styleUrl: './retro.component.css'
 })
 export class RetroComponent implements OnInit {
   state = inject(ScrumStateService);
+  private readonly saves = inject(DialogSaves);
 
-  showRetroModal = signal(false);
-  editingCard = signal<RetroCard | null>(null);
-  cardToDelete = signal<RetroCard | null>(null);
+  readonly showRetroModal = signal(false);
+  readonly editingCard = signal<RetroCard | null>(null);
+  readonly cardToDelete = signal<RetroCard | null>(null);
 
-  showActionModal = signal(false);
-  editingAction = signal<RetroActionItem | null>(null);
-  actionToDelete = signal<RetroActionItem | null>(null);
+  readonly showActionModal = signal(false);
+  readonly editingAction = signal<RetroActionItem | null>(null);
+  readonly actionToDelete = signal<RetroActionItem | null>(null);
 
-  selectedSprintId = signal<string>('ALL');
+  readonly selectedSprintId = signal<string>('ALL');
+  readonly sprintField = form(this.selectedSprintId);
 
   ngOnInit(): void {
     const active = this.state.activeSprint();
@@ -34,38 +38,38 @@ export class RetroComponent implements OnInit {
     }
   }
 
-  actionForm = {
-    title: '',
-    assigneeId: '',
-    dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-    isCompleted: false
-  };
-
-  selectedSprintObj = computed(() => {
+  readonly selectedSprintObj = computed(() => {
     const id = this.selectedSprintId();
     if (id === 'ALL') return null;
-    return this.state.sprints().find(s => s.id === id) || null;
+    return this.state.sprints().find(sprint => sprint.id === id) || null;
   });
 
-  filteredCards = computed(() => {
+  readonly filteredCards = computed(() => {
     const sprintId = this.selectedSprintId();
-    const cards = this.state.retroCards();
+    let cards = this.state.retroCards();
+    const current = this.state.currentTeam();
+    if (current) {
+      const squadMemberIds = new Set(this.state.squadMembers().map(member => member.id.toLowerCase().trim()));
+      cards = cards.filter(card => !card.authorId || squadMemberIds.has(card.authorId.toLowerCase().trim()));
+    }
     if (sprintId === 'ALL') return cards;
     return cards.filter(card => card.sprintId === sprintId);
   });
 
-  filteredActions = computed(() => {
+  readonly filteredActions = computed(() => {
     const sprintId = this.selectedSprintId();
-    const actions = this.state.retroActions();
+    let actions = this.state.retroActions();
+    const current = this.state.currentTeam();
+    if (current) {
+      const squadMemberIds = new Set(this.state.squadMembers().map(member => member.id.toLowerCase().trim()));
+      actions = actions.filter(action => !action.assigneeId || squadMemberIds.has(action.assigneeId.toLowerCase().trim()));
+    }
     if (sprintId === 'ALL') return actions;
     return actions.filter(action => action.sprintId === sprintId);
   });
 
-  getCardsByCategory(categoryIndex: number) {
-    const categoryNames = ['WentWell', 'DidntGoWell', 'Ideas', 'ActionItem'];
-    return this.filteredCards().filter((retroCard: any) => {
-      return retroCard.category === categoryIndex || retroCard.category === categoryNames[categoryIndex];
-    });
+  getCardsByCategory(category: RetroCategory): RetroCard[] {
+    return this.filteredCards().filter(card => card.category === category);
   }
 
   onOpenAddCard(): void {
@@ -94,47 +98,33 @@ export class RetroComponent implements OnInit {
     this.cardToDelete.set(null);
   }
 
-  onSaveRetroCard(cardData: { category: number; authorId: string; content: string; isAnonymous: boolean }) {
+  onSaveRetroCard(cardData: RetroCardForm): void {
     const edit = this.editingCard();
     if (edit) {
-      this.state.updateRetroCard(edit.id, {
-        ...cardData,
-        sprintId: edit.sprintId
-      });
-      this.editingCard.set(null);
+      const changes = { ...cardData, authorId: cardData.authorId || null, sprintId: edit.sprintId };
+      this.saves.closeWhenSaved(RetroActions.updateRetroCardSuccess, () => this.state.updateRetroCard(edit.id, changes), () => this.closeCardModal());
     } else {
       const targetSprintId = this.selectedSprintId() !== 'ALL'
         ? this.selectedSprintId()
         : this.state.activeSprint()?.id;
 
-      this.state.createRetroCard({
-        ...cardData,
-        sprintId: targetSprintId,
-        authorId: cardData.authorId || this.state.members()[0]?.id
-      });
+      const card = { ...cardData, sprintId: targetSprintId, authorId: cardData.authorId || null };
+      this.saves.closeWhenSaved(RetroActions.createRetroCardSuccess, () => this.state.createRetroCard(card), () => this.closeCardModal());
     }
+  }
+
+  closeCardModal(): void {
     this.showRetroModal.set(false);
+    this.editingCard.set(null);
   }
 
   onOpenAddAction(): void {
     this.editingAction.set(null);
-    this.actionForm = {
-      title: '',
-      assigneeId: this.state.members()[0]?.id || '',
-      dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-      isCompleted: false
-    };
     this.showActionModal.set(true);
   }
 
   onEditAction(action: RetroActionItem): void {
     this.editingAction.set(action);
-    this.actionForm = {
-      title: action.title,
-      assigneeId: action.assigneeId || '',
-      dueDate: action.dueDate ? new Date(action.dueDate).toISOString().split('T')[0] : '',
-      isCompleted: action.isCompleted
-    };
     this.showActionModal.set(true);
   }
 
@@ -154,32 +144,16 @@ export class RetroComponent implements OnInit {
     this.actionToDelete.set(null);
   }
 
-  onSaveAction(): void {
-    if (!this.actionForm.title.trim()) return;
-
+  onSaveAction({ title, assigneeId, dueDate, isCompleted }: RetroActionForm): void {
     const edit = this.editingAction();
-    const targetSprintId = this.selectedSprintId() !== 'ALL'
-      ? this.selectedSprintId()
-      : this.state.activeSprint()?.id;
+    const chosenSprintId = this.selectedSprintId() !== 'ALL' ? this.selectedSprintId() : this.state.activeSprint()?.id;
+    const action = { sprintId: edit?.sprintId || chosenSprintId, title, assigneeId: assigneeId || null, dueDate: dueDate || null };
+    const close = () => this.showActionModal.set(false);
 
     if (edit) {
-      this.state.updateRetroAction(edit.id, {
-        sprintId: edit.sprintId || targetSprintId,
-        title: this.actionForm.title.trim(),
-        assigneeId: this.actionForm.assigneeId || null,
-        dueDate: this.actionForm.dueDate || null,
-        isCompleted: this.actionForm.isCompleted
-      });
-      this.editingAction.set(null);
+      this.saves.closeWhenSaved(RetroActions.updateRetroActionSuccess, () => this.state.updateRetroAction(edit.id, { ...action, isCompleted }), close);
     } else {
-      this.state.createRetroAction({
-        sprintId: targetSprintId,
-        title: this.actionForm.title.trim(),
-        assigneeId: this.actionForm.assigneeId || null,
-        dueDate: this.actionForm.dueDate || null
-      });
+      this.saves.closeWhenSaved(RetroActions.createRetroActionSuccess, () => this.state.createRetroAction(action), close);
     }
-
-    this.showActionModal.set(false);
   }
 }

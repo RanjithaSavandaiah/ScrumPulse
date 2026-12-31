@@ -1,36 +1,84 @@
-# Build & Output
-bin/
-obj/
-dist/
-out/
-publish/
+# Build output
+[Bb]in/
+[Oo]bj/
+[Dd]ist/
+[Oo]ut/
+[Pp]ublish/
+
+# Built UI, except for the static files that are kept in the repository
+src/ScrumPulse.Api/wwwroot/*
+!src/ScrumPulse.Api/wwwroot/ads.txt
+!src/ScrumPulse.Api/wwwroot/favicon.ico
+!src/ScrumPulse.Api/wwwroot/robots.txt
+!src/ScrumPulse.Api/wwwroot/sitemap.xml
 
 # Node
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+pnpm-debug.log*
 .angular/
+.npm/
+.yarn/
 
-# IDE & OS
+# Test results
+[Tt]est[Rr]esults/
+test-results/
+coverage/
+*.cobertura.xml
+*.trx
+*.coverage
+*.coveragexml
+
+# Editors
 .vs/
-.vscode/
+**/.vscode/
 .idea/
-*.user
 *.suo
+*.user
 *.userosscache
 *.sln.docstates
+*.userprefs
 .DS_Store
 Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
 
-# Database & Logs
+# Databases
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
+# Not a database. Windows ignores capitals, so the rule for *.sqlite matches this project.
+!src/ScrumPulse.Migrations.Sqlite/
+*.dmp
+*.dump
+*.crash
+
+# Logs
 *.log
 logs/
 
-# Secrets & Environment
+# Secrets
 appsettings.Development.json
 appsettings.Local.json
+appsettings*.local.json
 .env
+.env.*
+!.env.example
+secrets.json
+*.pfx
+*.pem
+*.key
+*.cer
+*.crt
+
+# Temporary files
+*.tmp
+*.temp
+*~
+*.swp

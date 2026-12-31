@@ -1,4 +1,5 @@
 namespace ScrumPulse.Domain.Entities;
+
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
@@ -22,7 +23,18 @@ public class Blocker : BaseEntity
     public DateTime? ResolvedAtUtc { get; set; }
     public string? ResolutionNotes { get; set; }
 
+    public bool WasSlaBreachedOnResolution { get; set; }
+
+    /// <summary>Working hours lost. Lowers the capacity of the sprint.</summary>
+    public double BlockedHours { get; set; } = 0;
+
     public bool IsResolved => ResolvedAtUtc.HasValue;
-    public double HoursWaiting => Math.Round(((ResolvedAtUtc ?? DateTime.UtcNow) - RaisedAtUtc).TotalHours, 1);
-    public bool IsSlaBreached => HoursWaiting > SlaHoursLimit && !IsResolved;
+
+    public double HoursWaiting => Math.Round(
+        ((ResolvedAtUtc ?? DateTime.UtcNow) - RaisedAtUtc).TotalHours, 1);
+
+    /// <summary>Fixed once the blocker is resolved, until then compared to the current time.</summary>
+    public bool IsSlaBreached => IsResolved
+        ? WasSlaBreachedOnResolution
+        : HoursWaiting > SlaHoursLimit;
 }

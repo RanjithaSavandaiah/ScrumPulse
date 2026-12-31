@@ -1,0 +1,73 @@
+version: 2
+
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      microsoft:
+        patterns: ["Microsoft.*", "System.*", "dotnet-ef"]
+        update-types: [minor, patch]
+      others:
+        patterns: ["*"]
+        exclude-patterns: ["Microsoft.*", "System.*", "dotnet-ef"]
+        update-types: [minor, patch]
+    ignore:
+      # A new major version comes with .NET, see the upgrade-frameworks skill.
+      - dependency-name: "Microsoft.AspNetCore.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: dotnet-sdk
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /src/ScrumPulse.UI
+    schedule:
+      interval: weekly
+    groups:
+      angular:
+        patterns: ["@angular/*", "@ngrx/*", "angular-eslint"]
+        update-types: [minor, patch]
+      others:
+        patterns: ["*"]
+        exclude-patterns: ["@angular/*", "@ngrx/*", "angular-eslint"]
+        update-types: [minor, patch]
+    ignore:
+      # These need "ng update", which also changes the code.
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@ngrx/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "angular-eslint"
+        update-types: ["version-update:semver-major"]
+      # Angular decides which version works.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # zone.js/testing, which fakeAsync needs, cannot start with a newer major version.
+      - dependency-name: jasmine-core
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/jasmine"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

@@ -1,141 +1,57 @@
 namespace ScrumPulse.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Api.Filters;
+using ScrumPulse.Application.CQRS;
+using ScrumPulse.Application.CQRS.Leaves;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Services;
-using ScrumPulse.Domain.Entities;
 
-public class LeavesController(IAppDbContext db, IMetricsCalculatorService metricsCalculatorService) : BaseApiController
+public class LeavesController(IMediator mediator, IMetricsCalculatorService metricsCalculatorService, ITenantContext tenantContext) : BaseApiController
 {
     [HttpGet]
+    [ProducesResponseType(typeof(IEnumerable<TeamLeaveDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<TeamLeaveDto>>> GetAll(
-        [FromQuery] Guid? memberId,
-        [FromQuery] int? year,
-        [FromQuery] int? month)
-    {
-        var query = db.TeamLeaves
-            .Include(leave => leave.TeamMember)
-            .AsQueryable();
-
-        if (memberId.HasValue)
-        {
-            query = query.Where(l => l.TeamMemberId == memberId.Value);
-        }
-
-        if (year.HasValue && month.HasValue)
-        {
-            var startOfMonth = new DateTime(year.Value, month.Value, 1);
-            var endOfMonth = startOfMonth.AddMonths(1).AddDays(-1);
-            query = query.Where(l => l.StartDate <= endOfMonth && l.EndDate >= startOfMonth);
-        }
-
-        var list = await query
-            .OrderByDescending(leave => leave.StartDate)
-            .ToListAsync();
-
-        return Ok(list.Select(leave => new TeamLeaveDto(
-            leave.Id,
-            leave.TeamMemberId,
-            leave.TeamMember?.Name ?? "Member",
-            leave.StartDate,
-            leave.EndDate,
-            leave.Reason,
-            leave.LeaveType,
-            leave.Location,
-            leave.IsApproved,
-            leave.TotalDays,
-            leave.LeaveSlot
-        )));
-    }
+        [FromQuery] Guid? memberId = null,
+        [FromQuery] int? year = null,
+        [FromQuery] int? month = null,
+        [FromQuery] DateTime? startDate = null,
+        [FromQuery] DateTime? endDate = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await mediator.QueryAsync(new GetLeavesQuery(memberId, year, month, startDate, endDate), cancellationToken));
 
     [HttpPost]
-    public async Task<ActionResult<TeamLeaveDto>> Submit([FromBody] SubmitLeaveRequest request)
+    [ProducesResponseType(typeof(TeamLeaveDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<TeamLeaveDto>> Submit([FromBody] SubmitLeaveRequest request, CancellationToken cancellationToken = default)
     {
-        var startDate = request.StartDate;
-        var endDate = request.EndDate < request.StartDate ? request.StartDate : request.EndDate;
-
-        var leave = new TeamLeave
-        {
-            TeamMemberId = request.TeamMemberId,
-            StartDate = startDate,
-            EndDate = endDate,
-            Reason = string.IsNullOrWhiteSpace(request.Reason) ? "Planned Leave" : request.Reason.Trim(),
-            LeaveType = string.IsNullOrWhiteSpace(request.LeaveType) ? "Privilege Leave" : request.LeaveType.Trim(),
-            LeaveSlot = string.IsNullOrWhiteSpace(request.LeaveSlot) ? "FullDay" : request.LeaveSlot.Trim(),
-            Location = string.IsNullOrWhiteSpace(request.Location) ? "Offshore" : request.Location.Trim(),
-            IsApproved = true
-        };
-        db.TeamLeaves.Add(leave);
-        await db.SaveChangesAsync();
-
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId);
-
-        return Ok(new TeamLeaveDto(
-            leave.Id,
-            leave.TeamMemberId,
-            member?.Name ?? "Member",
-            leave.StartDate,
-            leave.EndDate,
-            leave.Reason,
-            leave.LeaveType,
-            leave.Location,
-            leave.IsApproved,
-            leave.TotalDays,
-            leave.LeaveSlot
-        ));
+        return Answer(await mediator.SendAsync(new SubmitLeaveCommand(request, tenantContext.CurrentUser), cancellationToken));
     }
 
+    [RequireScrumMaster]
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<TeamLeaveDto>> Update(Guid id, [FromBody] SubmitLeaveRequest request)
+    [ProducesResponseType(typeof(TeamLeaveDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<TeamLeaveDto>> Update(Guid id, [FromBody] SubmitLeaveRequest request, CancellationToken cancellationToken = default)
     {
-        var leave = await db.TeamLeaves.FindAsync(id);
-        if (leave == null) return NotFound();
-
-        var startDate = request.StartDate;
-        var endDate = request.EndDate < request.StartDate ? request.StartDate : request.EndDate;
-
-        leave.TeamMemberId = request.TeamMemberId;
-        leave.StartDate = startDate;
-        leave.EndDate = endDate;
-        leave.Reason = string.IsNullOrWhiteSpace(request.Reason) ? "Planned Leave" : request.Reason.Trim();
-        leave.LeaveType = string.IsNullOrWhiteSpace(request.LeaveType) ? "Privilege Leave" : request.LeaveType.Trim();
-        leave.LeaveSlot = string.IsNullOrWhiteSpace(request.LeaveSlot) ? "FullDay" : request.LeaveSlot.Trim();
-        if (!string.IsNullOrWhiteSpace(request.Location)) leave.Location = request.Location.Trim();
-
-        await db.SaveChangesAsync();
-
-        var member = await db.TeamMembers.FirstOrDefaultAsync(m => m.Id == request.TeamMemberId);
-
-        return Ok(new TeamLeaveDto(
-            leave.Id,
-            leave.TeamMemberId,
-            member?.Name ?? "Member",
-            leave.StartDate,
-            leave.EndDate,
-            leave.Reason,
-            leave.LeaveType,
-            leave.Location,
-            leave.IsApproved,
-            leave.TotalDays,
-            leave.LeaveSlot
-        ));
+        return Answer(await mediator.SendAsync(new UpdateLeaveCommand(id, request, tenantContext.CurrentUser), cancellationToken));
     }
 
+    [RequireScrumMaster]
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken = default)
     {
-        var leave = await db.TeamLeaves.FindAsync(id);
-        if (leave == null) return NotFound();
-
-        db.TeamLeaves.Remove(leave);
-        await db.SaveChangesAsync();
-        return NoContent();
+        var deleted = await mediator.SendAsync(new DeleteLeaveCommand(id), cancellationToken);
+        return deleted ? NoContent() : NotFound();
     }
 
     [HttpGet("capacity/{sprintId:guid}")]
     [HttpGet("sprint/{sprintId:guid}/capacity")]
-    public async Task<ActionResult<SprintCapacityDto>> GetCapacity(Guid sprintId) =>
-        Ok(await metricsCalculatorService.CalculateSprintCapacityAsync(sprintId));
+    [ProducesResponseType(typeof(SprintCapacityDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<SprintCapacityDto>> GetCapacity(Guid sprintId, CancellationToken cancellationToken = default) =>
+        Ok(await metricsCalculatorService.CalculateSprintCapacityAsync(sprintId, cancellationToken));
 }

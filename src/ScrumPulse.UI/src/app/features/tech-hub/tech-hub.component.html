@@ -1,22 +1,19 @@
 <section class="animate-fade-in tech-hub-section">
-  <!-- Top Hub Navigation & Stats Overview -->
   <div class="tech-hub-grid">
-    <!-- 1. Tech Debt Backlog Column -->
     <div class="hub-column">
       <div class="column-header">
         <div class="title-with-badge">
           <h3 class="section-title">
-            <app-icon name="wrench" [size]="20" color="var(--accent-warning)"></app-icon>
-            Tech Debt Payoff Backlog
+            <app-icon name="wrench" [size]="20" color="var(--warning-text)" />
+            Tech debt
           </h3>
           <span class="count-badge">{{ filteredTechDebt().length }}</span>
         </div>
         <button (click)="openCreateTechDebt()" class="btn-action-primary btn-add-debt">
-          <app-icon name="plus" [size]="15"></app-icon> Log Tech Debt
+          <app-icon name="plus" [size]="15" /> Log Tech Debt
         </button>
       </div>
 
-      <!-- Filter Pills -->
       <div class="filter-pills-row">
         <button
           type="button"
@@ -36,8 +33,8 @@
         </button>
         <button
           type="button"
-          (click)="techDebtFilter.set('In Progress')"
-          [class.active]="techDebtFilter() === 'In Progress'"
+          (click)="techDebtFilter.set('InProgress')"
+          [class.active]="techDebtFilter() === 'InProgress'"
           class="hub-pill"
         >
           In Progress
@@ -59,27 +56,26 @@
               <div class="card-title-group">
                 <h4 class="card-title" (click)="openEditTechDebt(item)">{{ item.title }}</h4>
                 <div class="badges-row">
-                  <span class="glass-badge" [ngClass]="'severity-' + (item.severity || 'Medium').toLowerCase()">
+                  <span class="glass-badge" [class]="'severity-' + (item.severity || 'Medium').toLowerCase()">
                     {{ item.severity }}
                   </span>
                   <span class="glass-badge badge-hours">
-                    <app-icon name="clock" [size]="12"></app-icon> {{ item.estimatedHours }}h
+                    <app-icon name="clock" [size]="12" /> {{ item.estimatedHours }}h
                   </span>
-                  <span class="glass-badge" [ngClass]="'status-' + (item.status || 'Identified').toLowerCase().replace(' ', '-')">
+                  <span class="glass-badge" [class]="'status-' + (item.status || 'Identified').toLowerCase().replace(' ', '-')">
                     {{ item.status || 'Identified' }}
                   </span>
                   <span class="glass-badge badge-assignee">
-                    <app-icon name="user" [size]="12" color="var(--accent-secondary)"></app-icon> {{ getAssigneeName(item) }}
+                    <app-icon name="user" [size]="12" color="var(--secondary-text)" /> {{ getAssigneeName(item) }}
                   </span>
                   @if (item.payoffSprintId) {
                     <span class="glass-badge badge-sprint">
-                      <app-icon name="calendar" [size]="12" color="var(--accent-primary)"></app-icon> {{ getSprintName(item.payoffSprintId) }}
+                      <app-icon name="calendar" [size]="12" color="var(--primary-text)" /> {{ getSprintName(item.payoffSprintId) }}
                     </span>
                   }
                 </div>
               </div>
 
-              <!-- Quick Item Actions -->
               <div class="card-actions">
                 <button
                   type="button"
@@ -87,7 +83,7 @@
                   class="btn-icon-sm"
                   [title]="item.status === 'Resolved' ? 'Reopen Tech Debt' : 'Mark as Resolved'"
                 >
-                  <app-icon [name]="item.status === 'Resolved' ? 'rotate-ccw' : 'check'" [size]="14" [color]="item.status === 'Resolved' ? 'var(--text-muted)' : 'var(--accent-success)'"></app-icon>
+                  <app-icon [name]="item.status === 'Resolved' ? 'rotate-ccw' : 'check'" [size]="14" [color]="item.status === 'Resolved' ? 'var(--text-muted)' : 'var(--success-text)'" />
                 </button>
                 <button
                   type="button"
@@ -95,7 +91,7 @@
                   class="btn-icon-sm"
                   title="Edit Tech Debt"
                 >
-                  <app-icon name="edit" [size]="14" color="var(--accent-primary)"></app-icon>
+                  <app-icon name="edit" [size]="14" color="var(--primary-text)" />
                 </button>
                 <button
                   type="button"
@@ -103,7 +99,7 @@
                   class="btn-icon-sm btn-delete"
                   title="Delete Tech Debt"
                 >
-                  <app-icon name="trash" [size]="14" color="var(--accent-danger)"></app-icon>
+                  <app-icon name="trash" [size]="14" color="var(--danger-text)" />
                 </button>
               </div>
             </div>
@@ -114,28 +110,27 @@
           </div>
         } @empty {
           <div class="glass-panel empty-state">
-            <app-icon name="wrench" [size]="32" color="var(--text-muted)"></app-icon>
-            <p>No technical debt items in this view.</p>
+            <app-icon name="wrench" [size]="32" color="var(--text-muted)" />
+            <p>Nothing here.</p>
             <button (click)="openCreateTechDebt()" class="btn-secondary btn-sm">
-              <app-icon name="plus" [size]="14"></app-icon> Log First Tech Debt
+              <app-icon name="plus" [size]="14" /> Add tech debt
             </button>
           </div>
         }
       </div>
     </div>
 
-    <!-- 2. Tech Talks Column -->
     <div class="hub-column">
       <div class="column-header">
         <div class="title-with-badge">
           <h3 class="section-title">
-            <app-icon name="mic" [size]="20" color="var(--accent-secondary)"></app-icon>
-            Weekly Offshore Tech Sharing Sessions
+            <app-icon name="mic" [size]="20" color="var(--secondary-text)" />
+            Tech talks
           </h3>
           <span class="count-badge badge-cyan">{{ state.techTalks().length }}</span>
         </div>
         <button (click)="openCreateTechTalk()" class="btn-action-primary btn-add-talk">
-          <app-icon name="plus" [size]="15"></app-icon> Log Tech Talk
+          <app-icon name="plus" [size]="15" /> Log Tech Talk
         </button>
       </div>
 
@@ -147,25 +142,24 @@
                 <h4 class="talk-topic" (click)="openEditTechTalk(talk)">{{ talk.topic }}</h4>
                 <div class="talk-meta-row">
                   <span class="meta-item presenter-tag">
-                    <app-icon name="user" [size]="13" color="var(--accent-secondary)"></app-icon>
+                    <app-icon name="user" [size]="13" color="var(--secondary-text)" />
                     <strong>{{ getPresenterName(talk) }}</strong>
                   </span>
                   <span class="meta-item">
-                    <app-icon name="calendar" [size]="13"></app-icon>
+                    <app-icon name="calendar" [size]="13" />
                     {{ talk.talkDate | date:'mediumDate' }}
                   </span>
                   <span class="meta-item duration-pill">
-                    <app-icon name="clock" [size]="12"></app-icon>
+                    <app-icon name="clock" [size]="12" />
                     {{ talk.durationMinutes }} mins
                   </span>
                 </div>
               </div>
 
-              <!-- Quick Talk Actions -->
               <div class="card-actions">
                 @if (talk.slidesUrl) {
-                  <a [href]="talk.slidesUrl" target="_blank" class="btn-icon-sm" title="View Slides / Recording">
-                    <app-icon name="external-link" [size]="14" color="var(--accent-secondary)"></app-icon>
+                  <a [href]="talk.slidesUrl" target="_blank" rel="noopener noreferrer" class="btn-icon-sm" title="View Slides / Recording">
+                    <app-icon name="external-link" [size]="14" color="var(--secondary-text)" />
                   </a>
                 }
                 <button
@@ -174,7 +168,7 @@
                   class="btn-icon-sm"
                   title="Edit Tech Talk"
                 >
-                  <app-icon name="edit" [size]="14" color="var(--accent-primary)"></app-icon>
+                  <app-icon name="edit" [size]="14" color="var(--primary-text)" />
                 </button>
                 <button
                   type="button"
@@ -182,7 +176,7 @@
                   class="btn-icon-sm btn-delete"
                   title="Delete Tech Talk"
                 >
-                  <app-icon name="trash" [size]="14" color="var(--accent-danger)"></app-icon>
+                  <app-icon name="trash" [size]="14" color="var(--danger-text)" />
                 </button>
               </div>
             </div>
@@ -193,10 +187,10 @@
           </div>
         } @empty {
           <div class="glass-panel empty-state">
-            <app-icon name="mic" [size]="32" color="var(--text-muted)"></app-icon>
-            <p>No tech sharing sessions recorded yet.</p>
+            <app-icon name="mic" [size]="32" color="var(--text-muted)" />
+            <p>No tech talks yet.</p>
             <button (click)="openCreateTechTalk()" class="btn-secondary btn-sm">
-              <app-icon name="plus" [size]="14"></app-icon> Record First Tech Talk
+              <app-icon name="plus" [size]="14" /> Add a tech talk
             </button>
           </div>
         }
@@ -204,53 +198,45 @@
     </div>
   </div>
 
-  <!-- Tech Debt Modal -->
   @if (isTechDebtModalOpen()) {
-    <app-tech-debt-modal
-      [techDebt]="selectedTechDebt()"
+    <app-tech-debt-modal [techDebt]="selectedTechDebt()"
       (close)="closeTechDebtModal()"
       (save)="saveTechDebt($event)"
       (delete)="deleteTechDebt($event)"
-    ></app-tech-debt-modal>
+     />
   }
 
-  <!-- Tech Talk Modal -->
   @if (isTechTalkModalOpen()) {
-    <app-tech-talk-modal
-      [techTalk]="selectedTechTalk()"
+    <app-tech-talk-modal [techTalk]="selectedTechTalk()"
       (close)="closeTechTalkModal()"
       (save)="saveTechTalk($event)"
       (delete)="deleteTechTalk($event)"
-    ></app-tech-talk-modal>
+     />
   }
 
-  <!-- Confirm Delete Tech Debt -->
   @if (debtToDelete(); as debt) {
-    <app-confirm-modal
-      title="Delete Tech Debt Task"
+    <app-confirm-modal title="Delete tech debt?"
       [message]="'Are you sure you want to delete \u0022' + debt.title + '\u0022?'"
-      subMessage="This will remove the item from the offshore engineering debt tracker."
+      subMessage="This cannot be undone."
       confirmText="Delete Debt Item"
       cancelText="Keep Item"
       confirmVariant="danger"
       icon="trash-2"
       (confirm)="onConfirmDeleteTechDebt()"
       (cancel)="onCancelDeleteTechDebt()"
-    ></app-confirm-modal>
+     />
   }
 
-  <!-- Confirm Delete Tech Talk -->
   @if (talkToDelete(); as talk) {
-    <app-confirm-modal
-      title="Delete Tech Talk Session"
+    <app-confirm-modal title="Delete tech talk?"
       [message]="'Are you sure you want to delete the tech talk \u0022' + talk.topic + '\u0022?'"
-      subMessage="This will remove the knowledge sharing record and presentation link."
+      subMessage="This cannot be undone."
       confirmText="Delete Session"
       cancelText="Keep Session"
       confirmVariant="danger"
       icon="trash-2"
       (confirm)="onConfirmDeleteTechTalk()"
       (cancel)="onCancelDeleteTechTalk()"
-    ></app-confirm-modal>
+     />
   }
 </section>

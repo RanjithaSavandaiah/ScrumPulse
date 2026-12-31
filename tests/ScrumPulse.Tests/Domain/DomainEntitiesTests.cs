@@ -53,12 +53,30 @@ public class DomainEntitiesTests
             StartDate = start,
             EndDate = end,
             Reason = "Festival PTO",
-            LeaveType = "Planned PTO",
+            LeaveType = LeaveCategory.PlannedTimeOff,
             IsApproved = true
         };
 
         Assert.Equal(3, leave.TotalDays);
         Assert.True(leave.IsApproved);
+    }
+
+    [Fact]
+    public void TeamLeave_DaysCalculation_ExcludesWeekendsAcrossDates()
+    {
+        // Friday to Monday: Fri, Sat, Sun, Mon -> 2 business days
+        var start = new DateTime(2026, 8, 7, 0, 0, 0, DateTimeKind.Utc); // Friday
+        var end = new DateTime(2026, 8, 10, 0, 0, 0, DateTimeKind.Utc);  // Monday
+        var leave = new TeamLeave
+        {
+            StartDate = start,
+            EndDate = end,
+            Reason = "Weekend Trip PTO",
+            LeaveType = LeaveCategory.PlannedTimeOff,
+            IsApproved = true
+        };
+
+        Assert.Equal(2, leave.TotalDays);
     }
 
     [Fact]
@@ -98,14 +116,14 @@ public class DomainEntitiesTests
         {
             Title = "Upgrade Npgsql driver",
             Description = "Upgrade to v10",
-            Severity = "Medium",
+            Severity = TechDebtSeverity.Medium,
             EstimatedHours = 4,
-            Status = "Identified"
+            Status = TechDebtStatus.Identified
         };
 
         Assert.Equal("Upgrade Npgsql driver", techDebt.Title);
         Assert.Equal(4, techDebt.EstimatedHours);
-        Assert.Equal("Identified", techDebt.Status);
+        Assert.Equal(TechDebtStatus.Identified, techDebt.Status);
     }
 
     [Fact]
@@ -123,5 +141,25 @@ public class DomainEntitiesTests
         Assert.Equal("Clean Architecture with EF Core", talk.Topic);
         Assert.Equal(presenterId, talk.PresenterId);
         Assert.Equal(45, talk.DurationMinutes);
+    }
+
+    [Fact]
+    public void Blocker_IsSlaBreached_TracksBothOpenAndResolvedState()
+    {
+        var blocker = new Blocker
+        {
+            Title = "Client dependency blocked",
+            SlaHoursLimit = 8,
+            RaisedAtUtc = DateTime.UtcNow.AddHours(-10) // 10 hours ago
+        };
+
+        Assert.True(blocker.IsSlaBreached);
+        Assert.False(blocker.IsResolved);
+
+        blocker.WasSlaBreachedOnResolution = blocker.HoursWaiting > blocker.SlaHoursLimit;
+        blocker.ResolvedAtUtc = DateTime.UtcNow;
+
+        Assert.True(blocker.IsResolved);
+        Assert.True(blocker.IsSlaBreached); // Should still report breach via persisted flag
     }
 }

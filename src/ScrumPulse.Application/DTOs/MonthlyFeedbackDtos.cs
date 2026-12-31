@@ -28,8 +28,8 @@ public record SubmitMonthlyFeedbackRequest(
     string? CdlFeedback = null,
     string? ClientFeedback = null,
     string? SelfReflection = null,
-    int SmRating = 5,
-    int HappinessIndex = 5,
+    [Range(0, 5)] int SmRating = 5,
+    [Range(0, 5)] int HappinessIndex = 5,
     string? ActionItems = null,
     string? NextMonthGoals = null
 );

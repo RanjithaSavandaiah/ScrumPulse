@@ -1,0 +1,46 @@
+<footer class="app-footer glass-panel">
+  <div class="footer-container">
+    <div class="footer-top">
+      <div class="footer-brand-col">
+        <div class="footer-logo">
+          <app-icon name="zap" [size]="20" color="var(--primary-text)" />
+          <span class="footer-brand-title">ScrumPulse</span>
+        </div>
+        <p class="footer-desc">
+          Shows Scrum teams where their time goes, and explains what to do about it.
+        </p>
+      </div>
+
+      <div class="footer-links-col">
+        <h2 class="col-title">Learn</h2>
+        <ul class="link-list">
+          <li><a routerLink="/blog">Articles</a></li>
+          <li><a routerLink="/tools">Calculators</a></li>
+          <li><a routerLink="/glossary">Glossary</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <h2 class="col-title">ScrumPulse</h2>
+        <ul class="link-list">
+          <li><a routerLink="/about">About</a></li>
+          <li><a routerLink="/contact">Contact</a></li>
+          <li><a routerLink="/demo">Demo with sample data</a></li>
+          <li><a href="https://github.com/RanjithaSavandaiah/ScrumPulse" target="_blank" rel="noopener noreferrer">Source code</a></li>
+        </ul>
+      </div>
+
+      <div class="footer-links-col">
+        <h2 class="col-title">Legal</h2>
+        <ul class="link-list">
+          <li><a routerLink="/privacy-policy">Privacy policy</a></li>
+          <li><a routerLink="/terms">Terms of use</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>&copy; {{ currentYear }} <a href="https://www.linkedin.com/in/ranjitha-savandaiah" target="_blank" rel="noopener noreferrer">Ranjitha Savandaiah</a></span>
+    </div>
+  </div>
+</footer>

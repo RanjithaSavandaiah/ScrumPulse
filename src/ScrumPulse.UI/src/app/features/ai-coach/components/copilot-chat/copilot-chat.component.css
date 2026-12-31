@@ -38,7 +38,7 @@
 
 .user-msg {
   align-self: flex-end;
-  background: var(--accent-primary);
+  background: var(--primary-fill);
   color: #fff;
 }
 

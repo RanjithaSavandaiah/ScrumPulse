@@ -8,34 +8,34 @@ public class PullRequestReviewLogConfiguration : IEntityTypeConfiguration<PullRe
 {
     public void Configure(EntityTypeBuilder<PullRequestReviewLog> builder)
     {
-        builder.HasKey(p => p.Id);
+        builder.HasKey(pullRequest => pullRequest.Id);
 
-        builder.Property(p => p.PrTitle)
+        builder.Property(pullRequest => pullRequest.PrTitle)
             .IsRequired()
             .HasMaxLength(300);
 
-        builder.Property(p => p.PrNumber)
+        builder.Property(pullRequest => pullRequest.PrNumber)
             .IsRequired()
             .HasMaxLength(50);
 
-        builder.HasOne(p => p.Author)
+        builder.HasOne(pullRequest => pullRequest.Author)
             .WithMany()
-            .HasForeignKey(p => p.AuthorId)
+            .HasForeignKey(pullRequest => pullRequest.AuthorId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(p => p.Reviewer)
+        builder.HasOne(pullRequest => pullRequest.Reviewer)
             .WithMany()
-            .HasForeignKey(p => p.ReviewerId)
+            .HasForeignKey(pullRequest => pullRequest.ReviewerId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(p => p.Sprint)
+        builder.HasOne(pullRequest => pullRequest.Sprint)
             .WithMany()
-            .HasForeignKey(p => p.SprintId)
+            .HasForeignKey(pullRequest => pullRequest.SprintId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasOne(p => p.WorkItem)
+        builder.HasOne(pullRequest => pullRequest.WorkItem)
             .WithMany()
-            .HasForeignKey(p => p.WorkItemId)
+            .HasForeignKey(pullRequest => pullRequest.WorkItemId)
             .OnDelete(DeleteBehavior.SetNull);
     }
 }

@@ -5,6 +5,8 @@
     <Project Path="src/ScrumPulse.Application/ScrumPulse.Application.csproj" />
     <Project Path="src/ScrumPulse.Domain/ScrumPulse.Domain.csproj" />
     <Project Path="src/ScrumPulse.Infrastructure/ScrumPulse.Infrastructure.csproj" />
+    <Project Path="src/ScrumPulse.Migrations.PostgreSql/ScrumPulse.Migrations.PostgreSql.csproj" />
+    <Project Path="src/ScrumPulse.Migrations.Sqlite/ScrumPulse.Migrations.Sqlite.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ScrumPulse.Tests/ScrumPulse.Tests.csproj" />

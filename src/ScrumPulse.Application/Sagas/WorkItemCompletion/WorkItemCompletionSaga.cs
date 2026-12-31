@@ -1,90 +1,92 @@
 namespace ScrumPulse.Application.Sagas.WorkItemCompletion;
 
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ScrumPulse.Application.DTOs;
+using ScrumPulse.Application.Mapping;
 using ScrumPulse.Application.Specifications;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Entities;
 
+/// <summary>Completes a work item step by step, and undoes the finished steps when one fails.</summary>
 public class WorkItemCompletionSaga(
-    ValidateQualityGatesStep step1,
-    TransitionWorkItemStatusStep step2,
-    RecalculateSprintVelocityStep step3,
-    TriggerMicrosoftAgentAiCoachingStep step4,
-    IUnitOfWork unitOfWork
-) : ISagaOrchestrator<WorkItemCompletionContext, WorkItemDto>
+    IEnumerable<ISagaStep<WorkItemCompletionContext>> steps,
+    IUnitOfWork unitOfWork,
+    ILogger<WorkItemCompletionSaga>? logger = null) : ISagaOrchestrator<WorkItemCompletionContext, WorkItemDto>
 {
-    public async Task<SagaExecutionResult<WorkItemDto>> ExecuteAsync(WorkItemCompletionContext context, CancellationToken ct = default)
-    {
-        var steps = new List<ISagaStep<WorkItemCompletionContext>> { step1, step2, step3, step4 };
-        var executedSteps = new List<string>();
-        var compensatedSteps = new List<string>();
+    private readonly List<ISagaStep<WorkItemCompletionContext>> _steps = [.. steps];
 
-        foreach (var step in steps)
+    [ActivatorUtilitiesConstructor]
+    public WorkItemCompletionSaga(
+        ValidateQualityGatesStep step1,
+        TransitionWorkItemStatusStep step2,
+        RecalculateSprintVelocityStep step3,
+        IUnitOfWork unitOfWork,
+        ILogger<WorkItemCompletionSaga>? logger = null)
+        : this([step1, step2, step3], unitOfWork, logger)
+    {
+    }
+
+    public async Task<SagaOutcome<WorkItemDto>> ExecuteAsync(WorkItemCompletionContext context, CancellationToken cancellationToken = default)
+    {
+        List<string> executedSteps = [];
+        List<string> compensatedSteps = [];
+
+        foreach (var step in _steps)
         {
             try
             {
-                var success = await step.ExecuteAsync(context, ct);
+                var success = await step.ExecuteAsync(context, cancellationToken);
                 if (!success)
                 {
-                    await CompensateExecutedStepsAsync(steps, executedSteps, compensatedSteps, context, ct);
-                    return new SagaExecutionResult<WorkItemDto>(false, null, $"Saga failed at step: {step.StepName}", executedSteps, compensatedSteps);
+                    logger?.LogWarning("Saga failed at step {StepName} for work item {WorkItemId}", step.StepName, context.WorkItemId);
+                    await CompensateExecutedStepsAsync(executedSteps, compensatedSteps, context, cancellationToken);
+                    return new SagaRolledBack<WorkItemDto>($"Saga failed at step: {step.StepName}", executedSteps, compensatedSteps);
                 }
                 executedSteps.Add(step.StepName);
             }
-            catch (Exception ex)
+            catch (DbUpdateConcurrencyException exception)
             {
-                await CompensateExecutedStepsAsync(steps, executedSteps, compensatedSteps, context, ct);
-                return new SagaExecutionResult<WorkItemDto>(false, null, $"Exception at step {step.StepName}: {ex.Message}", executedSteps, compensatedSteps);
+                logger?.LogWarning(exception, "Work item {WorkItemId} changed while it was being completed", context.WorkItemId);
+                await CompensateExecutedStepsAsync(executedSteps, compensatedSteps, context, cancellationToken);
+                return new SagaRolledBack<WorkItemDto>("Somebody else just changed this item. Refresh and try again.", executedSteps, compensatedSteps);
+            }
+            catch (Exception exception)
+            {
+                logger?.LogError(exception, "Unhandled exception at saga step {StepName} for work item {WorkItemId}", step.StepName, context.WorkItemId);
+                await CompensateExecutedStepsAsync(executedSteps, compensatedSteps, context, cancellationToken);
+                return new SagaRolledBack<WorkItemDto>($"Exception at step {step.StepName}: {exception.Message}", executedSteps, compensatedSteps);
             }
         }
 
-        // Fetch refreshed work item with relations
         var workItemRepo = unitOfWork.Repository<WorkItem>();
-        var refreshedItem = await workItemRepo.FirstOrDefaultAsync(new WorkItemWithRelationsByIdSpecification(context.WorkItemId), ct);
-
+        var refreshedItem = await workItemRepo.FirstOrDefaultAsync(new WorkItemWithRelationsByIdSpecification(context.WorkItemId), cancellationToken);
         var item = refreshedItem ?? context.WorkItem!;
-        var dto = new WorkItemDto(
-            item.Id, item.Key, item.Title, item.Description,
-            item.Type, item.Status, item.Priority, item.StoryPoints,
-            item.AssigneeId, item.Assignee?.Name, item.SprintId,
-            item.PrNumber, item.PrUrl, item.PrBranch, item.TargetBranch,
-            item.PrReviewerId, item.PrReviewer?.Name,
-            item.CreatedAtUtc, item.PickedUpAtUtc, item.PrCreatedAtUtc,
-            item.PrApprovedAtUtc, item.PrMergedAtUtc, item.QaStartedAtUtc,
-            item.CompletedAtUtc,
-            item.DorAcceptanceCriteriaDefined, item.DorDependenciesIdentified,
-            item.DorWireframeAvailable, item.DodUnitTestsPassed,
-            item.DodPeerReviewCompleted, item.DodMergedToMaster,
-            item.DodStagingVerified, item.IsEscapedDefect, item.DefectRootCause,
-            item.PickupLatencyHours, item.DevCycleTimeHours,
-            item.PrReviewLatencyHours, item.PrMergeLatencyHours,
-            item.QaTestingLatencyHours, item.TotalCycleTimeHours,
-            item.EstimatedHours
-        );
 
-        return new SagaExecutionResult<WorkItemDto>(true, dto, null, executedSteps, compensatedSteps);
+        return new SagaCompleted<WorkItemDto>(item.ToDto(), executedSteps);
     }
 
     private async Task CompensateExecutedStepsAsync(
-        List<ISagaStep<WorkItemCompletionContext>> steps,
         List<string> executedSteps,
         List<string> compensatedSteps,
         WorkItemCompletionContext context,
-        CancellationToken ct)
+        CancellationToken cancellationToken)
     {
-        for (int i = steps.Count - 1; i >= 0; i--)
+        for (var index = _steps.Count - 1; index >= 0; index--)
         {
-            var step = steps[i];
+            var step = _steps[index];
             if (executedSteps.Contains(step.StepName))
             {
                 try
                 {
-                    await step.CompensateAsync(context, ct);
+                    await step.CompensateAsync(context, cancellationToken);
                     compensatedSteps.Add(step.StepName);
                 }
-                catch
+                catch (Exception exception)
                 {
-                    // Compensation resilience
+                    // The other steps still have to be undone.
+                    logger?.LogError(exception, "Failed to compensate saga step {StepName} for work item {WorkItemId}", step.StepName, context.WorkItemId);
                 }
             }
         }

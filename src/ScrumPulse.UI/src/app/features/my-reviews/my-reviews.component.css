@@ -1,0 +1,33 @@
+.signed-in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+
+.sign-in-form {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  padding: 20px;
+}
+
+.sign-in-row {
+  display: flex;
+  gap: 10px;
+}
+
+.sign-in-row .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sign-in-error {
+  color: var(--danger-text);
+  margin-bottom: 14px;
+  padding: 12px 16px;
+}
+
+.empty-state {
+  padding: 20px;
+}

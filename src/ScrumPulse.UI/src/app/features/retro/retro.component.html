@@ -2,24 +2,22 @@
   <div class="section-header">
     <div>
       <div class="title-wrap">
-        <app-icon name="rotate-cw" [size]="22" color="var(--accent-secondary)"></app-icon>
-        <h3 class="section-title">Interactive Sprint Retrospective Board</h3>
+        <app-icon name="rotate-cw" [size]="22" color="var(--secondary-text)" />
+        <h3 class="section-title">Retrospective</h3>
       </div>
-      <p class="section-subtitle">Scoped sprint boards &bull; Historical retros &bull; Live peer upvoting & action items</p>
+      <p class="section-subtitle">Notes, votes and action items per sprint</p>
     </div>
 
     <div class="header-right-actions">
-      <!-- Sprint Selector Dropdown -->
       <div class="sprint-dropdown-wrap">
-        <app-icon name="calendar" [size]="16" color="var(--accent-primary)"></app-icon>
+        <app-icon name="calendar" [size]="16" color="var(--primary-text)" />
         <label for="sprintSelect" class="sprint-label">Board / Sprint:</label>
         <select
           id="sprintSelect"
-          [ngModel]="selectedSprintId()"
-          (ngModelChange)="selectedSprintId.set($event)"
+          [formField]="sprintField"
           class="sprint-select"
         >
-          <option value="ALL">All Sprints (Historical Overview)</option>
+          <option value="ALL">All sprints</option>
           @for (sprint of state.sprints(); track sprint.id) {
             <option [value]="sprint.id">
               {{ sprint.name }} {{ sprint.isActive ? '(Active)' : '(Completed)' }}
@@ -29,12 +27,11 @@
       </div>
 
       <button (click)="onOpenAddCard()" class="btn-primary">
-        <app-icon name="plus" [size]="16"></app-icon> Add Retro Card
+        <app-icon name="plus" [size]="16" /> Add Retro Card
       </button>
     </div>
   </div>
 
-  <!-- Quick Sprint Chips Bar -->
   <div class="sprint-chips-bar">
     <button
       type="button"
@@ -62,15 +59,13 @@
     }
   </div>
 
-  <!-- 4 Retro Columns with @for Control Flow -->
   <div class="retro-columns-grid">
-    <!-- Went Well -->
     <div class="glass-panel column-panel">
       <h4 class="column-title went-well-title">
-        <app-icon name="smile" [size]="18" color="var(--accent-success)"></app-icon>
+        <app-icon name="smile" [size]="18" color="var(--success-text)" />
         What Went Well
       </h4>
-      @for (card of getCardsByCategory(0); track card.id) {
+      @for (card of getCardsByCategory('WentWell'); track card.id) {
         <div class="retro-card">
           <p class="card-content">{{ card.content }}</p>
           <div class="card-footer">
@@ -78,14 +73,14 @@
             <div class="card-footer-actions">
               @if (state.canEditOrDelete()) {
                 <button (click)="onEditCard(card)" class="icon-action-btn edit-action" title="Edit Note">
-                  <app-icon name="edit" [size]="13"></app-icon>
+                  <app-icon name="edit" [size]="13" />
                 </button>
                 <button (click)="onDeleteCard(card)" class="icon-action-btn delete-action" title="Delete Note">
-                  <app-icon name="trash-2" [size]="13"></app-icon>
+                  <app-icon name="trash-2" [size]="13" />
                 </button>
               }
               <button (click)="state.voteRetroCard(card.id)" class="btn-secondary btn-vote">
-                <app-icon name="thumbs-up" [size]="12"></app-icon> {{ card.upvotesCount }}
+                <app-icon name="thumbs-up" [size]="12" /> {{ card.upvotesCount }}
               </button>
             </div>
           </div>
@@ -95,13 +90,12 @@
       }
     </div>
 
-    <!-- Didn't Go Well -->
     <div class="glass-panel column-panel">
       <h4 class="column-title didnt-go-well-title">
-        <app-icon name="frown" [size]="18" color="var(--accent-danger)"></app-icon>
+        <app-icon name="frown" [size]="18" color="var(--danger-text)" />
         What Didn't Go Well
       </h4>
-      @for (card of getCardsByCategory(1); track card.id) {
+      @for (card of getCardsByCategory('DidntGoWell'); track card.id) {
         <div class="retro-card">
           <p class="card-content">{{ card.content }}</p>
           <div class="card-footer">
@@ -109,14 +103,14 @@
             <div class="card-footer-actions">
               @if (state.canEditOrDelete()) {
                 <button (click)="onEditCard(card)" class="icon-action-btn edit-action" title="Edit Note">
-                  <app-icon name="edit" [size]="13"></app-icon>
+                  <app-icon name="edit" [size]="13" />
                 </button>
                 <button (click)="onDeleteCard(card)" class="icon-action-btn delete-action" title="Delete Note">
-                  <app-icon name="trash-2" [size]="13"></app-icon>
+                  <app-icon name="trash-2" [size]="13" />
                 </button>
               }
               <button (click)="state.voteRetroCard(card.id)" class="btn-secondary btn-vote">
-                <app-icon name="thumbs-up" [size]="12"></app-icon> {{ card.upvotesCount }}
+                <app-icon name="thumbs-up" [size]="12" /> {{ card.upvotesCount }}
               </button>
             </div>
           </div>
@@ -126,13 +120,12 @@
       }
     </div>
 
-    <!-- Ideas & Experiments -->
     <div class="glass-panel column-panel">
       <h4 class="column-title ideas-title">
-        <app-icon name="lightbulb" [size]="18" color="var(--accent-secondary)"></app-icon>
+        <app-icon name="lightbulb" [size]="18" color="var(--secondary-text)" />
         Ideas & Experiments
       </h4>
-      @for (card of getCardsByCategory(2); track card.id) {
+      @for (card of getCardsByCategory('Ideas'); track card.id) {
         <div class="retro-card">
           <p class="card-content">{{ card.content }}</p>
           <div class="card-footer">
@@ -140,14 +133,14 @@
             <div class="card-footer-actions">
               @if (state.canEditOrDelete()) {
                 <button (click)="onEditCard(card)" class="icon-action-btn edit-action" title="Edit Note">
-                  <app-icon name="edit" [size]="13"></app-icon>
+                  <app-icon name="edit" [size]="13" />
                 </button>
                 <button (click)="onDeleteCard(card)" class="icon-action-btn delete-action" title="Delete Note">
-                  <app-icon name="trash-2" [size]="13"></app-icon>
+                  <app-icon name="trash-2" [size]="13" />
                 </button>
               }
               <button (click)="state.voteRetroCard(card.id)" class="btn-secondary btn-vote">
-                <app-icon name="thumbs-up" [size]="12"></app-icon> {{ card.upvotesCount }}
+                <app-icon name="thumbs-up" [size]="12" /> {{ card.upvotesCount }}
               </button>
             </div>
           </div>
@@ -157,16 +150,15 @@
       }
     </div>
 
-    <!-- Action Items -->
     <div class="glass-panel column-panel">
       <div class="column-header-row">
         <h4 class="column-title actions-title">
-          <app-icon name="check-square" [size]="18" color="var(--accent-purple)"></app-icon>
+          <app-icon name="check-square" [size]="18" color="var(--purple-text)" />
           Action Items
         </h4>
         @if (state.canEditOrDelete()) {
           <button (click)="onOpenAddAction()" class="btn-mini-add" title="Add Action Item">
-            <app-icon name="plus" [size]="13"></app-icon> Add Action
+            <app-icon name="plus" [size]="13" /> Add Action
           </button>
         }
       </div>
@@ -181,10 +173,10 @@
             @if (state.canEditOrDelete()) {
               <div class="action-item-actions">
                 <button (click)="onEditAction(actionItem)" class="icon-action-btn edit-action" title="Edit Action Item">
-                  <app-icon name="edit" [size]="13"></app-icon>
+                  <app-icon name="edit" [size]="13" />
                 </button>
                 <button (click)="onDeleteAction(actionItem)" class="icon-action-btn delete-action" title="Delete Action Item">
-                  <app-icon name="trash-2" [size]="13"></app-icon>
+                  <app-icon name="trash-2" [size]="13" />
                 </button>
               </div>
             }
@@ -196,97 +188,37 @@
     </div>
   </div>
 
-  <!-- Add / Edit Retro Card Modal -->
   @if (showRetroModal()) {
-    <app-add-retro-card-modal
-      [members]="state.members()"
+    <app-add-retro-card-modal [members]="state.squadMembers()"
       [editingCard]="editingCard()"
-      (close)="showRetroModal.set(false)"
+      (close)="closeCardModal()"
       (save)="onSaveRetroCard($event)"
-    ></app-add-retro-card-modal>
+     />
   }
 
-  <!-- Add / Edit Action Item Modal -->
   @if (showActionModal()) {
-    <div class="modal-backdrop animate-fade-in" (click)="showActionModal.set(false)">
-      <div class="glass-panel modal-content animate-slide-up" (click)="$event.stopPropagation()">
-        <div class="modal-header">
-          <div>
-            <h3 class="modal-title">
-              <app-icon name="check-square" [size]="22" color="var(--accent-purple)"></app-icon>
-              {{ editingAction() ? 'Edit Retrospective Action Item' : 'New Retrospective Action Item' }}
-            </h3>
-            <p class="modal-subtitle">Track committed sprint process improvements & owners</p>
-          </div>
-          <button (click)="showActionModal.set(false)" class="close-btn" title="Close">&times;</button>
-        </div>
-
-        <div class="modal-body">
-          <div class="form-group">
-            <label class="input-label">Action Item Description *</label>
-            <input
-              [(ngModel)]="actionForm.title"
-              placeholder="e.g. Setup Playwright regression test suite scaffold in CI pipeline"
-              class="interactive-input"
-              autofocus
-            />
-          </div>
-
-          <div class="split-controls">
-            <div class="control-col">
-              <label class="input-label">Assigned Owner</label>
-              <select [(ngModel)]="actionForm.assigneeId" class="interactive-input">
-                <option value="">Unassigned (Squad)</option>
-                @for (member of state.members(); track member.id) {
-                  <option [value]="member.id">{{ member.name }} ({{ member.role }})</option>
-                }
-              </select>
-            </div>
-            <div class="control-col">
-              <label class="input-label">Target Completion Date</label>
-              <input type="date" [(ngModel)]="actionForm.dueDate" class="interactive-input date-input" />
-            </div>
-          </div>
-
-          @if (editingAction()) {
-            <div class="form-group">
-              <label class="active-checkbox-label">
-                <input type="checkbox" [(ngModel)]="actionForm.isCompleted" />
-                <span>Mark Action Item as Completed</span>
-              </label>
-            </div>
-          }
-        </div>
-
-        <div class="modal-footer">
-          <button (click)="showActionModal.set(false)" class="btn-secondary">Cancel</button>
-          <button (click)="onSaveAction()" [disabled]="!actionForm.title.trim()" class="btn-primary btn-save">
-            <app-icon name="check" [size]="16"></app-icon> {{ editingAction() ? 'Save Changes' : 'Create Action Item' }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <app-retro-action-modal [action]="editingAction()"
+      [members]="state.squadMembers()"
+      (close)="showActionModal.set(false)"
+      (save)="onSaveAction($event)"
+     />
   }
 
-  <!-- Delete Card Confirmation Modal -->
   @if (cardToDelete(); as card) {
-    <app-confirm-modal
-      title="Delete Retrospective Note"
+    <app-confirm-modal title="Delete note?"
       [message]="'Are you sure you want to delete this note: &quot;' + card.content + '&quot;?'"
-      subMessage="This note and its upvotes will be permanently removed from this board."
+      subMessage="Its votes are deleted too."
       confirmText="Delete Note"
       cancelText="Cancel"
       confirmVariant="danger"
       icon="trash-2"
       (confirm)="onConfirmDeleteCard()"
       (cancel)="onCancelDeleteCard()"
-    ></app-confirm-modal>
+     />
   }
 
-  <!-- Delete Action Item Confirmation Modal -->
   @if (actionToDelete(); as action) {
-    <app-confirm-modal
-      title="Delete Action Item"
+    <app-confirm-modal title="Delete Action Item"
       [message]="'Are you sure you want to delete the action item: &quot;' + action.title + '&quot;?'"
       confirmText="Delete Action Item"
       cancelText="Cancel"
@@ -294,6 +226,6 @@
       icon="trash-2"
       (confirm)="onConfirmDeleteAction()"
       (cancel)="onCancelDeleteAction()"
-    ></app-confirm-modal>
+     />
   }
 </section>

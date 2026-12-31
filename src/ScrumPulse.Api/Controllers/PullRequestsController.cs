@@ -1,118 +1,72 @@
 namespace ScrumPulse.Api.Controllers;
 
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
+using ScrumPulse.Api.Filters;
 using Microsoft.EntityFrameworkCore;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
+using ScrumPulse.Application.Mapping;
+using ScrumPulse.Application.Services;
 using ScrumPulse.Domain.Entities;
+using ScrumPulse.Domain.Enums;
 
-public class PullRequestsController(IAppDbContext db) : BaseApiController
+[Route("api/pullrequests")]
+[Route("api/pull-requests")]
+public class PullRequestsController(IAppDbContext dbContext, IPullRequestSyncService syncService) : BaseApiController
 {
+    private const int MaxImportBytes = 8 * 1024 * 1024;
+
+    private const double PercentageMultiplier = 100.0;
+
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<PullRequestLogDto>>> GetAll([FromQuery] Guid? sprintId)
+    [ProducesResponseType(typeof(IEnumerable<PullRequestLogDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<PullRequestLogDto>>> GetAll([FromQuery] Guid? sprintId, CancellationToken cancellationToken)
     {
-        var query = db.PullRequestReviewLogs
-            .Include(p => p.Author)
-            .Include(p => p.Reviewer)
-            .Include(p => p.Sprint)
-            .Include(p => p.WorkItem)
+        var query = dbContext.PullRequestReviewLogs
+            .Include(pullRequest => pullRequest.Author)
+            .Include(pullRequest => pullRequest.Reviewer)
+            .Include(pullRequest => pullRequest.Sprint)
+            .Include(pullRequest => pullRequest.WorkItem)
             .AsNoTracking();
 
-        if (sprintId.HasValue)
-        {
-            query = query.Where(p => p.SprintId == sprintId.Value);
-        }
+        if (sprintId.HasValue) query = query.Where(pullRequest => pullRequest.SprintId == sprintId.Value);
 
-        var list = await query
-            .OrderByDescending(p => p.CreatedAtUtc)
-            .Select(p => new PullRequestLogDto(
-                p.Id,
-                p.WorkItemId,
-                p.WorkItem != null ? p.WorkItem.Title : null,
-                p.AuthorId,
-                p.Author != null ? p.Author.Name : "Unknown",
-                p.ReviewerId,
-                p.Reviewer != null ? p.Reviewer.Name : null,
-                p.SprintId,
-                p.Sprint != null ? p.Sprint.Name : null,
-                p.PrNumber,
-                p.PrTitle,
-                p.PrUrl,
-                p.TotalCommentsCount,
-                p.ActionableCommentsCount,
-                p.ReviewSummary,
-                p.ReviewStatus,
-                p.CreatedAtUtc,
-                p.MergedAtUtc
-            ))
-            .ToListAsync();
-
-        return Ok(list);
+        var list = await query.OrderByDescending(pullRequest => pullRequest.CreatedAtUtc).ToListAsync(cancellationToken);
+        return Ok(list.ToDtos());
     }
 
     [HttpGet("developer-metrics")]
-    public async Task<ActionResult<IEnumerable<DeveloperPrMetricsDto>>> GetDeveloperMetrics([FromQuery] Guid? sprintId)
+    [ProducesResponseType(typeof(IEnumerable<DeveloperPrMetricsDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<DeveloperPrMetricsDto>>> GetDeveloperMetrics([FromQuery] Guid? sprintId, CancellationToken cancellationToken)
     {
-        var members = await db.TeamMembers.AsNoTracking().ToListAsync();
-        var query = db.PullRequestReviewLogs
-            .Include(p => p.Author)
-            .Include(p => p.Reviewer)
-            .Include(p => p.Sprint)
-            .Include(p => p.WorkItem)
+        var members = await dbContext.TeamMembers.AsNoTracking().ToListAsync(cancellationToken);
+        var query = dbContext.PullRequestReviewLogs
+            .Include(pullRequest => pullRequest.Author).Include(pullRequest => pullRequest.Reviewer)
+            .Include(pullRequest => pullRequest.Sprint).Include(pullRequest => pullRequest.WorkItem)
             .AsNoTracking();
 
-        if (sprintId.HasValue)
-        {
-            query = query.Where(p => p.SprintId == sprintId.Value);
-        }
+        if (sprintId.HasValue) query = query.Where(pullRequest => pullRequest.SprintId == sprintId.Value);
 
-        var prLogs = await query.ToListAsync();
+        var prLogs = await query.ToListAsync(cancellationToken);
 
-        var metrics = members.Select(dev =>
+        var metrics = members.Select(developer =>
         {
-            var devPrs = prLogs.Where(p => p.AuthorId == dev.Id).ToList();
+            var devPrs = prLogs.Where(pullRequest => pullRequest.AuthorId == developer.Id).ToList();
             var totalPrs = devPrs.Count;
-            var totalComments = devPrs.Sum(p => p.TotalCommentsCount);
-            var actionableComments = devPrs.Sum(p => p.ActionableCommentsCount);
+            var totalComments = devPrs.Sum(pullRequest => pullRequest.TotalCommentsCount);
+            var actionableComments = devPrs.Sum(pullRequest => pullRequest.ActionableCommentsCount);
             var actionabilityRate = totalComments > 0
-                ? Math.Round(((double)actionableComments / totalComments) * 100.0, 1)
+                ? Math.Round(((double)actionableComments / totalComments) * PercentageMultiplier, 1)
                 : 0.0;
             var avgComments = totalPrs > 0
                 ? Math.Round((double)totalComments / totalPrs, 1)
                 : 0.0;
 
-            var prDtos = devPrs.Select(p => new PullRequestLogDto(
-                p.Id,
-                p.WorkItemId,
-                p.WorkItem?.Title,
-                p.AuthorId,
-                dev.Name,
-                p.ReviewerId,
-                p.Reviewer?.Name,
-                p.SprintId,
-                p.Sprint?.Name,
-                p.PrNumber,
-                p.PrTitle,
-                p.PrUrl,
-                p.TotalCommentsCount,
-                p.ActionableCommentsCount,
-                p.ReviewSummary,
-                p.ReviewStatus,
-                p.CreatedAtUtc,
-                p.MergedAtUtc
-            )).ToList();
-
             return new DeveloperPrMetricsDto(
-                dev.Id,
-                dev.Name,
-                dev.Role.ToString(),
-                dev.Avatar,
-                totalPrs,
-                totalComments,
-                actionableComments,
-                actionabilityRate,
-                avgComments,
-                prDtos
+                developer.Id, developer.Name, developer.Role.ToString(), developer.Avatar,
+                totalPrs, totalComments, actionableComments, actionabilityRate, avgComments,
+                [.. devPrs.ToDtos()]
             );
         }).ToList();
 
@@ -120,8 +74,12 @@ public class PullRequestsController(IAppDbContext db) : BaseApiController
     }
 
     [HttpPost]
-    public async Task<ActionResult<PullRequestLogDto>> Create([FromBody] CreatePullRequestLogRequest request)
+    [ProducesResponseType(typeof(PullRequestLogDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<PullRequestLogDto>> Create([FromBody] CreatePullRequestLogRequest request, CancellationToken cancellationToken)
     {
+        var reviewStatus = Enum.TryParse<ReviewStatusType>(request.ReviewStatus, true, out var parsed)
+            ? parsed : ReviewStatusType.Approved;
+
         var log = new PullRequestReviewLog
         {
             WorkItemId = request.WorkItemId,
@@ -134,50 +92,108 @@ public class PullRequestsController(IAppDbContext db) : BaseApiController
             TotalCommentsCount = Math.Max(0, request.TotalCommentsCount),
             ActionableCommentsCount = Math.Clamp(request.ActionableCommentsCount, 0, Math.Max(0, request.TotalCommentsCount)),
             ReviewSummary = request.ReviewSummary,
-            ReviewStatus = string.IsNullOrWhiteSpace(request.ReviewStatus) ? "Approved" : request.ReviewStatus,
-            MergedAtUtc = request.ReviewStatus == "Merged" ? DateTime.UtcNow : null
+            ReviewStatus = reviewStatus,
+            MergedAtUtc = reviewStatus == ReviewStatusType.Merged ? DateTime.UtcNow : null
         };
 
-        db.PullRequestReviewLogs.Add(log);
-        await db.SaveChangesAsync();
+        dbContext.PullRequestReviewLogs.Add(log);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var author = await db.TeamMembers.FindAsync(log.AuthorId);
-        var reviewer = log.ReviewerId.HasValue ? await db.TeamMembers.FindAsync(log.ReviewerId.Value) : null;
-        var sprint = log.SprintId.HasValue ? await db.Sprints.FindAsync(log.SprintId.Value) : null;
-        var workItem = log.WorkItemId.HasValue ? await db.WorkItems.FindAsync(log.WorkItemId.Value) : null;
+        log.Author = await dbContext.TeamMembers.FindAsync([log.AuthorId], cancellationToken);
+        if (log.ReviewerId.HasValue) log.Reviewer = await dbContext.TeamMembers.FindAsync([log.ReviewerId.Value], cancellationToken);
+        if (log.SprintId.HasValue) log.Sprint = await dbContext.Sprints.FindAsync([log.SprintId.Value], cancellationToken);
+        if (log.WorkItemId.HasValue) log.WorkItem = await dbContext.WorkItems.FindAsync([log.WorkItemId.Value], cancellationToken);
 
-        var dto = new PullRequestLogDto(
-            log.Id,
-            log.WorkItemId,
-            workItem?.Title,
-            log.AuthorId,
-            author?.Name ?? "Unknown",
-            log.ReviewerId,
-            reviewer?.Name,
-            log.SprintId,
-            sprint?.Name,
-            log.PrNumber,
-            log.PrTitle,
-            log.PrUrl,
-            log.TotalCommentsCount,
-            log.ActionableCommentsCount,
-            log.ReviewSummary,
-            log.ReviewStatus,
-            log.CreatedAtUtc,
-            log.MergedAtUtc
-        );
-
-        return CreatedAtAction(nameof(GetAll), new { id = log.Id }, dto);
+        return CreatedAtAction(nameof(GetAll), new { id = log.Id }, log.ToDto());
     }
 
+    [RequireScrumMaster]
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var log = await db.PullRequestReviewLogs.FindAsync(id);
+        var log = await dbContext.PullRequestReviewLogs.FindAsync([id], cancellationToken);
         if (log == null) return NotFound();
-
-        db.PullRequestReviewLogs.Remove(log);
-        await db.SaveChangesAsync();
+        dbContext.PullRequestReviewLogs.Remove(log);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
+
+    [RequireScrumMaster]
+    [HttpPost("sync")]
+    [ProducesResponseType(typeof(PullRequestSyncResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PullRequestSyncResultDto>> Sync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await syncService.SyncFromAzureDevOpsAsync(cancellationToken);
+            return Ok(result);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new ProblemDetails
+            {
+                Status = StatusCodes.Status409Conflict,
+                Title = "No board connected",
+                Detail = exception.Message
+            });
+        }
+    }
+
+    [RequireScrumMaster]
+    [HttpPost("import")]
+    [RequestSizeLimit(MaxImportBytes)]
+    [Consumes("multipart/form-data")]
+    [ProducesResponseType(typeof(PullRequestSyncResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PullRequestSyncResultDto>> Import(IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "No file supplied",
+                Detail = "Upload a CSV export to import pull requests."
+            });
+        }
+
+        var extension = Path.GetExtension(file.FileName);
+        if (!string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(file.ContentType, "text/csv", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Unsupported file type",
+                Detail = "Only a .csv file is supported."
+            });
+        }
+
+        using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        var csvContent = await reader.ReadToEndAsync(cancellationToken);
+
+        var result = await syncService.ImportFromCsvAsync(csvContent, cancellationToken);
+        return Ok(result);
+    }
+
+    [RequireScrumMaster]
+    [HttpPost("import-text")]
+    [RequestSizeLimit(MaxImportBytes)]
+    [Consumes("application/json")]
+    [ProducesResponseType(typeof(PullRequestSyncResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PullRequestSyncResultDto>> ImportText([FromBody] ImportPrCsvRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request?.CsvContent))
+        {
+            return BadRequest("CSV content is required.");
+        }
+
+        var result = await syncService.ImportFromCsvAsync(request.CsvContent, cancellationToken);
+        return Ok(result);
+    }
 }
+

@@ -1,0 +1,105 @@
+<div class="app-layout">
+  <app-navbar />
+
+  <div class="tabs-container">
+    <div class="glass-panel tabs-bar">
+      <button (click)="open('overview')" [class.active-tab]="activeTab() === 'overview'" class="tab-btn">
+        <app-icon name="target" [size]="16" /> Overview
+      </button>
+
+      <button (click)="open('standup')" [class.active-tab]="activeTab() === 'standup'" class="tab-btn">
+        <app-icon name="zap" [size]="16" /> Daily Standup
+      </button>
+
+      <button (click)="open('lifecycle')" [class.active-tab]="activeTab() === 'lifecycle'" class="tab-btn">
+        <app-icon name="clock" [size]="16" /> Work Items
+      </button>
+
+      <button (click)="open('pr-metrics')" [class.active-tab]="activeTab() === 'pr-metrics'" class="tab-btn">
+        <app-icon name="git-pull-request" [size]="16" /> Pull Requests
+      </button>
+
+      <button (click)="open('blockers')" [class.active-tab]="activeTab() === 'blockers'" class="tab-btn">
+        <app-icon name="shield-alert" [size]="16" /> Blockers
+        @if (state.activeBlockersCount() > 0) {
+          <span class="badge-count">{{ state.activeBlockersCount() }}</span>
+        }
+      </button>
+
+      <button (click)="open('capacity')" [class.active-tab]="activeTab() === 'capacity'" class="tab-btn">
+        <app-icon name="palmtree" [size]="16" /> Leave & Capacity
+      </button>
+
+      <button (click)="open('roster')" [class.active-tab]="activeTab() === 'roster'" class="tab-btn">
+        <app-icon name="users" [size]="16" /> Team Roster
+        <span class="badge-count quiet">{{ state.squadMembers().length }}</span>
+      </button>
+
+      <button (click)="open('monthly-1on1')" [class.active-tab]="activeTab() === 'monthly-1on1'" class="tab-btn">
+        <app-icon name="file-text" [size]="16" /> {{ state.isScrumMaster() ? 'Monthly 1:1 Reviews' : 'My 1:1 Reviews' }}
+      </button>
+
+      <button (click)="open('retro')" [class.active-tab]="activeTab() === 'retro'" class="tab-btn">
+        <app-icon name="rotate-cw" [size]="16" /> Retrospective
+      </button>
+
+      <button (click)="open('kudos')" [class.active-tab]="activeTab() === 'kudos'" class="tab-btn">
+        <app-icon name="award" [size]="16" /> Kudos
+      </button>
+
+      <button (click)="open('team-performance')" [class.active-tab]="activeTab() === 'team-performance'" class="tab-btn">
+        <app-icon name="trending-up" [size]="16" /> Team Performance
+      </button>
+
+      @if (state.isScrumMaster()) {
+        <button (click)="open('developer-report')" [class.active-tab]="activeTab() === 'developer-report'" class="tab-btn">
+          <app-icon name="file-text" [size]="16" /> Developer Report
+        </button>
+      }
+
+      <button (click)="open('tech-hub')" [class.active-tab]="activeTab() === 'tech-hub'" class="tab-btn">
+        <app-icon name="book-open" [size]="16" /> Tech Debt & Talks
+      </button>
+
+      <button (click)="open('ai-coach')" [class.active-tab]="activeTab() === 'ai-coach'" class="tab-btn">
+        <app-icon name="bot" [size]="16" /> AI Coach
+      </button>
+
+      <button (click)="open('executive')" [class.active-tab]="activeTab() === 'executive'" class="tab-btn">
+        <app-icon name="bar-chart" [size]="16" /> Reports
+      </button>
+    </div>
+  </div>
+
+  <main class="app-main-content">
+    <div class="tab-content-area">
+      @for (squad of [{ visit: visit() }]; track squad.visit) {
+        @switch (activeTab()) {
+          @case ('overview') { <app-overview /> }
+          @case ('developer-report') { @if (state.isScrumMaster()) { <app-developer-report /> } @else { <p>Only a Scrum Master can open this report.</p> } }
+          @case ('standup') { <app-standup /> }
+          @case ('lifecycle') { <app-work-items /> }
+          @case ('pr-metrics') { <app-pr-metrics /> }
+          @case ('blockers') { <app-blockers /> }
+          @case ('capacity') { <app-capacity /> }
+          @case ('roster') { <app-team-roster /> }
+          @case ('monthly-1on1') {
+            @if (state.isScrumMaster()) {
+              <app-reviews />
+            } @else {
+              <app-my-reviews />
+            }
+          }
+          @case ('retro') { <app-retro /> }
+          @case ('kudos') { <app-kudos /> }
+          @case ('tech-hub') { <app-tech-hub /> }
+          @case ('team-performance') { <app-team-performance /> }
+          @case ('ai-coach') { <app-ai-coach /> }
+          @case ('executive') { <app-executive /> }
+        }
+      }
+    </div>
+  </main>
+
+  <app-footer />
+</div>

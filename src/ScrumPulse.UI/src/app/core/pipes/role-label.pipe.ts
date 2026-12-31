@@ -2,11 +2,10 @@ import { Pipe, PipeTransform } from '@angular/core';
 import { getRoleLabel } from '../utils/format-utils';
 
 @Pipe({
-  name: 'roleLabel',
-  standalone: true
+  name: 'roleLabel'
 })
 export class RoleLabelPipe implements PipeTransform {
-  transform(role?: string | number | null): string {
+  transform(role?: string | null): string {
     return getRoleLabel(role);
   }
 }

@@ -1,6 +1,7 @@
 namespace ScrumPulse.Application.DTOs;
 
 using System.ComponentModel.DataAnnotations;
+using ScrumPulse.Application.Common.Validation;
 using ScrumPulse.Domain.Enums;
 
 public record WorkItemDto(
@@ -43,44 +44,51 @@ public record WorkItemDto(
     double? PrMergeLatencyHours,
     double? QaTestingLatencyHours,
     double? TotalCycleTimeHours,
-    double? EstimatedHours = null
+    double? EstimatedHours = null,
+    double DaysInCurrentStatus = 0,
+    Dictionary<string, bool>? QualityGateResults = null,
+    string? ParentKey = null,
+    string? BoardState = null,
+    string? ExternalUrl = null
 );
 
 public record CreateWorkItemRequest(
     [Required][StringLength(250, MinimumLength = 3)] string Title,
-    [Required][StringLength(4000)] string Description,
-    WorkItemType Type,
-    PriorityLevel Priority,
-    [Range(0, 100)] int StoryPoints,
-    Guid? AssigneeId,
-    Guid? SprintId,
-    [StringLength(50)] string? PrNumber,
-    [StringLength(500)] string? PrUrl,
-    [StringLength(100)] string? PrBranch,
-    [StringLength(100)] string? TargetBranch,
-    [Range(0, 1000)] double? EstimatedHours = null
+    [StringLength(4000)] string Description = "",
+    WorkItemType Type = WorkItemType.UserStory,
+    PriorityLevel Priority = PriorityLevel.Medium,
+    [Range(0, 100)] int StoryPoints = 0,
+    Guid? AssigneeId = null,
+    Guid? SprintId = null,
+    [StringLength(50)] string? PrNumber = null,
+    [StringLength(500)][WebLink] string? PrUrl = null,
+    [StringLength(100)] string? PrBranch = null,
+    [StringLength(100)] string? TargetBranch = null,
+    [Range(0, 1000)] double? EstimatedHours = null,
+    [StringLength(64)] string? ParentKey = null
 );
 
 public record UpdateWorkItemRequest(
     [Required][StringLength(250, MinimumLength = 3)] string Title,
-    [Required][StringLength(4000)] string Description,
-    WorkItemType Type,
-    PriorityLevel Priority,
-    [Range(0, 100)] int StoryPoints,
-    Guid? AssigneeId,
-    Guid? SprintId,
-    [StringLength(50)] string? PrNumber,
-    [StringLength(500)] string? PrUrl,
-    [StringLength(100)] string? PrBranch,
-    [StringLength(100)] string? TargetBranch,
-    [Range(0, 1000)] double? EstimatedHours = null
+    [StringLength(4000)] string Description = "",
+    WorkItemType Type = WorkItemType.UserStory,
+    PriorityLevel Priority = PriorityLevel.Medium,
+    [Range(0, 100)] int StoryPoints = 0,
+    Guid? AssigneeId = null,
+    Guid? SprintId = null,
+    [StringLength(50)] string? PrNumber = null,
+    [StringLength(500)][WebLink] string? PrUrl = null,
+    [StringLength(100)] string? PrBranch = null,
+    [StringLength(100)] string? TargetBranch = null,
+    [Range(0, 1000)] double? EstimatedHours = null,
+    [StringLength(64)] string? ParentKey = null
 );
 
 public record AdvanceStageRequest(
     WorkItemStatus TargetStatus,
     DateTime? CustomTimestampUtc = null,
     [StringLength(50)] string? PrNumber = null,
-    [StringLength(500)] string? PrUrl = null,
+    [StringLength(500)][WebLink] string? PrUrl = null,
     Guid? ReviewerId = null
 );
 
@@ -91,5 +99,6 @@ public record UpdateQualityGatesRequest(
     bool DodUnitTests,
     bool DodPeerReview,
     bool DodMergedToMaster,
-    bool DodStagingVerified
+    bool DodStagingVerified,
+    Dictionary<string, bool>? CustomCriteriaChecks = null
 );

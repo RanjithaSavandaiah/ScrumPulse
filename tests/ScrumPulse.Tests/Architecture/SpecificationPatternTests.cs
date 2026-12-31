@@ -22,19 +22,19 @@ public class SpecificationPatternTests
     [Fact]
     public async Task WorkItemsFilterSpecification_FiltersAndIncludesAccurately()
     {
-        using var db = CreateDbContext();
-        var repo = new EfRepository<WorkItem>(db);
+        using var dbContext = CreateDbContext();
+        var repository = new EfRepository<WorkItem>(dbContext);
         var sprintId = Guid.NewGuid();
 
         var item1 = new WorkItem { Id = Guid.NewGuid(), Title = "Item 1", SprintId = sprintId, Status = WorkItemStatus.InProgress };
         var item2 = new WorkItem { Id = Guid.NewGuid(), Title = "Item 2", SprintId = sprintId, Status = WorkItemStatus.Done };
         var item3 = new WorkItem { Id = Guid.NewGuid(), Title = "Item 3", SprintId = Guid.NewGuid(), Status = WorkItemStatus.InProgress };
 
-        db.WorkItems.AddRange(item1, item2, item3);
-        await db.SaveChangesAsync();
+        dbContext.WorkItems.AddRange(item1, item2, item3);
+        await dbContext.SaveChangesAsync();
 
         var spec = new WorkItemsFilterSpecification(sprintId, WorkItemStatus.InProgress);
-        var results = await repo.ListAsync(spec);
+        var results = await repository.ListAsync(spec);
 
         Assert.Single(results);
         Assert.Equal("Item 1", results[0].Title);

@@ -1,0 +1,142 @@
+/* Breakpoints for all components: 1024px for tablets, 640px for phones. !important is needed because component styles are more specific. */
+
+@media (max-width: 1024px) {
+  .stats-grid,
+  .metrics-grid,
+  .cards-grid,
+  .dashboard-grid,
+  .split-controls {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .report-table,
+  .leaves-table,
+  .pr-table,
+  .matrix-table {
+    display: block !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Dialogs with a fixed width do not fit on a phone. */
+  .modal-backdrop {
+    padding: 0 !important;
+    align-items: flex-start !important;
+  }
+
+  .modal-content,
+  .modal-box {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+
+  /* column-reverse keeps the main button at the bottom. */
+  .modal-footer,
+  .footer-right {
+    flex-direction: column-reverse !important;
+    align-items: stretch !important;
+    gap: 0.5rem !important;
+  }
+
+  .modal-footer > button,
+  .footer-right > button,
+  .btn-save,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger {
+    width: 100% !important;
+  }
+
+  /* Layout */
+  .stats-grid,
+  .metrics-grid,
+  .cards-grid,
+  .dashboard-grid,
+  .split-controls,
+  .control-col,
+  .form-row {
+    grid-template-columns: 1fr !important;
+    flex-direction: column !important;
+  }
+
+  .section-header,
+  .modal-header,
+  .title-wrap {
+    flex-wrap: wrap !important;
+    gap: 0.5rem !important;
+  }
+
+  /* Inputs */
+  /* Below 16px, Safari on iOS zooms in on focus. */
+  .interactive-input,
+  .interactive-textarea,
+  .picker-select,
+  input,
+  select,
+  textarea {
+    font-size: 1rem !important;
+    max-width: 100% !important;
+  }
+
+  /* Chips and horizontal strips */
+  .preset-chips,
+  .filter-chips {
+    flex-wrap: wrap !important;
+  }
+
+  /* Nothing should be able to push the page wider than the viewport. */
+  .page-container,
+  .content-wrap,
+  .tab-content {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    overflow-x: hidden !important;
+  }
+}
+
+.burndown-svg,
+svg.chart {
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+}
+
+/* No dialog wider than the screen. */
+.modal-content,
+.modal-box {
+  max-width: calc(100vw - 1.5rem);
+}
+
+/* Some components have fixed dark colours, corrected here for the light theme. */
+
+[data-theme='light'] .modal-title,
+[data-theme='light'] .pin-title,
+[data-theme='light'] .section-title,
+[data-theme='light'] .stat-num {
+  color: var(--text-primary) !important;
+}
+
+[data-theme='light'] .interactive-input,
+[data-theme='light'] .interactive-textarea {
+  background: var(--bg-glass) !important;
+  border-color: var(--border-glass) !important;
+  color: var(--text-primary) !important;
+}
+
+[data-theme='light'] .category-card.selected,
+[data-theme='light'] .type-card.selected,
+[data-theme='light'] .btn-burndown-toggle:hover,
+[data-theme='light'] .btn-burndown-toggle.active,
+[data-theme='light'] .sprint-name-chip,
+[data-theme='light'] .factor-name,
+[data-theme='light'] .pace-ahead,
+[data-theme='light'] .preset-chip:hover,
+[data-theme='light'] .sla-chip.selected,
+[data-theme='light'] .scope-pill:not(.active):hover {
+  color: var(--text-primary) !important;
+}

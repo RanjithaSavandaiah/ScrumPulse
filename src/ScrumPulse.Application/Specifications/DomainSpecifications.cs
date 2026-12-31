@@ -5,13 +5,28 @@ using ScrumPulse.Domain.Enums;
 
 public class WorkItemsFilterSpecification : BaseSpecification<WorkItem>
 {
-    public WorkItemsFilterSpecification(Guid? sprintId, WorkItemStatus? status)
+    public WorkItemsFilterSpecification(Guid? sprintId, WorkItemStatus? status, int? skip = null, int? take = null)
         : base(item => (!sprintId.HasValue || item.SprintId == sprintId.Value) &&
                        (!status.HasValue || item.Status == status.Value))
     {
         AddInclude(item => item.Assignee!);
         AddInclude(item => item.PrReviewer!);
         ApplyOrderByDescending(item => item.CreatedAtUtc);
+
+        if (skip.HasValue && take.HasValue)
+        {
+            ApplyPaging(skip.Value, take.Value);
+        }
+    }
+}
+
+/// <summary>The item with the highest number. Longer keys come first, because as text SP-99 sorts after SP-100.</summary>
+public class HighestNumberedWorkItemSpecification : BaseSpecification<WorkItem>
+{
+    public HighestNumberedWorkItemSpecification() : base(item => item.Key.StartsWith(WorkItem.KeyPrefix))
+    {
+        ApplyOrderByDescending(item => item.Key.Length);
+        ApplyThenByDescending(item => item.Key);
     }
 }
 
@@ -37,11 +52,3 @@ public class ActiveBlockersSpecification : BaseSpecification<Blocker>
     }
 }
 
-public class ActiveTeamMembersSpecification : BaseSpecification<TeamMember>
-{
-    public ActiveTeamMembersSpecification()
-        : base(member => member.IsActive)
-    {
-        ApplyOrderBy(member => member.Name);
-    }
-}

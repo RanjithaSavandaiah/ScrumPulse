@@ -15,9 +15,9 @@ describe('IconComponent', () => {
   });
 
   it('should create and render default SVG icon', () => {
-    component.name = 'rocket';
-    component.size = 20;
-    component.color = '#10B981';
+    fixture.componentRef.setInput('name', 'rocket');
+    fixture.componentRef.setInput('size', 20);
+    fixture.componentRef.setInput('color', '#10B981');
     fixture.detectChanges();
 
     expect(component).toBeTruthy();
@@ -28,7 +28,7 @@ describe('IconComponent', () => {
   });
 
   it('should fall back to sparkles icon when unknown icon name is provided', () => {
-    component.name = 'non-existent-icon' as any;
+    fixture.componentRef.setInput('name', 'non-existent-icon');
     fixture.detectChanges();
 
     const svgEl = fixture.nativeElement.querySelector('svg');

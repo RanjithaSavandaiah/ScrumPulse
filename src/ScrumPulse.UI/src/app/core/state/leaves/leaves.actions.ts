@@ -1,5 +1,6 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
 import { SprintCapacity, TeamLeave } from '../../models/scrum.models';
+import { LeaveRequest } from '../../models/requests';
 
 export const LeaveActions = createActionGroup({
   source: 'Leaves Feature',
@@ -12,10 +13,10 @@ export const LeaveActions = createActionGroup({
     'Load Capacity Success': props<{ capacity: SprintCapacity | null }>(),
     'Load Capacity Failure': props<{ error: string }>(),
 
-    'Submit Leave': props<{ leave: any }>(),
+    'Submit Leave': props<{ leave: LeaveRequest }>(),
     'Submit Leave Success': props<{ leave: TeamLeave }>(),
 
-    'Update Leave': props<{ id: string; leave: any }>(),
+    'Update Leave': props<{ id: string; leave: LeaveRequest }>(),
     'Update Leave Success': props<{ leave: TeamLeave }>(),
 
     'Delete Leave': props<{ id: string }>(),

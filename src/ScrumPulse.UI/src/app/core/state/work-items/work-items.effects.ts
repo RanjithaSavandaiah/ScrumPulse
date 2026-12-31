@@ -1,27 +1,29 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
-import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
+import { catchError, exhaustMap, groupBy, map, mergeMap, switchMap } from 'rxjs/operators';
 import { WorkItemActions } from './work-items.actions';
 import { WorkItem } from '../../models/scrum.models';
+import { NotificationService } from '../../services/notification.service';
+import { saveFailed } from '../save-failed';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class WorkItemsEffects {
   private actions$ = inject(Actions);
   private http = inject(HttpClient);
+  private notification = inject(NotificationService);
   private apiUrl = '/api';
 
   loadWorkItems$ = createEffect(() =>
     this.actions$.pipe(
       ofType(WorkItemActions.loadWorkItems),
-      switchMap(({ sprintId }) => {
-        const url = sprintId ? `${this.apiUrl}/workitems?sprintId=${sprintId}` : `${this.apiUrl}/workitems`;
-        return this.http.get<WorkItem[]>(url).pipe(
+      switchMap(() =>
+        this.http.get<WorkItem[]>(`${this.apiUrl}/workitems`).pipe(
           map(items => WorkItemActions.loadWorkItemsSuccess({ items })),
-          catchError(err => of(WorkItemActions.loadWorkItemsFailure({ error: err.message })))
-        );
-      })
+          catchError(error => of(WorkItemActions.loadWorkItemsFailure({ error: error.message })))
+        )
+      )
     )
   );
 
@@ -31,7 +33,7 @@ export class WorkItemsEffects {
       mergeMap(({ item }) =>
         this.http.post<WorkItem>(`${this.apiUrl}/workitems`, item).pipe(
           map(created => WorkItemActions.createWorkItemSuccess({ item: created })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Work Item Not Saved', WorkItemActions.createWorkItemSuccess))
         )
       )
     )
@@ -43,7 +45,7 @@ export class WorkItemsEffects {
       mergeMap(({ id, item }) =>
         this.http.put<WorkItem>(`${this.apiUrl}/workitems/${id}`, item).pipe(
           map(updated => WorkItemActions.updateWorkItemSuccess({ item: updated })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Work Item Not Saved', WorkItemActions.updateWorkItemSuccess))
         )
       )
     )
@@ -55,7 +57,7 @@ export class WorkItemsEffects {
       mergeMap(({ id }) =>
         this.http.delete(`${this.apiUrl}/workitems/${id}`).pipe(
           map(() => WorkItemActions.deleteWorkItemSuccess({ id })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Work Item Not Deleted', WorkItemActions.deleteWorkItemSuccess))
         )
       )
     )
@@ -64,13 +66,16 @@ export class WorkItemsEffects {
   advanceStage$ = createEffect(() =>
     this.actions$.pipe(
       ofType(WorkItemActions.advanceWorkItemStage),
-      mergeMap(({ id, targetStatus }) =>
-        this.http.post<WorkItem>(`${this.apiUrl}/workitems/${id}/advance-stage`, { targetStatus }).pipe(
-          map(updated => WorkItemActions.advanceWorkItemStageSuccess({ item: updated })),
-          catchError(err => {
-            console.error('Failed to advance work item stage:', err);
-            return of();
-          })
+      groupBy(({ id }) => id),
+      mergeMap(item$ =>
+        item$.pipe(
+          // Ignores a second click while saving.
+          exhaustMap(({ id, targetStatus, pullRequest }) =>
+            this.http.post<WorkItem>(`${this.apiUrl}/workitems/${id}/advance-stage`, { targetStatus, ...pullRequest }).pipe(
+              map(updated => WorkItemActions.advanceWorkItemStageSuccess({ item: updated })),
+              catchError(saveFailed(this.notification, 'Stage Not Changed', WorkItemActions.advanceWorkItemStageSuccess))
+            )
+          )
         )
       )
     )
@@ -82,7 +87,7 @@ export class WorkItemsEffects {
       mergeMap(({ id, gates }) =>
         this.http.post<WorkItem>(`${this.apiUrl}/workitems/${id}/quality-gates`, gates).pipe(
           map(updated => WorkItemActions.updateQualityGatesSuccess({ item: updated })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Quality Gates Not Saved', WorkItemActions.updateQualityGatesSuccess))
         )
       )
     )

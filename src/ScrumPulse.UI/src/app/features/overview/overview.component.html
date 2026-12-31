@@ -1,0 +1,136 @@
+<section class="overview animate-fade-in">
+  <header class="glass-panel welcome">
+    <div class="welcome-head">
+      <div>
+        <h2>Welcome back{{ signedInMember() ? ', ' + (signedInMember()!.name | cleanName) : '' }}</h2>
+        @if (state.activeSprint(); as sprint) {
+          <p>{{ sprint.name }}{{ sprint.goal ? ': ' + sprint.goal : '' }}</p>
+        } @else {
+          <p>No sprint is running.</p>
+        }
+      </div>
+
+      <ul class="chips">
+        <li>
+          <a routerLink="/app/board-connection">
+            <app-icon name="refresh-cw" [size]="14" /> {{ syncedAgo() ? 'Synced ' + syncedAgo() + ' ago' : 'Connect a board' }}
+          </a>
+        </li>
+        <li>
+          <a routerLink="/app" fragment="pr-metrics">
+            <app-icon name="eye" [size]="14" /> {{ waitingForReview() }} waiting for a review{{ person() ? ' by ' + (person()!.name | cleanName) : '' }}
+          </a>
+        </li>
+        @if (state.isScrumMaster()) {
+          <li>
+            <a routerLink="/app" fragment="developer-report">
+              <app-icon name="file-text" [size]="14" /> {{ reportSavedAgo ? 'Report saved ' + reportSavedAgo + ' ago' : 'Developer report' }}
+            </a>
+          </li>
+        }
+      </ul>
+    </div>
+
+    @if (pulse(); as sprintPulse) {
+      <app-sprint-pulse [pulse]="sprintPulse" />
+    }
+  </header>
+
+  <div class="figures">
+    @for (figure of figures(); track figure.label) {
+      <a class="glass-panel figure" routerLink="/app" [fragment]="figure.tab">
+        <span class="figure-label"><app-icon [name]="figure.icon" [size]="16" /> {{ figure.label }}</span>
+        <strong>{{ figure.value }}</strong>
+        <span class="figure-detail">{{ figure.detail }}</span>
+      </a>
+    }
+  </div>
+
+  <div class="work">
+    <div class="glass-panel route-panel">
+      <div class="toolbar">
+        <h3>The way to done</h3>
+        <label class="visually-hidden" for="overviewPerson">Whose work</label>
+        <select id="overviewPerson" [formField]="personField">
+          <option value="">Whole squad</option>
+          @for (member of state.squadMembers(); track member.id) {
+            <option [value]="member.id">{{ member.name | cleanName }}</option>
+          }
+        </select>
+        <label class="visually-hidden" for="overviewSearch">Search</label>
+        <input id="overviewSearch" type="search" placeholder="Search" [formField]="searchField" />
+        <div class="view-switch">
+          <button type="button" [attr.aria-pressed]="view() === 'route'" (click)="view.set('route')">Route</button>
+          <button type="button" [attr.aria-pressed]="view() === 'list'" (click)="view.set('list')">List</button>
+        </div>
+      </div>
+
+      @if (view() === 'route') {
+        <app-sprint-route
+          [stages]="stages()"
+          [sprint]="state.activeSprint()"
+          [pulse]="pulse()"
+          [selectedId]="selected()?.id ?? null" (selectedIdChange)="selectedId.set($event)"
+        >
+          @if (selected(); as item) {
+            <app-work-item-details [item]="item" [blockers]="selectedBlockers()" (closed)="closeDetails()" />
+          }
+        </app-sprint-route>
+      } @else {
+        <div class="list-view" [class.with-details]="selected()">
+        <ul class="item-list">
+          @for (item of shown(); track item.id) {
+            <li>
+              <button type="button" [class.selected]="item.id === selectedId()" (click)="selectedId.set(item.id)">
+                <app-icon [name]="types[item.type].icon" [size]="16" />
+                <span class="item-title"><b>{{ item.key }}</b> {{ item.title }}</span>
+                <span>{{ (item.assigneeName | cleanName) || 'Nobody yet' }}</span>
+                <span>{{ states[item.status].label }}</span>
+              </button>
+            </li>
+          } @empty {
+            <li class="empty">No work found.</li>
+          }
+        </ul>
+          @if (selected(); as item) {
+            <app-work-item-details [item]="item" [blockers]="selectedBlockers()" (closed)="closeDetails()" />
+          }
+        </div>
+      }
+    </div>
+
+    <aside>
+      <div class="glass-panel side-card">
+        <h3>Needs attention</h3>
+        <ul class="attention">
+          @for (entry of attention(); track entry.id) {
+            <li [class.urgent]="entry.isUrgent">
+              <span>{{ entry.text }}</span>
+              <small>{{ entry.detail }}</small>
+            </li>
+          } @empty {
+            <li class="calm">Nothing is stuck.</li>
+          }
+        </ul>
+      </div>
+
+      <div class="glass-panel side-card kudos">
+        @if (latestKudos(); as kudos) {
+          <blockquote>{{ kudos.message }}</blockquote>
+          <p>{{ kudos.senderName | cleanName }} to {{ kudos.receiverName | cleanName }}, {{ kudos.createdAtUtc | date: 'd MMM' }}</p>
+        } @else {
+          <p>Nobody got kudos yet. <a routerLink="/app" fragment="kudos">Thank somebody</a></p>
+        }
+      </div>
+    </aside>
+  </div>
+
+  @if (overview.hasValue()) {
+    <app-sprint-patterns [overview]="overview.value()" />
+  } @else if (overview.error()) {
+    <p class="empty" role="alert">
+      The patterns could not be loaded.
+      <button type="button" class="btn-secondary" (click)="overview.reload()">Try again</button>
+    </p>
+  }
+</section>

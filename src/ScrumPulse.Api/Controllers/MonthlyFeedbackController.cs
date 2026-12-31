@@ -1,115 +1,107 @@
 namespace ScrumPulse.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
+using ScrumPulse.Api.Filters;
 using Microsoft.EntityFrameworkCore;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
+using ScrumPulse.Application.Mapping;
 using ScrumPulse.Domain.Entities;
 
 [Route("api/[controller]")]
 [Route("api/feedback")]
 [Route("api/monthly-feedback")]
-[Route("api/monthlyfeedback")]
-public class MonthlyFeedbackController(IAppDbContext db) : BaseApiController
+/// <summary>Monthly 1:1 feedback for privileged roles. Members read their own through MyFeedbackController.</summary>
+[RequireScrumMaster]
+public class MonthlyFeedbackController(IAppDbContext dbContext) : BaseApiController
 {
+    private const int DefaultSentimentScore = 5;
+
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<MonthlyFeedbackDto>>> GetAll([FromQuery] Guid? memberId)
+    [ProducesResponseType(typeof(IEnumerable<MonthlyFeedbackDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IEnumerable<MonthlyFeedbackDto>>> GetAll([FromQuery] Guid? memberId, CancellationToken cancellationToken)
     {
-        var query = db.Monthly1on1Feedbacks.Include(feedback => feedback.TeamMember).AsQueryable();
+        var query = dbContext.Monthly1on1Feedbacks.Include(feedback => feedback.TeamMember).AsQueryable();
         if (memberId.HasValue) query = query.Where(feedback => feedback.TeamMemberId == memberId.Value);
 
-        var list = await query.OrderByDescending(feedback => feedback.CreatedAtUtc).ToListAsync();
-        return Ok(list.Select(feedback => new MonthlyFeedbackDto(
-            feedback.Id, feedback.TeamMemberId, feedback.TeamMember?.Name ?? "Member",
-            feedback.MonthYear, feedback.ScrumMasterFeedback, feedback.CdlFeedback,
-            feedback.ClientFeedback, feedback.SelfReflection, feedback.SmRating,
-            feedback.HappinessIndex, feedback.ActionItems, feedback.NextMonthGoals,
-            feedback.AiSynthesizedStrengths, feedback.AiGrowthRecommendations,
-            feedback.AiBurnoutRiskAssessment, feedback.CreatedAtUtc
-        )));
+        var list = await query.OrderByDescending(feedback => feedback.CreatedAtUtc).AsNoTracking().ToListAsync(cancellationToken);
+        return Ok(list.ToDtos());
     }
 
     [HttpPost]
-    public async Task<ActionResult<MonthlyFeedbackDto>> Submit([FromBody] SubmitMonthlyFeedbackRequest request)
+    [ProducesResponseType(typeof(MonthlyFeedbackDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<MonthlyFeedbackDto>> Submit([FromBody] SubmitMonthlyFeedbackRequest request, CancellationToken cancellationToken)
     {
-        var smRating = request.SmRating > 0 ? request.SmRating : 5;
-        var happinessIndex = request.HappinessIndex > 0 ? request.HappinessIndex : 5;
+        var smRating = request.SmRating > 0 ? request.SmRating : DefaultSentimentScore;
+        var happinessIndex = request.HappinessIndex > 0 ? request.HappinessIndex : DefaultSentimentScore;
 
         var feedback = new Monthly1on1Feedback
         {
             TeamMemberId = request.TeamMemberId,
             MonthYear = string.IsNullOrWhiteSpace(request.MonthYear) ? DateTime.UtcNow.ToString("yyyy-MM") : request.MonthYear,
-            ScrumMasterFeedback = string.IsNullOrWhiteSpace(request.ScrumMasterFeedback) ? "Consistent sprint delivery and active team collaboration." : request.ScrumMasterFeedback.Trim(),
-            CdlFeedback = string.IsNullOrWhiteSpace(request.CdlFeedback) ? "Steady career progression and architectural competency." : request.CdlFeedback.Trim(),
-            ClientFeedback = string.IsNullOrWhiteSpace(request.ClientFeedback) ? "Positive sprint demo perception and prompt communication." : request.ClientFeedback.Trim(),
-            SelfReflection = string.IsNullOrWhiteSpace(request.SelfReflection) ? "Focused on velocity commitment and Definition of Done." : request.SelfReflection.Trim(),
+            ScrumMasterFeedback = request.ScrumMasterFeedback?.Trim() ?? string.Empty,
+            CdlFeedback = request.CdlFeedback?.Trim() ?? string.Empty,
+            ClientFeedback = request.ClientFeedback?.Trim() ?? string.Empty,
+            SelfReflection = request.SelfReflection?.Trim() ?? string.Empty,
             SmRating = smRating,
             HappinessIndex = happinessIndex,
-            ActionItems = string.IsNullOrWhiteSpace(request.ActionItems) ? "Maintain focus on DoD quality checks and architectural mentoring." : request.ActionItems.Trim(),
-            NextMonthGoals = string.IsNullOrWhiteSpace(request.NextMonthGoals) ? "Continue feature delivery and test coverage expansion." : request.NextMonthGoals.Trim(),
-            AiSynthesizedStrengths = "High technical agility; swift PR resolutions; zero QA escapes.",
-            AiGrowthRecommendations = "Continue cross-squad architecture mentoring during overlap hours.",
-            AiBurnoutRiskAssessment = happinessIndex < 6 ? "Medium Risk" : "Low Risk"
+            ActionItems = request.ActionItems?.Trim() ?? string.Empty,
+            NextMonthGoals = request.NextMonthGoals?.Trim() ?? string.Empty,
+            AiSynthesizedStrengths = string.Empty,
+            AiGrowthRecommendations = string.Empty,
+            AiBurnoutRiskAssessment = happinessIndex < Monthly1on1Feedback.LowHappinessThreshold ? "Medium Risk" : "Low Risk"
         };
 
-        db.Monthly1on1Feedbacks.Add(feedback);
-        await db.SaveChangesAsync();
+        dbContext.Monthly1on1Feedbacks.Add(feedback);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId);
+        var member = await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
+        feedback.TeamMember = member;
 
-        return Ok(new MonthlyFeedbackDto(
-            feedback.Id, feedback.TeamMemberId, member?.Name ?? "Member",
-            feedback.MonthYear, feedback.ScrumMasterFeedback, feedback.CdlFeedback,
-            feedback.ClientFeedback, feedback.SelfReflection, feedback.SmRating,
-            feedback.HappinessIndex, feedback.ActionItems, feedback.NextMonthGoals,
-            feedback.AiSynthesizedStrengths, feedback.AiGrowthRecommendations,
-            feedback.AiBurnoutRiskAssessment, feedback.CreatedAtUtc
-        ));
+        return Ok(feedback.ToDto());
     }
 
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<MonthlyFeedbackDto>> Update(Guid id, [FromBody] SubmitMonthlyFeedbackRequest request)
+    [ProducesResponseType(typeof(MonthlyFeedbackDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<MonthlyFeedbackDto>> Update(Guid id, [FromBody] SubmitMonthlyFeedbackRequest request, CancellationToken cancellationToken)
     {
-        var feedback = await db.Monthly1on1Feedbacks.Include(f => f.TeamMember).FirstOrDefaultAsync(f => f.Id == id);
+        var feedback = await dbContext.Monthly1on1Feedbacks
+            .Include(existingFeedback => existingFeedback.TeamMember)
+            .FirstOrDefaultAsync(existingFeedback => existingFeedback.Id == id, cancellationToken);
         if (feedback == null) return NotFound();
 
-        var smRating = request.SmRating > 0 ? request.SmRating : 5;
-        var happinessIndex = request.HappinessIndex > 0 ? request.HappinessIndex : 5;
+        var smRating = request.SmRating > 0 ? request.SmRating : DefaultSentimentScore;
+        var happinessIndex = request.HappinessIndex > 0 ? request.HappinessIndex : DefaultSentimentScore;
 
         feedback.TeamMemberId = request.TeamMemberId;
         if (!string.IsNullOrWhiteSpace(request.MonthYear)) feedback.MonthYear = request.MonthYear;
-        feedback.ScrumMasterFeedback = string.IsNullOrWhiteSpace(request.ScrumMasterFeedback) ? "Consistent sprint delivery and active team collaboration." : request.ScrumMasterFeedback.Trim();
-        feedback.CdlFeedback = string.IsNullOrWhiteSpace(request.CdlFeedback) ? "Steady career progression and architectural competency." : request.CdlFeedback.Trim();
-        feedback.ClientFeedback = string.IsNullOrWhiteSpace(request.ClientFeedback) ? "Positive sprint demo perception and prompt communication." : request.ClientFeedback.Trim();
-        feedback.SelfReflection = string.IsNullOrWhiteSpace(request.SelfReflection) ? "Focused on velocity commitment and Definition of Done." : request.SelfReflection.Trim();
+        if (request.ScrumMasterFeedback != null) feedback.ScrumMasterFeedback = request.ScrumMasterFeedback.Trim();
+        if (request.CdlFeedback != null) feedback.CdlFeedback = request.CdlFeedback.Trim();
+        if (request.ClientFeedback != null) feedback.ClientFeedback = request.ClientFeedback.Trim();
+        if (request.SelfReflection != null) feedback.SelfReflection = request.SelfReflection.Trim();
         feedback.SmRating = smRating;
         feedback.HappinessIndex = happinessIndex;
-        feedback.ActionItems = string.IsNullOrWhiteSpace(request.ActionItems) ? "Maintain focus on DoD quality checks and architectural mentoring." : request.ActionItems.Trim();
-        feedback.NextMonthGoals = string.IsNullOrWhiteSpace(request.NextMonthGoals) ? "Continue feature delivery and test coverage expansion." : request.NextMonthGoals.Trim();
-        feedback.AiBurnoutRiskAssessment = happinessIndex < 6 ? "Medium Risk" : "Low Risk";
+        if (request.ActionItems != null) feedback.ActionItems = request.ActionItems.Trim();
+        if (request.NextMonthGoals != null) feedback.NextMonthGoals = request.NextMonthGoals.Trim();
+        feedback.AiBurnoutRiskAssessment = happinessIndex < Monthly1on1Feedback.LowHappinessThreshold ? "Medium Risk" : "Low Risk";
 
-        await db.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId);
+        feedback.TeamMember ??= await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
 
-        return Ok(new MonthlyFeedbackDto(
-            feedback.Id, feedback.TeamMemberId, member?.Name ?? feedback.TeamMember?.Name ?? "Member",
-            feedback.MonthYear, feedback.ScrumMasterFeedback, feedback.CdlFeedback,
-            feedback.ClientFeedback, feedback.SelfReflection, feedback.SmRating,
-            feedback.HappinessIndex, feedback.ActionItems, feedback.NextMonthGoals,
-            feedback.AiSynthesizedStrengths, feedback.AiGrowthRecommendations,
-            feedback.AiBurnoutRiskAssessment, feedback.CreatedAtUtc
-        ));
+        return Ok(feedback.ToDto());
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var feedback = await db.Monthly1on1Feedbacks.FirstOrDefaultAsync(f => f.Id == id);
+        var feedback = await dbContext.Monthly1on1Feedbacks.FirstOrDefaultAsync(existingFeedback => existingFeedback.Id == id, cancellationToken);
         if (feedback == null) return NotFound();
-
-        db.Monthly1on1Feedbacks.Remove(feedback);
-        await db.SaveChangesAsync();
+        dbContext.Monthly1on1Feedbacks.Remove(feedback);
+        await dbContext.SaveChangesAsync(cancellationToken);
         return NoContent();
     }
 }

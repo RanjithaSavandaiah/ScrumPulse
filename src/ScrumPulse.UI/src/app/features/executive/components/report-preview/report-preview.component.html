@@ -1,0 +1,182 @@
+<div class="metrics-grid">
+  <div class="glass-panel metric-card">
+    <div class="metric-icon-box" style="color: var(--secondary-text);">
+      <app-icon name="clock" [size]="20" />
+    </div>
+    <div class="metric-info">
+      <span class="metric-label">Work items</span>
+      <span class="metric-val">{{ preview().workItems.length }}</span>
+      <span class="metric-sub">Stories, tasks and bugs</span>
+    </div>
+  </div>
+
+  <div class="glass-panel metric-card">
+    <div class="metric-icon-box" style="color: var(--primary-text);">
+      <app-icon name="check-circle" [size]="20" />
+    </div>
+    <div class="metric-info">
+      <span class="metric-label">Story Points Delivered</span>
+      <span class="metric-val">{{ donePoints() }} / {{ totalPoints() }} Pts</span>
+      <span class="metric-sub">{{ totalPoints() > 0 ? (donePoints() / totalPoints() * 100 | number:'1.0-0') : 0 }}% done</span>
+    </div>
+  </div>
+
+  <div class="glass-panel metric-card">
+    <div class="metric-icon-box" style="color: var(--purple-text);">
+      <app-icon name="git-pull-request" [size]="20" />
+    </div>
+    <div class="metric-info">
+      <span class="metric-label">Pull requests</span>
+      <span class="metric-val">{{ preview().prLogs.length }} PRs</span>
+      <span class="metric-sub">{{ totalComments() }} review discussions</span>
+    </div>
+  </div>
+
+  <div class="glass-panel metric-card">
+    <div class="metric-icon-box" style="color: var(--warning-text);">
+      <app-icon name="sparkles" [size]="20" />
+    </div>
+    <div class="metric-info">
+      <span class="metric-label">Actionable comments</span>
+      <span class="metric-val">{{ actionableComments() }}</span>
+      <span class="metric-sub">{{ totalComments() > 0 ? (actionableComments() / totalComments() * 100 | number:'1.0-0') : 0 }}% actionability index</span>
+    </div>
+  </div>
+
+  <div class="glass-panel metric-card" [class.metric-card-warning]="standups().missedDays > 0">
+    <div class="metric-icon-box" [style.color]="standups().missedDays > 0 ? 'var(--danger-text)' : 'var(--success-text)'">
+      <app-icon [name]="standups().missedDays > 0 ? 'alert-circle' : 'check-circle'" [size]="20" />
+    </div>
+    <div class="metric-info">
+      <span class="metric-label">Standups logged</span>
+      <span class="metric-val">{{ standups().complianceRate }}%</span>
+      <span class="metric-sub">
+        {{ standups().loggedDays }} / {{ standups().expectedDays }} logged &bull;
+        <span [style.color]="standups().missedDays > 0 ? 'var(--danger-text)' : 'var(--text-muted)'" [style.fontWeight]="standups().missedDays > 0 ? '700' : 'normal'">
+          {{ standups().missedDays }} missed (not on leave)
+        </span>
+      </span>
+    </div>
+  </div>
+</div>
+
+<div class="preview-tables-grid">
+  <div class="glass-panel preview-table-card">
+    <div class="table-card-header">
+      <h4 class="table-title">
+        <app-icon name="clock" [size]="16" color="var(--secondary-text)" />
+        Work Items & Cycle Time ({{ preview().workItems.length }})
+      </h4>
+    </div>
+    <div class="table-responsive">
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>Title</th>
+            <th>Category</th>
+            <th>Pts</th>
+            <th>Status</th>
+            <th>Cycle Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of preview().workItems; track item.id) {
+            <tr>
+              <td><span class="item-key-badge">{{ item.key }}</span></td>
+              <td class="cell-title">{{ item.title }}</td>
+              <td><span class="cat-pill">{{ item.type }}</span></td>
+              <td><strong>{{ item.storyPoints }}</strong></td>
+              <td><span class="status-pill">{{ item.status }}</span></td>
+              <td>{{ item.totalCycleTimeHours ? item.totalCycleTimeHours + 'h' : 'In Progress' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="empty-cell">No work items in this period.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="glass-panel preview-table-card">
+    <div class="table-card-header">
+      <h4 class="table-title">
+        <app-icon name="git-pull-request" [size]="16" color="var(--purple-text)" />
+        Pull Requests & Code Feedback ({{ preview().prLogs.length }})
+      </h4>
+    </div>
+    <div class="table-responsive">
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>PR #</th>
+            <th>Title</th>
+            <th>Author</th>
+            <th>Comments (total / actionable)</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (pullRequest of preview().prLogs; track pullRequest.id) {
+            <tr>
+              <td><span class="pr-key-badge">{{ pullRequest.prNumber }}</span></td>
+              <td class="cell-title">{{ pullRequest.prTitle }}</td>
+              <td>{{ pullRequest.authorName | cleanName }}</td>
+              <td>
+                <span class="comment-count-badge">{{ pullRequest.totalCommentsCount }} / {{ pullRequest.actionableCommentsCount }}</span>
+              </td>
+              <td><span class="status-pill pr-status">{{ pullRequest.reviewStatus }}</span></td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="empty-cell">No pull requests in this period.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+@if (standups().missedDays > 0) {
+  <div class="glass-panel missed-standups-card animate-slide-up">
+    <div class="missed-standups-header">
+      <div class="missed-title-wrap">
+        <app-icon name="alert-circle" [size]="18" color="var(--danger-text)" />
+        <div>
+          <h4 class="missed-card-title">Missed standups ({{ standups().missedDays }})</h4>
+          <p class="missed-card-subtitle">
+            Working days without leave and without a standup.
+          </p>
+        </div>
+      </div>
+      <span class="missed-compliance-badge">{{ standups().complianceRate }}% logged</span>
+    </div>
+    <div class="table-responsive">
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Member / Scope</th>
+            <th>Leave Status</th>
+            <th>Update Status</th>
+            <th>Next step</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (missedDate of standups().missedDates; track missedDate) {
+            <tr>
+              <td><strong>{{ missedDate | date:'mediumDate' }}</strong></td>
+              <td>{{ preview().missedBy }}</td>
+              <td><span class="cat-pill">Not on Leave</span></td>
+              <td><span class="missed-tag">Missed</span></td>
+              <td>Ask in the next standup</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}

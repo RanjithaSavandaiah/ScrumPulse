@@ -1,0 +1,274 @@
+/* Client-ready highlights */
+
+.highlights-card {
+  padding: 1.5rem 1.75rem;
+}
+
+.highlights-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.highlights-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary, #e2e8f0);
+  margin: 0;
+}
+
+.highlights-subtitle {
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  margin: 0.15rem 0 0 0;
+}
+
+.highlights-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.highlight-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 2%, transparent);
+  border: 1px solid rgba(148, 163, 184, 0.06);
+  transition: all 0.2s;
+}
+
+.highlight-item:hover {
+  background: rgba(99, 102, 241, 0.04);
+  border-color: rgba(99, 102, 241, 0.1);
+}
+
+.highlight-item.positive {
+  border-left: 3px solid rgba(16, 185, 129, 0.4);
+}
+
+.highlight-item.neutral {
+  border-left: 3px solid rgba(148, 163, 184, 0.3);
+}
+
+.highlight-icon-wrap {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.2s ease;
+}
+
+.highlight-icon-wrap.sentiment-positive {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  color: var(--success-text);
+}
+
+.highlight-icon-wrap.sentiment-neutral {
+  background: rgba(99, 102, 241, 0.12);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  color: var(--primary-text);
+}
+
+.highlight-content {
+  flex: 1;
+}
+
+.highlight-category {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--primary-text);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.highlight-statement {
+  font-size: 0.82rem;
+  color: var(--text-primary, #e2e8f0);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* Team engagement and culture */
+
+.engagement-card {
+  padding: 1.5rem 1.75rem;
+}
+
+.engagement-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+.engagement-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary, #e2e8f0);
+  margin: 0;
+}
+
+.engagement-subtitle {
+  font-size: 0.72rem;
+  color: var(--text-muted, #64748b);
+  margin: 0.15rem 0 0 0;
+}
+
+.engagement-grade-badge {
+  margin-left: auto;
+  padding: 0.35rem 0.85rem;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-primary, #e2e8f0);
+}
+
+.engagement-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 1rem;
+}
+
+.engagement-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 1rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 2%, transparent);
+  border: 1px solid rgba(148, 163, 184, 0.06);
+  transition: all 0.25s ease;
+}
+
+.engagement-metric:hover {
+  transform: translateY(-2px);
+  background: rgba(99, 102, 241, 0.04);
+  border-color: rgba(99, 102, 241, 0.12);
+}
+
+.eng-metric-val {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--text-primary, #e2e8f0);
+  margin: 0.5rem 0 0.2rem;
+}
+
+.eng-metric-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary, #94a3b8);
+}
+
+.eng-metric-sub {
+  font-size: 0.62rem;
+  color: var(--text-muted, #64748b);
+  margin-top: 0.15rem;
+}
+
+/* Animations */
+
+.animate-fade-in {
+  animation: fadeIn 0.4s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Responsive */
+
+@media (max-width: 768px) {
+  .hero-grade-content { flex-direction: column; text-align: center; }
+  .hero-meta { justify-content: center; }
+  .metrics-grid { grid-template-columns: 1fr 1fr; }
+  .engagement-metrics-row { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 480px) {
+  .metrics-grid { grid-template-columns: 1fr; }
+  .engagement-metrics-row { grid-template-columns: 1fr; }
+}
+
+/* Light theme */
+[data-theme="light"] .no-data-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(241, 245, 249, 0.9) 100%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .no-data-icon-wrap {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.12));
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.12);
+}
+
+[data-theme="light"] .no-data-badge {
+  background: rgba(234, 179, 8, 0.12);
+  border: 1px solid rgba(234, 179, 8, 0.35);
+  color: var(--warning-text);
+}
+
+[data-theme="light"] .no-data-title {
+  color: #0f172a;
+}
+
+[data-theme="light"] .no-data-subtitle {
+  color: #475569;
+}
+
+[data-theme="light"] .step-card {
+  background: color-mix(in srgb, var(--text-primary) 92%, transparent);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+}
+
+[data-theme="light"] .step-card:hover {
+  border-color: rgba(99, 102, 241, 0.35);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme="light"] .step-card h4 {
+  color: #0f172a;
+}
+
+[data-theme="light"] .step-card p {
+  color: #475569;
+}
+
+[data-theme="light"] .btn-goto-lifecycle {
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  color: #0f172a;
+}
+
+[data-theme="light"] .btn-goto-lifecycle:hover {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: var(--accent-primary);
+  color: var(--primary-text);
+}
+
+[data-theme="light"] .hero-grade-card {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(241, 245, 249, 0.9) 100%);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+[data-theme="light"] .perf-metric-card,
+[data-theme="light"] .breakdown-card,
+[data-theme="light"] .engagement-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}

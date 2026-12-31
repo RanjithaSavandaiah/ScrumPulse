@@ -1,0 +1,222 @@
+/* Table */
+.table-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.pr-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.pr-table th {
+  padding: 0.85rem 1rem;
+  background: var(--bg-glass);
+  color: var(--text-secondary);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--border-glass);
+}
+
+.pr-table td {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border-glass);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.pr-table tr:hover td {
+  background: color-mix(in srgb, var(--text-primary) 2%, transparent);
+}
+
+.pr-title-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pr-number {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--primary-text);
+}
+
+.pr-title {
+  font-weight: 600;
+}
+
+.author-tag, .reviewer-tag, .sprint-tag {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.count-badge {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.total-badge {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.actionable-badge {
+  background: rgba(245, 158, 11, 0.15);
+  color: var(--warning-text);
+}
+
+.summary-text {
+  max-width: 250px;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.status-pill {
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+.delete-pr-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.delete-pr-btn:hover {
+  color: var(--danger-text);
+}
+
+.empty-table-cell {
+  text-align: center;
+  padding: 2.5rem 1rem !important;
+  color: var(--text-secondary);
+}
+
+/* PR sync and import toolbar buttons */
+.btn-azure-sync,
+.btn-import-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.75rem;
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.btn-azure-sync:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  background: rgba(99, 102, 241, 0.12);
+  transform: translateY(-1px);
+}
+
+.btn-import-pr:hover:not(:disabled) {
+  border-color: var(--accent-secondary);
+  background: rgba(14, 165, 233, 0.12);
+  transform: translateY(-1px);
+}
+
+.btn-azure-sync:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.spin-icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Sync alert banners */
+.pr-alert {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.25rem;
+  border-radius: 0.85rem;
+  backdrop-filter: blur(12px);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  margin-bottom: 0.5rem;
+}
+
+.pr-alert.is-success {
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+  color: var(--success-text);
+}
+
+.pr-alert.is-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: var(--danger-text);
+}
+
+.pr-alert-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.pr-alert-content strong {
+  display: inline-block;
+  margin-right: 0.35rem;
+  color: var(--text-primary);
+}
+
+.pr-alert-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.pr-alert-actions {
+  margin-top: 0.5rem;
+}
+
+.pr-link-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary-text);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pr-alert-close {
+  background: transparent;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 0.35rem;
+  transition: color 0.15s ease;
+}
+
+.pr-alert-close:hover {
+  color: var(--text-primary);
+}

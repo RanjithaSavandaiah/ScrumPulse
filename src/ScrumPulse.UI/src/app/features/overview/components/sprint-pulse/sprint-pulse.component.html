@@ -1,0 +1,31 @@
+<div class="chart">
+  <svg [attr.viewBox]="'0 0 1000 ' + height" preserveAspectRatio="none" aria-hidden="true">
+    <line class="ahead" [attr.x1]="now()" y1="104" x2="1000" y2="104" />
+    <path class="beat" pathLength="1" [attr.d]="pulse().line" />
+  </svg>
+  <ol class="days">
+    @for (day of pulse().days; track day.date) {
+      <li [class.today]="day.isToday" [class.future]="day.isFuture" [title]="describe(day)">
+        @if (day.points > 0) { <b>+{{ day.points }}</b> }
+        <span>{{ day.date | date: 'EEE d' }}</span>
+        <span class="visually-hidden">{{ describe(day) }}</span>
+      </li>
+    }
+  </ol>
+</div>
+
+<div class="outcome">
+  <p class="share"><strong>{{ share() }}%</strong> {{ pulse().delivered }} of {{ pulse().planned }} points done</p>
+  <div class="progress"><span [style.width.%]="share() > 100 ? 100 : share()"></span></div>
+  @if (pulse().forecast; as forecast) {
+    <p class="forecast" [class]="forecast.state.toLowerCase().replace(' ', '-')">
+      <app-icon [name]="forecastIcons[forecast.state]" [size]="16" />
+      <span><b>{{ forecast.state }}.</b> At this pace {{ forecast.points }} points will be done at the end.</span>
+    </p>
+  } @else {
+    <p class="forecast">The forecast appears on the third day.</p>
+  }
+  <p class="facts">
+    {{ pulse().daysLeft }} working {{ pulse().daysLeft === 1 ? 'day' : 'days' }} left@if (pulse().silentDays > 0) {, {{ pulse().silentDays }} {{ pulse().silentDays === 1 ? 'day' : 'days' }} without any progress}.
+  </p>
+</div>

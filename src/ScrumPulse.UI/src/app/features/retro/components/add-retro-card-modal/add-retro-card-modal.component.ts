@@ -1,75 +1,84 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, signal, input, output } from '@angular/core';
+
+import { FormField, disabled, form } from '@angular/forms/signals';
 import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
-import { RetroCard, TeamMember } from '../../../../core/models/scrum.models';
+import { firstError, mandatory, text } from '../../../../core/forms/rules';
+import { RetroCard, RetroCategory, TeamMember } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
+import { RoleLabelPipe } from '../../../../core/pipes';
+import { VoiceInputDirective } from '../../../../core/directives/voice-input.directive';
+
+export interface RetroCardForm {
+  category: RetroCategory;
+  authorId: string;
+  content: string;
+  isAnonymous: boolean;
+}
 
 @Component({
   selector: 'app-add-retro-card-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [FormField, IconComponent, VoiceInputDirective, RoleLabelPipe],
   templateUrl: './add-retro-card-modal.component.html',
   styleUrl: './add-retro-card-modal.component.css'
 })
 export class AddRetroCardModalComponent implements OnInit {
-  @Input() members: TeamMember[] = [];
-  @Input() editingCard?: RetroCard | null = null;
-  @Output() close = new EventEmitter<void>();
-  @Output() save = new EventEmitter<{ category: number; authorId: string; content: string; isAnonymous: boolean }>();
+  readonly members = input<TeamMember[]>([]);
+  readonly editingCard = input<(RetroCard | null) | undefined>(null);
+  readonly close = output<void>();
+  readonly save = output<RetroCardForm>();
 
-  card = {
-    category: 0,
+  readonly isSubmitting = injectSaving();
+  readonly validationError = signal<string | null>(null);
+
+  readonly card = signal<RetroCardForm>({
+    category: 'WentWell',
     authorId: '',
     content: '',
     isAnonymous: false
-  };
+  });
+
+  readonly fields = form(this.card, path => {
+    text(path.content, 'Retrospective note', { max: 1000 });
+    mandatory(path.content, 'Retrospective note content is mandatory');
+    disabled(path.authorId, ({ valueOf }) => valueOf(path.isAnonymous));
+  });
 
   ngOnInit(): void {
-    if (this.editingCard) {
-      const catMap: Record<string, number> = {
-        'WentWell': 0,
-        'DidntGoWell': 1,
-        'Ideas': 2,
-        'ActionItem': 3
-      };
-      const catVal = typeof this.editingCard.category === 'string'
-        ? (catMap[this.editingCard.category] ?? 0)
-        : (this.editingCard.category ?? 0);
-
-      this.card = {
-        category: catVal,
-        authorId: this.editingCard.authorId || '',
-        content: this.editingCard.content || '',
-        isAnonymous: !!this.editingCard.isAnonymous
-      };
+    const editingCard = this.editingCard();
+    if (editingCard) {
+      this.card.set({
+        category: editingCard.category || 'WentWell',
+        authorId: editingCard.authorId || '',
+        content: editingCard.content || '',
+        isAnonymous: !!editingCard.isAnonymous
+      });
     }
   }
 
-  categories: { value: number; label: string; icon: IconName; color: string; desc: string }[] = [
-    { value: 0, label: 'Went Well', icon: 'smile', color: 'var(--accent-success)', desc: 'Wins, smooth workflows, and good teamwork' },
-    { value: 1, label: "Didn't Go Well", icon: 'frown', color: 'var(--accent-danger)', desc: 'Roadblocks, PR stalls, requirement gaps' },
-    { value: 2, label: 'Ideas & Experiments', icon: 'lightbulb', color: 'var(--accent-secondary)', desc: 'New tools, pairing spikes, process trials' },
-    { value: 3, label: 'Action Item', icon: 'check-square', color: 'var(--accent-purple)', desc: 'Committed improvement for next sprint' }
+  categories: { value: RetroCategory; label: string; icon: IconName; color: string; description: string }[] = [
+    { value: 'WentWell', label: 'Went Well', icon: 'smile', color: 'var(--success-text)', description: 'Keep doing this' },
+    { value: 'DidntGoWell', label: "Didn't Go Well", icon: 'frown', color: 'var(--danger-text)', description: 'What got in the way' },
+    { value: 'Ideas', label: 'Ideas & Experiments', icon: 'lightbulb', color: 'var(--secondary-text)', description: 'Something to try' }
   ];
 
   presets = [
-    'Pair programming during morning overlap hours accelerated PR reviews.',
-    'Clear Definition of Ready eliminated mid-sprint requirement rework.',
-    'Staging environment pipeline was delayed due to Azure agent restart.',
-    'Try Playwright automated end-to-end regression tests next sprint.'
+    'Pairing in the morning made reviews faster.',
+    'No story changed during the sprint.',
+    'Staging was down for half a day.',
+    'Automate the regression tests.'
   ];
 
   applyPreset(preset: string): void {
-    this.card.content = preset;
+    this.fields.content().value.set(preset);
   }
 
-  getRoleLabel(role: string): string {
-    switch (role) {
-      case 'ScrumMaster': return 'Scrum Master';
-      case 'Developer': return 'Developer';
-      case 'QaEngineer': return 'QA Engineer';
-      case 'Cdl': return 'CDL';
-      default: return role;
-    }
+  onSubmit(): void {
+    if (this.isSubmitting()) return;
+
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
+
+    this.save.emit({ ...this.card(), content: this.card().content.trim() });
   }
 }

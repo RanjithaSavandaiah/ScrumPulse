@@ -1,0 +1,76 @@
+<section class="animate-fade-in reviews-section">
+  <div class="section-header">
+    <div>
+      <h3 class="section-title">
+        <app-icon name="file-text" [size]="20" color="var(--secondary-text)" />
+        My 1:1 Reviews
+      </h3>
+      <p class="section-subtitle">Only you and your squad's leads can see these records.</p>
+    </div>
+    @if (memberName(); as name) {
+      <div class="signed-in">
+        <span>Signed in as <strong>{{ name }}</strong></span>
+        <button type="button" class="btn-secondary" (click)="signOut()" data-testid="member-sign-out">Sign out</button>
+      </div>
+    }
+  </div>
+
+  @if (error(); as message) {
+    <div class="glass-panel sign-in-error" role="alert">{{ message }}</div>
+  }
+
+  @if (memberName()) {
+    <div class="feedback-list">
+      @for (record of records(); track record.id) {
+        <article class="glass-panel feedback-card">
+          <div class="feedback-header">
+            <div>
+              <h4 class="member-month-title">{{ record.monthYear }}</h4>
+              <span class="recorded-date">Recorded on {{ record.createdAtUtc | date: 'mediumDate' }}</span>
+            </div>
+            <div class="badges-row">
+              <span class="glass-badge sm-badge">SM Rating: {{ record.smRating }}</span>
+              <span class="glass-badge happiness-badge">Happiness Index: {{ record.happinessIndex }}</span>
+            </div>
+          </div>
+
+          <div class="feedback-grid">
+            @for (part of [
+              { title: 'Scrum Master Feedback', text: record.scrumMasterFeedback },
+              { title: 'CDL Feedback', text: record.cdlFeedback },
+              { title: 'Client', text: record.clientFeedback },
+              { title: 'My Self-Reflection', text: record.selfReflection },
+              { title: 'Agreed Actions', text: record.actionItems },
+              { title: 'Goals for Next Month', text: record.nextMonthGoals }
+            ]; track part.title) {
+              <div class="feedback-quadrant">
+                <span class="quadrant-title">{{ part.title }}</span>
+                <p class="quadrant-text">{{ part.text || 'Nothing recorded' }}</p>
+              </div>
+            }
+          </div>
+        </article>
+      } @empty {
+        <div class="glass-panel empty-state">No 1:1 reviews have been recorded for you yet.</div>
+      }
+    </div>
+  } @else {
+    <form class="glass-panel sign-in-form" [formRoot]="codeField" (submit)="signIn()">
+      <label for="memberSignInCode">Personal sign-in code</label>
+      <div class="sign-in-row">
+        <input
+          id="memberSignInCode"
+          type="password"
+          class="form-input"
+          autocomplete="current-password"
+          placeholder="XXXX-XXXX-XXXX-XXXX"
+          [formField]="codeField"
+        />
+        <button type="submit" class="btn-primary" [disabled]="isBusy() || !code().trim()">
+          {{ isBusy() ? 'Signing in...' : 'Sign in' }}
+        </button>
+      </div>
+      <p class="section-subtitle">Your Scrum Master creates this code for you on the Team Roster. Keep it private.</p>
+    </form>
+  }
+</section>

@@ -1,33 +1,37 @@
 namespace ScrumPulse.Infrastructure.Repositories;
 
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Infrastructure.Persistence;
 using ScrumPulse.Infrastructure.Services;
 
-public class EfUnitOfWork(AppDbContext db, DomainEventDispatcher eventDispatcher) : IUnitOfWork
+/// <summary>Saves the changes and publishes the domain events afterwards.</summary>
+public class EfUnitOfWork(AppDbContext dbContext, DomainEventDispatcher eventDispatcher, ILogger<EfUnitOfWork> logger) : IUnitOfWork
 {
     private readonly ConcurrentDictionary<Type, object> _repositories = new();
+    private bool _disposed;
 
     public IAsyncRepository<T> Repository<T>() where T : BaseEntity
     {
-        return (IAsyncRepository<T>)_repositories.GetOrAdd(typeof(T), _ => new EfRepository<T>(db));
+        return (IAsyncRepository<T>)_repositories.GetOrAdd(typeof(T), _ => new EfRepository<T>(dbContext));
     }
 
-    public async Task<int> CommitAsync(CancellationToken ct = default)
+    public async Task<int> CommitAsync(CancellationToken cancellationToken = default)
     {
-        // Extract all uncommitted domain events
-        var entitiesWithEvents = db.ChangeTracker.Entries<BaseEntity>()
+        var entitiesWithEvents = dbContext.ChangeTracker.Entries<BaseEntity>()
             .Select(entry => entry.Entity)
-            .Where(entity => entity.DomainEvents.Any())
+            .Where(entity => entity.DomainEvents.Count > 0)
             .ToList();
 
         var events = entitiesWithEvents.SelectMany(entity => entity.DomainEvents).ToList();
 
-        var result = await db.SaveChangesAsync(ct);
+        var result = await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Clear and dispatch domain events
+        logger.LogDebug("UnitOfWork committed {ChangeCount} changes, dispatching {EventCount} domain events",
+            result, events.Count);
+
         foreach (var entity in entitiesWithEvents)
         {
             entity.ClearDomainEvents();
@@ -35,32 +39,20 @@ public class EfUnitOfWork(AppDbContext db, DomainEventDispatcher eventDispatcher
 
         foreach (var domainEvent in events)
         {
-            await eventDispatcher.DispatchAsync(domainEvent, ct);
+            await eventDispatcher.DispatchAsync(domainEvent, cancellationToken);
         }
 
         return result;
     }
 
-    public Task RollbackAsync(CancellationToken ct = default)
-    {
-        foreach (var entry in db.ChangeTracker.Entries())
-        {
-            switch (entry.State)
-            {
-                case Microsoft.EntityFrameworkCore.EntityState.Modified:
-                case Microsoft.EntityFrameworkCore.EntityState.Deleted:
-                    entry.Reload();
-                    break;
-                case Microsoft.EntityFrameworkCore.EntityState.Added:
-                    entry.State = Microsoft.EntityFrameworkCore.EntityState.Detached;
-                    break;
-            }
-        }
-        return Task.CompletedTask;
-    }
+    public Task CommitWithRetryAsync<T>(T entity, Action<T> change, CancellationToken cancellationToken = default) where T : BaseEntity =>
+        dbContext.SaveWithRetryAsync(entity, change, cancellationToken);
 
+    /// <summary>The container disposes the DbContext.</summary>
     public void Dispose()
     {
-        db.Dispose();
+        if (_disposed) return;
+        _disposed = true;
+        _repositories.Clear();
     }
 }

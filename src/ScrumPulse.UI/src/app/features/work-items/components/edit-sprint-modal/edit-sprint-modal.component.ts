@@ -1,92 +1,153 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { IconComponent } from '../../../../core/components/icon/icon.component';
+import { firstError, notBefore, numberBetween, text } from '../../../../core/forms/rules';
 import { Sprint } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
 import { EstimationMatrixModalComponent } from '../estimation-matrix-modal/estimation-matrix-modal.component';
 
-import { signal } from '@angular/core';
 import { ConfirmModalComponent } from '../../../../core/components/confirm-modal/confirm-modal.component';
+import { TWO_WEEKS_IN_MS, calculateWorkingDays } from '../../../../core/utils/date-utils';
+import { isDeliveryRole } from '../../../../core/utils/format-utils';
+import { DEFAULT_DAILY_WORKING_HOURS, DEFAULT_FOCUS_FACTOR } from '../../../../core/constants/scrum.constants';
+import { CORE_PIPES } from '../../../../core/pipes';
+
+const HALF_DAY_LEAVE_PORTION = 0.5;
+const FULL_DAY_LEAVE_PORTION = 1.0;
+const ONE_DECIMAL_PLACE_ROUNDING_FACTOR = 10;
+const TWO_DECIMAL_PLACES_ROUNDING_FACTOR = 100;
 
 @Component({
   selector: 'app-edit-sprint-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, EstimationMatrixModalComponent, ConfirmModalComponent],
+  imports: [FormField, FormRoot, IconComponent, EstimationMatrixModalComponent, ConfirmModalComponent, ...CORE_PIPES, DatePipe],
   templateUrl: './edit-sprint-modal.component.html',
   styleUrl: './edit-sprint-modal.component.css'
 })
 export class EditSprintModalComponent implements OnInit {
   state = inject(ScrumStateService);
+  readonly isSubmitting = injectSaving();
+  readonly validationError = signal<string | null>(null);
 
-  @Input() sprint: Sprint | null = null;
-  @Output() close = new EventEmitter<void>();
-  @Output() save = new EventEmitter<Partial<Sprint>>();
-  @Output() delete = new EventEmitter<string>();
+  readonly sprint = input<Sprint | null>(null);
+  readonly close = output<void>();
+  readonly save = output<Partial<Sprint>>();
+  readonly delete = output<string>();
 
-  showDeleteConfirm = signal<boolean>(false);
+  readonly plan = signal({
+    name: '',
+    goal: '',
+    startDate: new Date().toISOString().split('T')[0],
+    endDate: new Date(Date.now() + TWO_WEEKS_IN_MS).toISOString().split('T')[0],
+    dailyWorkingHours: DEFAULT_DAILY_WORKING_HOURS,
+    committedStoryPoints: 0,
+    committedHours: 0,
+    isActive: true
+  });
 
-  name: string = '';
-  goal: string = '';
-  startDate: string = new Date().toISOString().split('T')[0];
-  endDate: string = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-  
-  // Dual Target Commitment System
+  readonly fields = form(this.plan, path => {
+    text(path.name, 'Sprint name', { min: 3, max: 100, mandatory: true });
+    text(path.goal, 'Sprint goal', { max: 500 });
+    required(path.startDate, { message: 'Start date is mandatory' });
+    required(path.endDate, { message: 'End date is mandatory' });
+    notBefore(path.endDate, path.startDate, 'End date cannot be earlier than start date');
+    numberBetween(path.dailyWorkingHours, 1, 24, 'Daily working hours must be between 1 and 24');
+    numberBetween(path.committedStoryPoints, 0, 500, 'Committed story points must be between 0 and 500');
+  });
+
+  hoursPerPointRatio: number = DEFAULT_DAILY_WORKING_HOURS;
   targetMode: 'storyPoints' | 'hours' = 'storyPoints';
-  committedStoryPoints: number = 30;
-  committedHours: number = 240;
-  hoursPerPointRatio: number = 8.0; // Standard team conversion ratio
-  
-  // Helpers & Guide Modals
   showMatrixModal: boolean = false;
   capacityCalculationSummary: string | null = null;
-  isActive: boolean = true;
+
+  readonly showDeleteConfirm = signal<boolean>(false);
+
+  readonly rosterDeveloperCount = computed(() => {
+    const all = this.state.squadMembers().filter(member => (member.isActive ?? true));
+    const developers = all.filter(member => (member.role || '').toLowerCase() === 'developer');
+    if (developers.length > 0) return developers.length;
+    return all.filter(member => isDeliveryRole(member.role)).length;
+  });
+
+  get calculatedWorkingDays(): number {
+    return calculateWorkingDays(this.plan().startDate, this.plan().endDate);
+  }
 
   get isInvalidDateRange(): boolean {
-    if (!this.startDate || !this.endDate) return false;
-    return new Date(this.endDate) < new Date(this.startDate);
+    if (!this.plan().startDate || !this.plan().endDate) return false;
+    return new Date(this.plan().endDate) < new Date(this.plan().startDate);
   }
 
   get canSubmit(): boolean {
-    return !!this.name.trim() &&
-           !!this.startDate &&
-           !!this.endDate &&
-           !this.isInvalidDateRange;
+    return this.fields().valid();
   }
 
   onStartDateChange(): void {
-    if (this.startDate && this.endDate) {
-      if (new Date(this.endDate) < new Date(this.startDate)) {
-        // Auto-advance endDate by 14 days from startDate
-        const start = new Date(this.startDate);
-        const end = new Date(start.getTime() + 14 * 24 * 60 * 60 * 1000);
-        this.endDate = end.toISOString().split('T')[0];
+    if (this.plan().startDate && this.plan().endDate) {
+      if (new Date(this.plan().endDate) < new Date(this.plan().startDate)) {
+        // Two weeks
+        const start = new Date(this.plan().startDate);
+        const end = new Date(start.getTime() + TWO_WEEKS_IN_MS);
+        this.fields.endDate().value.set(end.toISOString().split('T')[0]);
       }
     }
   }
 
   ngOnInit(): void {
-    if (this.sprint) {
-      this.name = this.sprint.name || '';
-      this.goal = this.sprint.goal || '';
-      this.startDate = this.sprint.startDate ? new Date(this.sprint.startDate).toISOString().split('T')[0] : this.startDate;
-      this.endDate = this.sprint.endDate ? new Date(this.sprint.endDate).toISOString().split('T')[0] : this.endDate;
-      this.committedStoryPoints = this.sprint.committedStoryPoints || 30;
-      this.committedHours = Math.round(this.committedStoryPoints * this.hoursPerPointRatio);
-      this.isActive = this.sprint.isActive ?? true;
+    const sprint = this.sprint();
+    if (sprint) {
+      this.fields.name().value.set(sprint.name || '');
+      this.fields.goal().value.set(sprint.goal || '');
+      this.fields.startDate().value.set(sprint.startDate ? new Date(sprint.startDate).toISOString().split('T')[0] : this.plan().startDate);
+      this.fields.endDate().value.set(sprint.endDate ? new Date(sprint.endDate).toISOString().split('T')[0] : this.plan().endDate);
+      this.fields.dailyWorkingHours().value.set(sprint.dailyWorkingHours || DEFAULT_DAILY_WORKING_HOURS);
+      this.hoursPerPointRatio = this.plan().dailyWorkingHours;
+      this.fields.committedStoryPoints().value.set(sprint.committedStoryPoints || 0);
+      this.fields.committedHours().value.set(Math.round(this.plan().committedStoryPoints * this.hoursPerPointRatio));
+      this.fields.isActive().value.set(sprint.isActive ?? true);
     } else {
-      this.committedHours = Math.round(this.committedStoryPoints * this.hoursPerPointRatio);
+      this.fields.dailyWorkingHours().value.set(DEFAULT_DAILY_WORKING_HOURS);
+      this.hoursPerPointRatio = this.plan().dailyWorkingHours;
+      this.fields.committedHours().value.set(Math.round(this.plan().committedStoryPoints * this.hoursPerPointRatio));
+    }
+  }
+
+  setDailyHours(hours: number): void {
+    this.fields.dailyWorkingHours().value.set(hours);
+    this.hoursPerPointRatio = hours;
+    if (this.targetMode === 'storyPoints') {
+      this.onPointsChange();
+    } else {
+      this.onHoursChange();
+    }
+    if (this.capacityCalculationSummary) {
+      this.autoCalculateFromCapacity();
+    }
+  }
+
+  onDailyHoursChange(): void {
+    if (this.plan().dailyWorkingHours > 0) {
+      this.hoursPerPointRatio = this.plan().dailyWorkingHours;
+      if (this.targetMode === 'storyPoints') {
+        this.onPointsChange();
+      } else {
+        this.onHoursChange();
+      }
+    }
+    if (this.capacityCalculationSummary) {
+      this.autoCalculateFromCapacity();
     }
   }
 
   onPointsChange(): void {
-    const pts = Math.max(1, this.committedStoryPoints || 1);
-    this.committedHours = Math.round(pts * this.hoursPerPointRatio);
+    const points = Math.max(1, this.plan().committedStoryPoints || 1);
+    this.fields.committedHours().value.set(Math.round(points * this.hoursPerPointRatio));
   }
 
   onHoursChange(): void {
-    const hrs = Math.max(1, this.committedHours || 1);
-    this.committedStoryPoints = Math.max(1, Math.round(hrs / this.hoursPerPointRatio));
+    const hours = Math.max(1, this.plan().committedHours || 1);
+    this.fields.committedStoryPoints().value.set(Math.max(1, Math.round(hours / this.hoursPerPointRatio)));
   }
 
   onRatioChange(): void {
@@ -107,85 +168,92 @@ export class EditSprintModalComponent implements OnInit {
   }
 
   autoCalculateFromCapacity(): void {
-    const start = new Date(this.startDate || Date.now());
-    const end = new Date(this.endDate || (Date.now() + 14 * 24 * 60 * 60 * 1000));
-    const totalDays = Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-    const workingDays = Math.max(1, Math.round(totalDays * (5 / 7)));
+    const start = new Date(this.plan().startDate || Date.now());
+    const end = new Date(this.plan().endDate || (Date.now() + TWO_WEEKS_IN_MS));
+    const workingDays = this.calculatedWorkingDays;
+    const hoursPerDay = this.plan().dailyWorkingHours > 0 ? this.plan().dailyWorkingHours : DEFAULT_DAILY_WORKING_HOURS;
 
-    // Active delivery members
-    const members = this.state.members();
-    const deliveryMembers = members.filter(m => (m.isActive ?? true) && m.role !== 'ClientStakeholder' && m.role !== 'ScrumMaster' && m.role !== 'Cdl');
-    const memberCount = deliveryMembers.length || 5;
+    const allMembers = this.state.squadMembers().filter(member => (member.isActive ?? true));
+    const devMembers = allMembers.filter(member => (member.role || '').toLowerCase() === 'developer');
+    const deliveryMembers = allMembers.filter(member => isDeliveryRole(member.role));
 
-    // Leaves within window
+    const activeDevs = devMembers.length > 0 ? devMembers : deliveryMembers;
+    const memberCount = activeDevs.length;
+
+    if (memberCount === 0) {
+      this.capacityCalculationSummary = 'No active developers found. Add them on the Team Roster to calculate the capacity of the sprint.';
+      return;
+    }
+
     const leaves = this.state.leaves();
-    const relevantLeaves = leaves.filter(l => {
-      if (!l.isApproved) return false;
-      const lStart = new Date(l.startDate);
-      const lEnd = new Date(l.endDate);
-      return lStart <= end && lEnd >= start;
+    const relevantLeaves = leaves.filter(leave => {
+      if (!leave.isApproved) return false;
+      const leaveStart = new Date(leave.startDate);
+      const leaveEnd = new Date(leave.endDate);
+      return leaveStart <= end && leaveEnd >= start;
     });
 
     let totalLeaveDays = 0;
-    for (const member of deliveryMembers) {
-      const memberLeaves = relevantLeaves.filter(l => l.teamMemberId === member.id);
-      for (const ml of memberLeaves) {
-        const d = ml.totalDays || (ml.leaveSlot && ml.leaveSlot !== 'FullDay' ? 0.5 : 1.0);
-        totalLeaveDays += d;
+    for (const member of activeDevs) {
+      const memberLeaves = relevantLeaves.filter(leave => leave.teamMemberId === member.id);
+      for (const memberLeave of memberLeaves) {
+        const leavePortion = memberLeave.totalDays || (memberLeave.leaveSlot && memberLeave.leaveSlot !== 'FullDay' ? HALF_DAY_LEAVE_PORTION : FULL_DAY_LEAVE_PORTION);
+        totalLeaveDays += leavePortion;
       }
     }
 
-    const grossHours = workingDays * memberCount * 8;
-    const leaveHoursDeducted = Math.round(totalLeaveDays * 8);
-    const netAvailableHours = Math.max(0, grossHours - leaveHoursDeducted);
-    const productiveFocusHours = Math.round(netAvailableHours * 0.70); // 70% focus factor
+    const grossHours = Math.round(workingDays * memberCount * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
+    const leaveHoursDeducted = Math.round(totalLeaveDays * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
+    const netAvailableHours = Math.max(0, Math.round((grossHours - leaveHoursDeducted) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR);
+    const productiveFocusHours = Math.round(netAvailableHours * DEFAULT_FOCUS_FACTOR); // focus factor
     const suggestedPoints = Math.max(1, Math.round(productiveFocusHours / this.hoursPerPointRatio));
 
-    this.committedHours = productiveFocusHours;
-    this.committedStoryPoints = suggestedPoints;
+    this.fields.committedHours().value.set(productiveFocusHours);
+    this.fields.committedStoryPoints().value.set(suggestedPoints);
 
-    this.capacityCalculationSummary = `Auto-calculated for ${memberCount} developers across ${workingDays} working days: ${grossHours}h gross - ${leaveHoursDeducted}h leave (${totalLeaveDays}d) = ${netAvailableHours}h net &times; 70% focus = ${productiveFocusHours}h (${suggestedPoints} SP).`;
+    this.capacityCalculationSummary = `Calculated for ${memberCount} developer${memberCount === 1 ? '' : 's'} from Team Roster across ${workingDays} working days (@ ${hoursPerDay}h/day): ${grossHours}h gross - ${leaveHoursDeducted}h leave (${totalLeaveDays}d) = ${netAvailableHours}h net × 70% focus = ${productiveFocusHours}h (${suggestedPoints} SP).`;
   }
 
   onSelectMatrixEstimation(event: { points: number; hours: number }): void {
-    this.committedStoryPoints = event.points;
-    this.committedHours = Math.round(event.points * this.hoursPerPointRatio);
+    this.fields.committedStoryPoints().value.set(event.points);
+    this.fields.committedHours().value.set(Math.round(event.points * this.hoursPerPointRatio));
     this.showMatrixModal = false;
   }
 
   onSubmit(): void {
-    if (!this.canSubmit) return;
+    if (this.isSubmitting()) return;
 
-    // Ensure story points is non-zero
-    const finalPoints = this.committedStoryPoints > 0 
-      ? this.committedStoryPoints 
-      : Math.max(1, Math.round((this.committedHours || 240) / this.hoursPerPointRatio));
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
 
-    const payload: Partial<Sprint> = {
-      name: this.name.trim(),
-      goal: this.goal.trim(),
-      startDate: new Date(this.startDate).toISOString(),
-      endDate: new Date(this.endDate).toISOString(),
-      committedStoryPoints: finalPoints,
-      isActive: this.isActive
-    };
+    const plan = this.plan();
+    // Hours are converted into points.
+    const pointsFromHours = plan.committedHours > 0 ? Math.max(1, Math.round(plan.committedHours / this.hoursPerPointRatio)) : 0;
+    const id = this.sprint()?.id;
 
-    if (this.sprint?.id) {
-      payload.id = this.sprint.id;
-    }
-
-    this.save.emit(payload);
+    this.save.emit({
+      ...(id ? { id } : {}),
+      name: plan.name.trim(),
+      goal: plan.goal.trim(),
+      startDate: new Date(plan.startDate).toISOString(),
+      endDate: new Date(plan.endDate).toISOString(),
+      committedStoryPoints: plan.committedStoryPoints || pointsFromHours,
+      isActive: plan.isActive,
+      dailyWorkingHours: plan.dailyWorkingHours
+    });
   }
 
   onDelete(): void {
-    if (this.sprint?.id) {
+    if (this.sprint()?.id) {
       this.showDeleteConfirm.set(true);
     }
   }
 
   onConfirmDeleteSprint(): void {
-    if (this.sprint?.id) {
-      this.delete.emit(this.sprint.id);
+    const sprint = this.sprint();
+    if (sprint?.id) {
+      this.delete.emit(sprint.id);
       this.showDeleteConfirm.set(false);
     }
   }

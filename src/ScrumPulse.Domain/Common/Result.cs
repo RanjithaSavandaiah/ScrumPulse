@@ -1,30 +1,14 @@
 namespace ScrumPulse.Domain.Common;
 
-public class Result
-{
-    public bool IsSuccess { get; }
-    public bool IsFailure => !IsSuccess;
-    public string? Error { get; }
+/// <summary>Either the value, or why there is none.</summary>
+public readonly union Result<T>(T, Failure) where T : notnull;
 
-    protected Result(bool isSuccess, string? error)
-    {
-        IsSuccess = isSuccess;
-        Error = error;
-    }
+/// <summary>Why something was not possible. Closed, so a switch without a default covers every kind.</summary>
+public closed record Failure(string Message);
 
-    public static Result Success() => new(true, null);
-    public static Result Failure(string error) => new(false, error);
-}
+public sealed record Invalid(string Message) : Failure(Message);
 
-public class Result<T> : Result
-{
-    public T? Value { get; }
+/// <summary>Does not exist, or belongs to another squad.</summary>
+public sealed record Missing(string Message) : Failure(Message);
 
-    protected Result(bool isSuccess, T? value, string? error) : base(isSuccess, error)
-    {
-        Value = value;
-    }
-
-    public static Result<T> Success(T value) => new(true, value, null);
-    public static new Result<T> Failure(string error) => new(false, default, error);
-}
+public sealed record AlreadyExists(string Message) : Failure(Message);

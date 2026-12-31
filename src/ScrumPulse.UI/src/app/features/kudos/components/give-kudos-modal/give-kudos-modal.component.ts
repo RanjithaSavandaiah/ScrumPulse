@@ -1,75 +1,91 @@
-import { Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, OnInit, inject, signal, input, output } from '@angular/core';
+
+import { FormField, form, required, validate } from '@angular/forms/signals';
 import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
-import { TeamMember } from '../../../../core/models/scrum.models';
+import { firstError, text } from '../../../../core/forms/rules';
+import { KudosRequest } from '../../../../core/models/requests';
+import { BadgeType, TeamMember } from '../../../../core/models/scrum.models';
+import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
 
 import { CORE_PIPES } from '../../../../core/pipes';
 
 @Component({
   selector: 'app-give-kudos-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ...CORE_PIPES],
+  imports: [FormField, IconComponent, ...CORE_PIPES],
   templateUrl: './give-kudos-modal.component.html',
   styleUrl: './give-kudos-modal.component.css'
 })
 export class GiveKudosModalComponent implements OnInit {
   state = inject(ScrumStateService);
 
-  @Input() members: TeamMember[] = [];
-  @Output() close = new EventEmitter<void>();
-  @Output() save = new EventEmitter<{ senderId: string; receiverId: string; badge: number; message: string }>();
+  readonly members = input<TeamMember[]>([]);
+  readonly close = output<void>();
+  readonly save = output<KudosRequest>();
 
-  kudos = {
+  readonly isSubmitting = injectSaving();
+  readonly validationError = signal<string | null>(null);
+
+  readonly kudos = signal<KudosRequest>({
     senderId: '',
     receiverId: '',
-    badge: 0,
+    badge: 'ProblemSolver',
     message: ''
-  };
+  });
+
+  readonly fields = form(this.kudos, path => {
+    required(path.senderId, { message: 'Please select who is giving kudos' });
+    required(path.receiverId, { message: 'Please select teammate to appreciate' });
+    validate(path.receiverId, ({ value, valueOf }) =>
+      value() && value() === valueOf(path.senderId)
+        ? { kind: 'sameTeammate', message: 'Sender and recipient cannot be the same teammate' }
+        : undefined
+    );
+    text(path.message, 'Appreciation message', { min: 2, max: 1000, mandatory: true });
+  });
 
   get teamMembers(): TeamMember[] {
-    return this.members.length > 0 ? this.members : this.state.members();
+    return this.members().length > 0 ? this.members() : this.state.squadMembers();
   }
 
   ngOnInit(): void {
-    if (!this.kudos.senderId && this.teamMembers.length > 0) {
-      this.kudos.senderId = this.teamMembers[0].id;
+    if (!this.kudos().senderId && this.teamMembers.length > 0) {
+      this.fields.senderId().value.set(this.teamMembers[0].id);
     }
-    if (!this.kudos.receiverId && this.teamMembers.length > 1) {
-      this.kudos.receiverId = this.teamMembers[1].id;
-    } else if (!this.kudos.receiverId && this.teamMembers.length > 0) {
-      this.kudos.receiverId = this.teamMembers[0].id;
+    if (!this.kudos().receiverId && this.teamMembers.length > 1) {
+      this.fields.receiverId().value.set(this.teamMembers[1].id);
+    } else if (!this.kudos().receiverId && this.teamMembers.length > 0) {
+      this.fields.receiverId().value.set(this.teamMembers[0].id);
     }
   }
 
-  badges: { value: number; label: string; icon: IconName; desc: string }[] = [
-    { value: 0, label: 'Problem Solver', icon: 'rocket', desc: 'Resolved a complex technical roadblock' },
-    { value: 1, label: 'Team Player', icon: 'users', desc: 'Went above and beyond to support a teammate' },
-    { value: 2, label: 'Goal Crusher', icon: 'target', desc: 'Delivered high-velocity sprint commitments' },
-    { value: 3, label: 'Quality Guardian', icon: 'shield-check', desc: 'Zero defect mindset & rigorous testing' },
-    { value: 4, label: 'Innovation Star', icon: 'zap', desc: 'Introduced an awesome new idea or tool' },
-    { value: 5, label: 'Client Shoutout', icon: 'star', desc: 'Received outstanding client demo praise' }
+  badges: { value: BadgeType; label: string; icon: IconName; description: string }[] = [
+    { value: 'ProblemSolver', label: 'Problem Solver', icon: 'rocket', description: 'Solved a hard problem' },
+    { value: 'TeamPlayer', label: 'Team Player', icon: 'users', description: 'Helped a colleague' },
+    { value: 'GoalCrusher', label: 'Goal Crusher', icon: 'target', description: 'Finished what was promised' },
+    { value: 'QualityGuardian', label: 'Quality Guardian', icon: 'shield-check', description: 'Careful testing' },
+    { value: 'InnovationStar', label: 'Innovation Star', icon: 'zap', description: 'Had a good idea' },
+    { value: 'ClientShoutout', label: 'Client Shoutout', icon: 'star', description: 'Praised by the client' }
   ];
 
   presets = [
-    'Super fast PR turnaround time! Really appreciate your pairing support.',
-    'Amazing job presenting the architectural walkthrough at the tech talk.',
-    'Huge shoutout for achieving 100% test coverage and zero QA defects!',
-    'Great leadership during sprint demo! The client was super impressed.'
+    'Thanks for the quick review and for pairing with me.',
+    'Your tech talk was easy to follow.',
+    'QA found nothing in your last story.',
+    'The client liked your demo.'
   ];
 
   setPreset(preset: string): void {
-    this.kudos.message = preset;
+    this.fields.message().value.set(preset);
   }
 
-  getRoleLabel(role: string): string {
-    switch (role) {
-      case 'ScrumMaster': return 'Scrum Master';
-      case 'Developer': return 'Developer';
-      case 'QaEngineer': return 'QA Engineer';
-      case 'Cdl': return 'CDL';
-      default: return role;
-    }
+  onSubmit(): void {
+    if (this.isSubmitting()) return;
+
+    const error = firstError(this.fields);
+    this.validationError.set(error);
+    if (error) return;
+
+    this.save.emit({ ...this.kudos(), message: this.kudos().message.trim() });
   }
 }

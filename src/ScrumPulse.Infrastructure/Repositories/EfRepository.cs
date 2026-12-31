@@ -6,38 +6,30 @@ using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Infrastructure.Persistence;
 
-public class EfRepository<T>(AppDbContext db) : IAsyncRepository<T> where T : BaseEntity
+/// <summary>Lists are not tracked. Load a single entity to change it.</summary>
+public class EfRepository<T>(AppDbContext dbContext) : IAsyncRepository<T> where T : BaseEntity
 {
-    private readonly DbSet<T> _dbSet = db.Set<T>();
+    private readonly DbSet<T> _dbSet = dbContext.Set<T>();
 
-    public async Task<T?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
-        await _dbSet.FirstOrDefaultAsync(entity => entity.Id == id, ct);
+    public async Task<T?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+        await _dbSet.FirstOrDefaultAsync(entity => entity.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<T>> ListAllAsync(CancellationToken ct = default) =>
-        await _dbSet.ToListAsync(ct);
+    public async Task<IReadOnlyList<T>> ListAsync(ISpecification<T> spec, CancellationToken cancellationToken = default) =>
+        await ApplySpecification(spec).AsNoTracking().ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<T>> ListAsync(ISpecification<T> spec, CancellationToken ct = default) =>
-        await ApplySpecification(spec).ToListAsync(ct);
+    public async Task<T?> FirstOrDefaultAsync(ISpecification<T> spec, CancellationToken cancellationToken = default) =>
+        await ApplySpecification(spec).FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<T?> FirstOrDefaultAsync(ISpecification<T> spec, CancellationToken ct = default) =>
-        await ApplySpecification(spec).FirstOrDefaultAsync(ct);
+    public async Task<int> CountAsync(ISpecification<T>? spec = null, CancellationToken cancellationToken = default) =>
+        spec != null ? await ApplySpecification(spec).CountAsync(cancellationToken) : await _dbSet.CountAsync(cancellationToken);
 
-    public async Task<int> CountAsync(ISpecification<T>? spec = null, CancellationToken ct = default) =>
-        spec != null ? await ApplySpecification(spec).CountAsync(ct) : await _dbSet.CountAsync(ct);
-
-    public async Task<T> AddAsync(T entity, CancellationToken ct = default)
+    public async Task<T> AddAsync(T entity, CancellationToken cancellationToken = default)
     {
-        await _dbSet.AddAsync(entity, ct);
+        await _dbSet.AddAsync(entity, cancellationToken);
         return entity;
     }
 
-    public Task UpdateAsync(T entity, CancellationToken ct = default)
-    {
-        _dbSet.Update(entity);
-        return Task.CompletedTask;
-    }
-
-    public Task DeleteAsync(T entity, CancellationToken ct = default)
+    public Task DeleteAsync(T entity, CancellationToken cancellationToken = default)
     {
         _dbSet.Remove(entity);
         return Task.CompletedTask;
@@ -53,15 +45,11 @@ public class EfRepository<T>(AppDbContext db) : IAsyncRepository<T> where T : Ba
         }
 
         query = spec.Includes.Aggregate(query, (current, include) => current.Include(include));
-        query = spec.IncludeStrings.Aggregate(query, (current, include) => current.Include(include));
 
-        if (spec.OrderBy != null)
+        if (spec.OrderByDescending != null)
         {
-            query = query.OrderBy(spec.OrderBy);
-        }
-        else if (spec.OrderByDescending != null)
-        {
-            query = query.OrderByDescending(spec.OrderByDescending);
+            var ordered = query.OrderByDescending(spec.OrderByDescending);
+            query = spec.ThenByDescending != null ? ordered.ThenByDescending(spec.ThenByDescending) : ordered;
         }
 
         if (spec.IsPagingEnabled)

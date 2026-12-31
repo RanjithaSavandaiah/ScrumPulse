@@ -1,52 +1,103 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { FormField, form } from '@angular/forms/signals';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { LeaveActions } from '../../core/state';
 import { IconComponent } from '../../core/components/icon/icon.component';
-import { TeamLeave, TeamMember } from '../../core/models/scrum.models';
+import { LeaveRequest } from '../../core/models/requests';
+import { TeamLeave } from '../../core/models/scrum.models';
 import { BookLeaveModalComponent } from './components/book-leave-modal/book-leave-modal.component';
 
 import { ConfirmModalComponent } from '../../core/components/confirm-modal/confirm-modal.component';
-import { generateDynamicMonths } from '../../core/utils/date-utils';
+import { generateCalendarYearMonths, isLeaveInPeriod, SelectOption } from '../../core/utils/date-utils';
 import { CORE_PIPES } from '../../core/pipes';
+import { DEFAULT_DAILY_WORKING_HOURS } from '../../core/constants/scrum.constants';
 
 @Component({
   selector: 'app-capacity',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, BookLeaveModalComponent, ConfirmModalComponent, ...CORE_PIPES],
+  imports: [FormField, IconComponent, BookLeaveModalComponent, ConfirmModalComponent, ...CORE_PIPES, DatePipe],
   templateUrl: './capacity.component.html',
   styleUrl: './capacity.component.css'
 })
 export class CapacityComponent {
   state = inject(ScrumStateService);
+  private readonly saves = inject(DialogSaves);
 
-  showLeaveModal = signal(false);
-  selectedEditLeave = signal<TeamLeave | null>(null);
-  leaveToDelete = signal<TeamLeave | null>(null);
+  readonly showLeaveModal = signal(false);
+  readonly selectedEditLeave = signal<TeamLeave | null>(null);
+  readonly leaveToDelete = signal<TeamLeave | null>(null);
 
-  // Filters per Month & per Individual
-  selectedMonth = signal<string>('ALL');
-  selectedMemberId = signal<string>('ALL');
-
-  monthsList = generateDynamicMonths(6, 6, true);
-
-  private isDateInMonth(dateStr: string | Date | undefined | null, targetYearMonth: string): boolean {
-    if (!dateStr || targetYearMonth === 'ALL') return true;
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return false;
-    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    return ym === targetYearMonth;
+  constructor() {
+    // Reads the leave too, so the summary follows changes.
+    effect(() => {
+      const sprintId = this.state.activeSprint()?.id;
+      this.state.leaves();
+      untracked(() => this.state.loadSprintCapacity(sprintId));
+    });
   }
 
-  filteredLeaves = computed(() => {
-    let list = this.state.leaves();
+  Math = Math;
+  get sprintDailyHours(): number {
+    return this.state.activeSprint()?.dailyWorkingHours || DEFAULT_DAILY_WORKING_HOURS;
+  }
 
-    if (this.selectedMemberId() !== 'ALL') {
-      list = list.filter(l => l.teamMemberId === this.selectedMemberId());
+  currentYear = new Date().getFullYear();
+  /** Not the current year, because in December that hides the leave of next week. */
+  readonly selectedPeriod = signal<string>('ALL');
+  readonly customStartDate = signal<string>('');
+  readonly customEndDate = signal<string>('');
+  readonly selectedMemberId = signal<string>('ALL');
+
+  readonly periodField = form(this.selectedPeriod);
+  readonly startField = form(this.customStartDate);
+  readonly endField = form(this.customEndDate);
+  readonly memberField = form(this.selectedMemberId);
+
+  currentYearMonths: SelectOption<string>[] = generateCalendarYearMonths(this.currentYear);
+  nextYearMonths: SelectOption<string>[] = generateCalendarYearMonths(this.currentYear + 1);
+  previousYearMonths: SelectOption<string>[] = generateCalendarYearMonths(this.currentYear - 1);
+
+  onPeriodChange(value: string): void {
+    this.selectedPeriod.set(value);
+    if (value === 'CUSTOM') {
+      if (!this.customStartDate() && !this.customEndDate()) {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const lastDay = new Date(year, now.getMonth() + 1, 0).getDate();
+        this.customStartDate.set(`${year}-${month}-01`);
+        this.customEndDate.set(`${year}-${month}-${String(lastDay).padStart(2, '0')}`);
+      }
+    }
+  }
+
+  /** reset() also clears the inputs. With set(), an input that has just appeared writes its old date back. */
+  clearCustomDates(): void {
+    this.startField().reset('');
+    this.endField().reset('');
+  }
+
+  readonly filteredLeaves = computed(() => {
+    let list = this.state.leaves();
+    const current = this.state.currentTeam();
+    if (current && this.state.squadMembers().length > 0) {
+      const squadMemberIds = new Set(this.state.squadMembers().map(member => member.id.toLowerCase().trim()));
+      const squadMemberNames = new Set(this.state.squadMembers().map(member => member.name.toLowerCase().trim()));
+      list = list.filter(leave =>
+        (leave.teamMemberId && squadMemberIds.has(leave.teamMemberId.toLowerCase().trim())) ||
+        (leave.teamMemberName && squadMemberNames.has(leave.teamMemberName.toLowerCase().trim()))
+      );
     }
 
-    if (this.selectedMonth() !== 'ALL') {
-      list = list.filter(l => this.isDateInMonth(l.startDate, this.selectedMonth()) || this.isDateInMonth(l.endDate, this.selectedMonth()));
+    if (this.selectedMemberId() !== 'ALL') {
+      list = list.filter(leave => leave.teamMemberId === this.selectedMemberId());
+    }
+
+    if (this.selectedPeriod() !== 'ALL') {
+      list = list.filter(leave =>
+        isLeaveInPeriod(leave, this.selectedPeriod(), this.customStartDate(), this.customEndDate())
+      );
     }
 
     return list;
@@ -63,36 +114,37 @@ export class CapacityComponent {
     this.showLeaveModal.set(true);
   }
 
-  onSaveLeave(leaveData: { teamMemberId: string; startDate: string; endDate: string; leaveSlot?: string; reason: string; leaveType: string }): void {
+  onSaveLeave(leaveData: LeaveRequest): void {
     const editItem = this.selectedEditLeave();
     const cleanStartDate = leaveData.startDate;
     const cleanEndDate = leaveData.endDate < leaveData.startDate ? leaveData.startDate : leaveData.endDate;
 
-    const payload = {
+    const payload: LeaveRequest = {
       teamMemberId: leaveData.teamMemberId,
       startDate: new Date(cleanStartDate).toISOString(),
       endDate: new Date(cleanEndDate).toISOString(),
       reason: leaveData.reason?.trim() || 'Planned Leave',
-      leaveType: leaveData.leaveSlot && leaveData.leaveSlot !== 'FullDay'
-        ? `${leaveData.leaveType} (${leaveData.leaveSlot === 'FirstHalf' ? '1st Half' : '2nd Half'})`
-        : (leaveData.leaveType || 'Privilege Leave'),
+      leaveType: leaveData.leaveType || 'Privilege Leave',
       leaveSlot: leaveData.leaveSlot || 'FullDay',
-      location: 'Bangalore Offshore'
+      location: 'Bangalore Offshore',
+      createdBy: this.state.currentRole()
     };
 
     if (editItem) {
-      this.state.updateLeave(editItem.id, payload as any);
+      this.saves.closeWhenSaved(LeaveActions.updateLeaveSuccess, () => this.state.updateLeave(editItem.id, payload), () => this.closeLeaveModal());
     } else {
-      this.state.submitLeave(payload as any);
+      this.saves.closeWhenSaved(LeaveActions.submitLeaveSuccess, () => this.state.submitLeave(payload), () => this.closeLeaveModal());
     }
+  }
 
+  closeLeaveModal(): void {
     this.showLeaveModal.set(false);
     this.selectedEditLeave.set(null);
   }
 
   onDeleteLeave(id: string): void {
     if (!this.state.canEditOrDelete()) return;
-    const leave = this.state.leaves().find(l => l.id === id);
+    const leave = this.state.leaves().find(targetLeave => targetLeave.id === id);
     if (leave) {
       this.showLeaveModal.set(false);
       this.selectedEditLeave.set(null);

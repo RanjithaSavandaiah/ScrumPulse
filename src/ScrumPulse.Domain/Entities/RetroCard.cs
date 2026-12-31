@@ -1,5 +1,6 @@
 namespace ScrumPulse.Domain.Entities;
 
+using System.ComponentModel.DataAnnotations;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Enums;
 
@@ -15,6 +16,7 @@ public class RetroCard : BaseEntity
     public TeamMember? Author { get; set; }
 
     public bool IsAnonymous { get; set; } = false;
+    [ConcurrencyCheck]
     public int UpvotesCount { get; set; } = 0;
     public string UpvoterMemberIdsJson { get; set; } = "[]";
 }

@@ -8,13 +8,13 @@ public class TeamMemberConfiguration : IEntityTypeConfiguration<TeamMember>
 {
     public void Configure(EntityTypeBuilder<TeamMember> builder)
     {
-        builder.HasKey(t => t.Id);
+        builder.HasKey(member => member.Id);
 
-        builder.Property(t => t.Name)
+        builder.Property(member => member.Name)
             .IsRequired()
             .HasMaxLength(200);
 
-        builder.Property(t => t.Email)
+        builder.Property(member => member.Email)
             .IsRequired()
             .HasMaxLength(200);
     }

@@ -1,0 +1,35 @@
+<header>
+  <span class="kind"><app-icon [name]="types[item().type].icon" [size]="14" /> {{ types[item().type].label }} {{ item().key }}</span>
+  <button type="button" class="close" aria-label="Close" (click)="closed.emit()"><app-icon name="x" [size]="16" /></button>
+</header>
+<h4>{{ item().title }}</h4>
+
+<div class="person">
+  <span class="initials" aria-hidden="true">{{ item().assigneeName ? (item().assigneeName | initials) : '?' }}</span>
+  <span>
+    <b>{{ (item().assigneeName | cleanName) || 'Nobody yet' }}</b>
+    {{ states[item().status].label }}@if (item().status !== 'Done' && item().daysInCurrentStatus) { for {{ duration(item().daysInCurrentStatus!) }} }
+  </span>
+</div>
+
+@for (blocker of blockers(); track blocker.id) {
+  <p class="blocker">
+    <app-icon name="alert-triangle" [size]="15" />
+    <span><b>{{ blocker.title }}</b> Blocked for {{ duration(blocker.hoursWaiting / 24) }}</span>
+  </p>
+}
+
+<dl>
+  <div><dt>Priority</dt><dd>{{ item().priority }}</dd></div>
+  <div><dt>Story points</dt><dd>{{ item().storyPoints }}</dd></div>
+  @if (item().estimatedHours) { <div><dt>Estimate</dt><dd>{{ item().estimatedHours }} h</dd></div> }
+  @if (item().prReviewerName) { <div><dt>Reviewer</dt><dd>{{ item().prReviewerName | cleanName }}</dd></div> }
+  @if (item().parentKey) { <div><dt>Part of</dt><dd>{{ item().parentKey }}</dd></div> }
+  @if (item().boardState) { <div><dt>On the board</dt><dd>{{ item().boardState }}</dd></div> }
+</dl>
+
+<div class="links">
+  @if (item().prUrl) { <a [href]="item().prUrl" target="_blank" rel="noopener">Pull request {{ item().prNumber }}</a> }
+  @if (item().externalUrl) { <a [href]="item().externalUrl" target="_blank" rel="noopener">Open on the board</a> }
+  <a routerLink="/app" fragment="lifecycle">Go to work items</a>
+</div>

@@ -1,89 +1,135 @@
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using ScrumPulse.AI;
+using ScrumPulse.Api;
 using ScrumPulse.Api.Middleware;
+using ScrumPulse.Api.Security;
+using ScrumPulse.Api.Startup;
 using ScrumPulse.Infrastructure;
 using ScrumPulse.Infrastructure.Persistence;
 
-var builder = WebApplication.CreateBuilder(args);
+// Render has a low limit for file watchers.
+Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "true");
+Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE", "false");
 
-// Ensure WebRoot directory exists so StaticFileMiddleware initializes with zero warnings
-var wwwrootPath = Path.Combine(builder.Environment.ContentRootPath, "wwwroot");
-if (!Directory.Exists(wwwrootPath))
+// Lets Npgsql accept dates without a time zone.
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
-    Directory.CreateDirectory(wwwrootPath);
-}
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 
-// Add API controllers with string enum serialization & OpenAPI documentation
+builder.WebHost.ConfigureKestrel(serverOptions =>
+{
+    serverOptions.AddServerHeader = false;
+    // Endpoints that take a file allow more with [RequestSizeLimit].
+    serverOptions.Limits.MaxRequestBodySize = 1024 * 1024;
+});
+
+var wwwrootPath = WebRootLocator.Find(builder.Environment.ContentRootPath, Directory.GetCurrentDirectory());
+
 builder.Services.AddControllers()
     .AddJsonOptions(jsonOptions =>
     {
         jsonOptions.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+        jsonOptions.JsonSerializerOptions.Converters.Add(new ScrumPulse.Api.UtcDateTimeConverter());
     });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(swaggerGenOptions =>
 {
-    swaggerGenOptions.SwaggerDoc("v1", new() { Title = "ScrumPulse Enterprise API", Version = "v1", Description = "Engineering Velocity, Lifecycle Latencies, Blocker SLAs, and Microsoft AI Agent Framework Coach" });
-});
-
-// Configure Clean Architecture Layers (Infrastructure & Dedicated AI Agent Framework)
-builder.Services.AddInfrastructureServices(builder.Configuration);
-builder.Services.AddAiServices(builder.Configuration);
-
-// Cloud Observability & Health Check Probes
-builder.Services.AddHealthChecks()
-    .AddDbContextCheck<AppDbContext>("database");
-
-// CORS for public web hosting & Render deployment
-builder.Services.AddCors(corsOptions =>
-{
-    corsOptions.AddPolicy("AllowAll", corsPolicy =>
+    swaggerGenOptions.SwaggerDoc("v1", new()
     {
-        corsPolicy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
+        Title = "ScrumPulse API",
+        Version = "v1",
+        Description = "Standups, work items, reviews, blockers and leave of Scrum teams."
     });
 });
 
+builder.AddTelemetry();
+builder.Services.AddInfrastructureServices(builder.Configuration);
+builder.Services.AddAiServices(builder.Configuration);
+
+var sessionSigningKey = builder.Services.AddSessionSecurity(
+    builder.Configuration,
+    builder.Environment.IsDevelopment());
+
+builder.Services.AddSessionAuthentication(sessionSigningKey);
+builder.Services.AddSingleton<ScrumMasterPin>();
+builder.Services.AddOptions<ScrumMasterOptions>().Configure<IConfiguration>((options, configuration) =>
+    options.Pin = configuration["SM_PIN"] ?? configuration["Auth:ScrumMasterPin"]);
+
+builder.Services.AddRateLimits(builder.Environment.IsDevelopment());
+builder.Services.AddResponseHandling(builder.Configuration, builder.Environment.IsDevelopment());
+
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<AppDbContext>("database");
+
 var app = builder.Build();
 
-// Global ProblemDetails (RFC 7807) exception handler middleware
-app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
-
-// Database migration & seed execution
-using (var scope = app.Services.CreateScope())
+if (sessionSigningKey.IsEphemeral)
 {
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await db.Database.EnsureCreatedAsync();
-    await DbInitializer.SeedAsync(db);
+    app.Logger.LogWarning(
+        "SESSION_SIGNING_KEY is not set. A throwaway key was generated, so every session ends " +
+        "when this process restarts. Set the variable before deploying.");
 }
 
-// Enable Swagger in all environments for API visibility
-app.UseSwagger();
-app.UseSwaggerUI(swaggerUiOptions =>
+app.UseProxyHeaders();
+await app.InitializeDatabaseAsync();
+
+// Logging comes first, so it sees the final status, also of an error. The exception handler catches errors of all others.
+app.UseMiddleware<RequestLoggingMiddleware>();
+app.UseMiddleware<GlobalExceptionHandlerMiddleware>();
+
+var fileProvider = new PhysicalFileProvider(wwwrootPath);
+app.UseMiddleware<SecurityHeadersMiddleware>(PublicSite.InlineScriptHashes(fileProvider));
+
+app.UseResponseCompression();
+
+if (app.Environment.IsDevelopment())
 {
-    swaggerUiOptions.SwaggerEndpoint("/swagger/v1/swagger.json", "ScrumPulse API v1");
-    swaggerUiOptions.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(swaggerUiOptions =>
+    {
+        swaggerUiOptions.SwaggerEndpoint("/swagger/v1/swagger.json", "ScrumPulse API v1");
+        swaggerUiOptions.RoutePrefix = "swagger";
+    });
+}
 
-app.UseCors("AllowAll");
+var corsPolicy = app.Environment.IsDevelopment() ? "Development" : "Production";
+app.UseCors(corsPolicy);
 
-// Serve Angular static files from wwwroot
-app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UsePrerenderedPages(fileProvider);
 
 app.UseRouting();
+
+// Before authentication, because a demo has its own session.
+app.UseMiddleware<DemoMiddleware>();
+
+app.UseAuthentication();
+
+// After authentication because the AI limit is per squad, before authorization so rejected requests count too.
+app.UseRateLimiter();
+
 app.UseAuthorization();
 
-// Map Health Probes
-app.MapHealthChecks("/health");
-app.MapHealthChecks("/healthz");
+app.UseMiddleware<SessionContextMiddleware>();
+
+// Every instance has its own cache and only clears that one. With several, people would see old data.
+if (!app.Configuration.GetValue<bool>("MultipleInstances"))
+{
+    app.UseMiddleware<SquadCacheInvalidationMiddleware>();
+    app.UseOutputCache();
+}
+
+app.MapHealthChecks("/healthz").AllowAnonymous();
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.MapControllers();
 
-// SPA fallback for Angular client-side routes if index.html is present
-var indexHtmlPath = Path.Combine(wwwrootPath, "index.html");
-if (File.Exists(indexHtmlPath))
-{
-    app.MapFallbackToFile("index.html");
-}
+app.MapPagesWithoutAFile(fileProvider);
 
-var port = Environment.GetEnvironmentVariable("PORT") ?? "8080";
-app.Run($"http://0.0.0.0:{port}");
+var port = app.Configuration["PORT"] ?? "8080";
+await app.RunAsync($"http://0.0.0.0:{port}");
+
+public partial class Program;

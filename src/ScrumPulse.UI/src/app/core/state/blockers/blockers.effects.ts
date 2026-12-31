@@ -1,15 +1,18 @@
-import { Injectable, inject } from '@angular/core';
+import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
 import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
 import { BlockerActions } from './blockers.actions';
 import { Blocker } from '../../models/scrum.models';
+import { NotificationService } from '../../services/notification.service';
+import { saveFailed } from '../save-failed';
 
-@Injectable()
+@Service({ autoProvided: false })
 export class BlockersEffects {
   private actions$ = inject(Actions);
   private http = inject(HttpClient);
+  private notification = inject(NotificationService);
   private apiUrl = '/api';
 
   loadBlockers$ = createEffect(() =>
@@ -18,7 +21,7 @@ export class BlockersEffects {
       switchMap(() =>
         this.http.get<Blocker[]>(`${this.apiUrl}/blockers`).pipe(
           map(blockers => BlockerActions.loadBlockersSuccess({ blockers })),
-          catchError(err => of(BlockerActions.loadBlockersFailure({ error: err.message })))
+          catchError(error => of(BlockerActions.loadBlockersFailure({ error: error.message })))
         )
       )
     )
@@ -30,7 +33,7 @@ export class BlockersEffects {
       mergeMap(({ blocker }) =>
         this.http.post<Blocker>(`${this.apiUrl}/blockers`, blocker).pipe(
           map(created => BlockerActions.createBlockerSuccess({ blocker: created })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Blocker Not Saved', BlockerActions.createBlockerSuccess))
         )
       )
     )
@@ -42,7 +45,7 @@ export class BlockersEffects {
       mergeMap(({ id, blocker }) =>
         this.http.put<Blocker>(`${this.apiUrl}/blockers/${id}`, blocker).pipe(
           map(updated => BlockerActions.updateBlockerSuccess({ blocker: updated })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Blocker Not Saved', BlockerActions.updateBlockerSuccess))
         )
       )
     )
@@ -54,7 +57,7 @@ export class BlockersEffects {
       mergeMap(({ id }) =>
         this.http.delete(`${this.apiUrl}/blockers/${id}`).pipe(
           map(() => BlockerActions.deleteBlockerSuccess({ id })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Blocker Not Deleted', BlockerActions.deleteBlockerSuccess))
         )
       )
     )
@@ -63,10 +66,10 @@ export class BlockersEffects {
   resolveBlocker$ = createEffect(() =>
     this.actions$.pipe(
       ofType(BlockerActions.resolveBlocker),
-      mergeMap(({ id, notes }) =>
-        this.http.post<Blocker>(`${this.apiUrl}/blockers/${id}/resolve`, { resolutionNotes: notes || '' }).pipe(
+      mergeMap(({ id, notes, blockedHours }) =>
+        this.http.post<Blocker>(`${this.apiUrl}/blockers/${id}/resolve`, { resolutionNotes: notes || '', blockedHours }).pipe(
           map(resolved => BlockerActions.resolveBlockerSuccess({ blocker: resolved })),
-          catchError(() => of())
+          catchError(saveFailed(this.notification, 'Blocker Not Resolved', BlockerActions.resolveBlockerSuccess))
         )
       )
     )

@@ -1,0 +1,254 @@
+<section class="animate-fade-in performance-section">
+  @if (loading()) {
+    <div class="loading-state">
+      <div class="loading-spinner"></div>
+      <span>Loading...</span>
+    </div>
+  }
+
+  @if (error(); as errMsg) {
+    <div class="glass-panel error-banner">
+      <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
+      <span>{{ errMsg }}</span>
+      <button (click)="loadPerformance()" class="btn-retry">Retry</button>
+    </div>
+  }
+
+  @if (summary(); as perf) {
+    @if (!hasDataToAnalyze()) {
+      <div class="glass-panel no-data-card animate-fade-in">
+        <div class="no-data-icon-wrap">
+          <app-icon name="bar-chart" [size]="48" color="var(--primary-text)" />
+        </div>
+        <div class="no-data-badge">
+          <app-icon name="alert-circle" [size]="14" />
+          <span>No data yet</span>
+        </div>
+        <h3 class="no-data-title">No completed sprints yet</h3>
+        <p class="no-data-subtitle">
+          {{ perf.headline }} The figures appear once a sprint with estimated work items has ended.
+        </p>
+
+        <div class="no-data-steps">
+          <div class="step-card">
+            <div class="step-header">
+              <span class="step-num">1</span>
+              <app-icon name="plus" [size]="18" color="var(--primary-text)" />
+            </div>
+            <h4>Plan</h4>
+            <p>Add user stories and tasks with story points in Work Items.</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-header">
+              <span class="step-num">2</span>
+              <app-icon name="zap" [size]="18" color="var(--secondary-text)" />
+            </div>
+            <h4>Work</h4>
+            <p>Log standups, reviews and blockers.</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-header">
+              <span class="step-num">3</span>
+              <app-icon name="check-circle" [size]="18" color="var(--success-text)" />
+            </div>
+            <h4>Finish</h4>
+            <p>Complete the sprint to see its figures here.</p>
+          </div>
+        </div>
+
+        <div class="no-data-actions">
+          <button (click)="loadPerformance()" class="btn-refresh-data" title="Load again">
+            <app-icon name="refresh-cw" [size]="16" />
+            <span>Refresh</span>
+          </button>
+          <a routerLink="/app" fragment="lifecycle" class="btn-goto-lifecycle">
+            <app-icon name="arrow-right" [size]="16" />
+            <span>Go to work items</span>
+          </a>
+        </div>
+      </div>
+    } @else {
+      <div class="glass-panel hero-grade-card">
+      <div class="hero-grade-content">
+        <div class="grade-badge-wrap">
+          <div class="grade-badge" [class]="getGradeClass(perf.performanceGrade)">
+            <span class="grade-letter">{{ perf.performanceGrade }}</span>
+            <span class="grade-score">{{ perf.overallScore }}/100</span>
+          </div>
+        </div>
+        <div class="hero-text">
+          <div class="hero-tag">
+            <app-icon name="trending-up" [size]="16" color="var(--primary-text)" />
+            <span>Team performance</span>
+          </div>
+          <h2 class="hero-title">{{ perf.teamName }} - Performance Report</h2>
+          <p class="hero-headline">{{ perf.headline }}</p>
+          <div class="hero-meta">
+            <span class="meta-item">
+              <app-icon name="bar-chart" [size]="14" />
+              {{ perf.sprintsAnalyzed }} sprints analyzed
+            </span>
+            <span class="meta-item">
+              <app-icon name="clock" [size]="14" />
+              {{ perf.engagement.engagementGrade }} Engagement
+            </span>
+          </div>
+        </div>
+        <button (click)="loadPerformance()" class="btn-refresh" title="Refresh performance data">
+          <app-icon name="refresh-cw" [size]="16" />
+        </button>
+      </div>
+    </div>
+
+    <details class="glass-panel grade-parts" open>
+      <summary>How the grade is calculated</summary>
+      <p>Only sprints that have ended count. A part without data is left out and the others count more.</p>
+      <ul>
+        @for (part of perf.gradeParts; track part.name) {
+          <li [class.without-data]="part.score === null">
+            <span class="part-name">{{ part.name }} <small>{{ part.weight }}%</small></span>
+            <span class="part-bar"><span [style.width.%]="part.score ?? 0"></span></span>
+            <b>{{ part.score ?? '–' }}</b>
+            <span class="part-explanation">{{ part.explanation }}.</span>
+          </li>
+        }
+      </ul>
+      @if (perf.gradeLimit) {
+        <p class="grade-limit"><app-icon name="alert-triangle" [size]="14" /> {{ perf.gradeLimit }}</p>
+      }
+      <p>90 is A+, 80 is A, 70 is B+, 60 is B, 40 is C and everything below is D.</p>
+    </details>
+
+    <div class="metrics-grid">
+      @for (metric of perf.metrics; track metric.metricName) {
+        <div class="glass-panel metric-card" [class]="getMetricCategoryClass(metric.category)">
+          <div class="metric-header">
+            <div class="metric-icon-box">
+            <app-icon [name]="asIcon(metric.icon)" [size]="20" />
+            </div>
+            <div class="metric-trend" [class]="getTrendClass(metric.trendDirection)">
+              <app-icon [name]="getTrendIcon(metric.trendDirection)" [size]="14" />
+              @if (metric.deltaPercent !== 0) {
+                <span>{{ metric.deltaPercent > 0 ? '+' : '' }}{{ metric.deltaPercent }}%</span>
+              } @else {
+                <span>Stable</span>
+              }
+            </div>
+          </div>
+          <div class="metric-body">
+            <span class="metric-name">{{ metric.metricName }}</span>
+            <span class="metric-value">{{ metric.currentValue }}<small class="metric-unit">{{ metric.unit }}</small></span>
+          </div>
+          <p class="metric-client-label">{{ metric.clientLabel }}</p>
+        </div>
+      }
+    </div>
+
+    @if (perf.sprintSnapshots.length > 0) {
+      <div class="glass-panel trend-card">
+        <div class="trend-header">
+          <div class="trend-title-wrap">
+            <app-icon name="bar-chart" [size]="22" color="var(--secondary-text)" />
+            <div>
+              <h4 class="trend-title">Points per sprint</h4>
+              <p class="trend-subtitle">Committed and delivered points of {{ perf.sprintSnapshots.length }} sprints</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="trend-chart">
+          @for (sprint of perf.sprintSnapshots; track sprint.sprintId) {
+            <div class="trend-col">
+              <div class="bar-group">
+                <div class="bar committed-bar"
+                     [style.height.px]="Math.min(140, Math.max(14, sprint.committedPoints / getMaxDelivered() * 130))"
+                     [title]="'Committed: ' + sprint.committedPoints + ' SP'">
+                  <span class="bar-label">{{ sprint.committedPoints }}</span>
+                </div>
+                <div class="bar delivered-bar"
+                     [style.height.px]="Math.min(140, Math.max(14, sprint.deliveredPoints / getMaxDelivered() * 130))"
+                     [title]="'Delivered: ' + sprint.deliveredPoints + ' SP'">
+                  <span class="bar-label">{{ sprint.deliveredPoints }}</span>
+                </div>
+              </div>
+              <span class="trend-sprint-name" [title]="sprint.sprintName">{{ sprint.sprintName }}</span>
+              <span class="trend-saydo-badge">{{ sprint.isRunning ? 'running' : sprint.sayDoPercent + '%' }}</span>
+            </div>
+          }
+        </div>
+
+        <div class="trend-legend">
+          <span class="legend-item"><span class="legend-dot committed-dot"></span> Committed</span>
+          <span class="legend-item"><span class="legend-dot delivered-dot"></span> Delivered</span>
+          <span class="legend-item"><span class="legend-dot saydo-dot"></span> Say-Do %</span>
+        </div>
+      </div>
+    }
+
+    @if (perf.highlights.length > 0) {
+      <div class="glass-panel highlights-card">
+        <div class="highlights-header">
+          <app-icon name="sparkles" [size]="22" color="var(--warning-text)" />
+          <div>
+            <h4 class="highlights-title">Highlights</h4>
+            <p class="highlights-subtitle">For your next presentation</p>
+          </div>
+        </div>
+        <div class="highlights-list">
+          @for (highlight of perf.highlights; track highlight.statement) {
+            <div class="highlight-item" [class.positive]="highlight.sentiment === 'Positive'" [class.neutral]="highlight.sentiment === 'Neutral'">
+              <div class="highlight-icon-wrap" [class]="getHighlightSentimentClass(highlight.sentiment)">
+                <app-icon [name]="asIcon(highlight.icon)" [size]="18" />
+              </div>
+              <div class="highlight-content">
+                <span class="highlight-category">{{ highlight.category }}</span>
+                <p class="highlight-statement">{{ highlight.statement }}</p>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <div class="glass-panel engagement-card">
+      <div class="engagement-header">
+        <app-icon name="heart" [size]="22" color="var(--danger-text)" />
+        <div>
+          <h4 class="engagement-title">Team</h4>
+          <p class="engagement-subtitle">Mood, kudos and tech talks</p>
+        </div>
+        <div class="engagement-grade-badge" [class]="getGradeClass(perf.engagement.engagementGrade === 'Excellent' ? 'A+' : perf.engagement.engagementGrade === 'Good' ? 'A' : 'B')">
+          {{ perf.engagement.engagementGrade }}
+        </div>
+      </div>
+
+      <div class="engagement-metrics-row">
+        <div class="engagement-metric">
+          <app-icon name="smile" [size]="24" color="var(--warning-text)" />
+          <span class="eng-metric-val">{{ perf.engagement.avgMoodScore }}/5</span>
+          <span class="eng-metric-label">Team Morale</span>
+        </div>
+        <div class="engagement-metric">
+          <app-icon name="award" [size]="24" color="var(--primary-text)" />
+          <span class="eng-metric-val">{{ perf.engagement.totalKudosGiven }}</span>
+          <span class="eng-metric-label">Kudos Given</span>
+          <span class="eng-metric-sub">{{ perf.engagement.kudosPerSprint }}/sprint</span>
+        </div>
+        <div class="engagement-metric">
+          <app-icon name="book-open" [size]="24" color="var(--secondary-text)" />
+          <span class="eng-metric-val">{{ perf.engagement.techTalksDelivered }}</span>
+          <span class="eng-metric-label">Tech Talks</span>
+          <span class="eng-metric-sub">{{ perf.engagement.techTalksPerSprint }}/sprint</span>
+        </div>
+        <div class="engagement-metric">
+          <app-icon name="check-circle" [size]="24" color="var(--success-text)" />
+          <span class="eng-metric-val">{{ perf.engagement.techDebtItemsResolved }}</span>
+          <span class="eng-metric-label">Tech Debt Resolved</span>
+        </div>
+      </div>
+    </div>
+    }
+  }
+</section>

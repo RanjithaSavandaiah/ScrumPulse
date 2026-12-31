@@ -1,7 +1,9 @@
-import { Component, EventEmitter, Input, OnInit, Output } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
+import { Component, OnInit, inject, input, output, signal } from '@angular/core';
+
+import { FormField, form, max, min } from '@angular/forms/signals';
+import { IconComponent } from '../../../../core/components/icon/icon.component';
+import { ScrumStateService } from '../../../../core/services/scrum-state.service';
+import { DEFAULT_DAILY_WORKING_HOURS } from '../../../../core/constants/scrum.constants';
 
 export interface FibonacciGuideItem {
   points: number;
@@ -18,30 +20,53 @@ export interface FibonacciGuideItem {
 
 @Component({
   selector: 'app-estimation-matrix-modal',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [FormField, IconComponent],
   templateUrl: './estimation-matrix-modal.component.html',
-  styleUrl: './estimation-matrix-modal.component.css'
+  styleUrls: ['./estimation-matrix-modal.component.css', './estimation-matrix-modal.reference.css']
 })
 export class EstimationMatrixModalComponent implements OnInit {
-  @Input() initialHours?: number | null = null;
-  @Input() initialPoints?: number | null = null;
-  @Input() isSelectionMode: boolean = false;
-  @Output() close = new EventEmitter<void>();
-  @Output() selectEstimation = new EventEmitter<{ points: number; hours: number }>();
+  readonly initialHours = input<(number | null) | undefined>(null);
+  readonly initialPoints = input<(number | null) | undefined>(null);
 
-  // Interactive Sandbox
+  readonly dailyWorkingHours = input<number | null>();
+
+  readonly isSelectionMode = input<boolean>(false);
+  readonly close = output<void>();
+  readonly selectEstimation = output<{
+    points: number;
+    hours: number;
+}>();
+
+  state = inject(ScrumStateService);
+
   calculatorMode: 'hoursToPoints' | 'pointsToHours' = 'hoursToPoints';
-  inputHours: number = 8;
+  readonly inputHours = signal(8);
+  readonly hoursField = form(this.inputHours, path => {
+    min(path, 0.5);
+    max(path, 100);
+  });
   selectedPoint: number = 3;
-  conversionRatio: number = 8.0; // Benchmark hours per story point
+
+  get benchmarkHours(): number {
+    return this.dailyWorkingHours() || this.state.activeSprint()?.dailyWorkingHours || DEFAULT_DAILY_WORKING_HOURS;
+  }
+
+  get benchmarkHoursFormatted(): string {
+    return Number(this.benchmarkHours).toFixed(1);
+  }
+
+  get conversionRatio(): number {
+    return this.benchmarkHours;
+  }
 
   ngOnInit(): void {
-    if (this.initialHours !== undefined && this.initialHours !== null && this.initialHours > 0) {
-      this.inputHours = this.initialHours;
+    const initialHours = this.initialHours();
+    const initialPoints = this.initialPoints();
+    if (initialHours !== undefined && initialHours !== null && initialHours > 0) {
+      this.inputHours.set(initialHours);
       this.calculatorMode = 'hoursToPoints';
-    } else if (this.initialPoints !== undefined && this.initialPoints !== null) {
-      this.selectedPoint = this.initialPoints;
+    } else if (initialPoints !== undefined && initialPoints !== null) {
+      this.selectedPoint = initialPoints;
       this.calculatorMode = 'pointsToHours';
     }
   }
@@ -55,9 +80,9 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 1,
       complexity: 'Trivial',
       riskLevel: 'Negligible',
-      example: 'Copy change, typo fix, config flag toggle, documentation update.',
-      actionGuidance: 'Immediate pick. Does not require dedicated sprint estimation.',
-      badgeColor: '#64748b'
+      example: 'A typo or a setting.',
+      actionGuidance: 'Just do it.',
+      badgeColor: '#56647a'
     },
     {
       points: 1,
@@ -67,9 +92,9 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 4,
       complexity: 'Low',
       riskLevel: 'Low',
-      example: 'Simple CSS alignment, minor bug fix with known root cause, minor unit test addition.',
-      actionGuidance: 'Straightforward. Single engineer can finish within half a day.',
-      badgeColor: '#10b981'
+      example: 'A small bug with a known cause.',
+      actionGuidance: 'Half a day.',
+      badgeColor: 'var(--success-fill)'
     },
     {
       points: 2,
@@ -79,9 +104,9 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 8,
       complexity: 'Low',
       riskLevel: 'Low',
-      example: 'Standard CRUD API endpoint, basic UI component, extending existing model.',
+      example: 'A simple endpoint or component.',
       actionGuidance: '~1 developer day. Well-understood scope with minimal dependencies.',
-      badgeColor: '#06b6d4'
+      badgeColor: 'var(--secondary-fill)'
     },
     {
       points: 3,
@@ -91,9 +116,9 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 16,
       complexity: 'Moderate',
       riskLevel: 'Medium',
-      example: 'Full user story with frontend UI, backend controller, service layer & unit tests.',
+      example: 'A story with UI, API and tests.',
       actionGuidance: '~2 developer days. Standard feature baseline for sprint delivery.',
-      badgeColor: '#6366f1'
+      badgeColor: 'var(--primary-fill)'
     },
     {
       points: 5,
@@ -103,9 +128,9 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 24,
       complexity: 'Moderate',
       riskLevel: 'Medium',
-      example: 'Complex multi-step workflow, third-party API integration, webhook receiver.',
+      example: 'An integration with another system.',
       actionGuidance: '~3 to 4 developer days. Involves some uncertainty; consider pairing.',
-      badgeColor: '#8b5cf6'
+      badgeColor: 'var(--purple-fill)'
     },
     {
       points: 8,
@@ -115,9 +140,9 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 40,
       complexity: 'High',
       riskLevel: 'High',
-      example: 'Major feature module, performance refactor, database schema migration with backward compatibility.',
+      example: 'A large feature or a database migration.',
       actionGuidance: '~1 full sprint week. High complexity. Strongly recommend breaking into 3+5 or 5+3.',
-      badgeColor: '#f59e0b'
+      badgeColor: 'var(--warning-fill)'
     },
     {
       points: 13,
@@ -127,14 +152,14 @@ export class EstimationMatrixModalComponent implements OnInit {
       maxHours: 100,
       complexity: 'Epic / Decompose',
       riskLevel: 'Extreme',
-      example: 'New microservice architecture, complete authentication overhaul, cross-team epic.',
-      actionGuidance: 'Caution: Too large for a single sprint. Must decompose into smaller stories (DoR requirement).',
-      badgeColor: '#ef4444'
+      example: 'A new service, or work for several teams.',
+      actionGuidance: 'Too large for a sprint. Split it.',
+      badgeColor: 'var(--danger-fill)'
     }
   ];
 
   get calculatedPointFromHours(): FibonacciGuideItem {
-    const hrs = Math.max(0, this.inputHours || 0);
+    const hrs = Math.max(0, this.inputHours() || 0);
     if (hrs <= 1) return this.matrixItems[0];
     if (hrs <= 4) return this.matrixItems[1];
     if (hrs <= 8) return this.matrixItems[2];
@@ -145,7 +170,7 @@ export class EstimationMatrixModalComponent implements OnInit {
   }
 
   get calculatedHoursFromPoint(): { min: number; max: number; average: number; item: FibonacciGuideItem } {
-    const found = this.matrixItems.find(m => m.points === this.selectedPoint) || this.matrixItems[3];
+    const found = this.matrixItems.find(item => item.points === this.selectedPoint) || this.matrixItems[3];
     const avg = found.points === 0 ? 0.5 : (found.points >= 13 ? 48 : (found.minHours + found.maxHours) / 2);
     return {
       min: found.minHours,
@@ -158,7 +183,7 @@ export class EstimationMatrixModalComponent implements OnInit {
   applyToItem(): void {
     if (this.calculatorMode === 'hoursToPoints') {
       const match = this.calculatedPointFromHours;
-      this.selectEstimation.emit({ points: match.points, hours: this.inputHours });
+      this.selectEstimation.emit({ points: match.points, hours: this.inputHours() });
     } else {
       const calc = this.calculatedHoursFromPoint;
       this.selectEstimation.emit({ points: this.selectedPoint, hours: calc.average });

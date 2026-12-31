@@ -1,137 +1,65 @@
 namespace ScrumPulse.Api.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using ScrumPulse.Application.Common.Interfaces;
+using ScrumPulse.Api.Filters;
+using ScrumPulse.Api.Security;
+using ScrumPulse.Application.CQRS;
+using ScrumPulse.Application.CQRS.Standups;
 using ScrumPulse.Application.DTOs;
-using ScrumPulse.Domain.Entities;
 
-public class StandupsController(IAppDbContext db) : BaseApiController
+public class StandupsController(IMediator mediator, ScrumMasterPin scrumMasterPin) : BaseApiController
 {
     [HttpGet]
+    [ProducesResponseType(typeof(IEnumerable<DailyStandupDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<DailyStandupDto>>> GetAll(
         [FromQuery] Guid? sprintId = null,
         [FromQuery] Guid? memberId = null,
-        [FromQuery] DateTime? date = null)
-    {
-        var query = db.DailyStandups
-            .Include(standup => standup.TeamMember)
-            .AsQueryable();
-
-        if (sprintId.HasValue)
-        {
-            query = query.Where(s => s.SprintId == sprintId.Value);
-        }
-
-        if (memberId.HasValue)
-        {
-            query = query.Where(s => s.TeamMemberId == memberId.Value);
-        }
-
-        if (date.HasValue)
-        {
-            var targetDate = date.Value.Date;
-            query = query.Where(s => s.StandupDate.Date == targetDate);
-        }
-
-        var list = await query
-            .OrderByDescending(standup => standup.StandupDate)
-            .ThenByDescending(standup => standup.CreatedAtUtc)
-            .ToListAsync();
-
-        return Ok(list.Select(standup => new DailyStandupDto(
-            standup.Id,
-            standup.TeamMemberId,
-            standup.TeamMember?.Name ?? "Member",
-            standup.TeamMember?.Avatar ?? "",
-            standup.StandupDate,
-            standup.YesterdaySummary,
-            standup.TodayPlan,
-            standup.BlockersText,
-            standup.MoodScore,
-            standup.SprintId
-        )));
-    }
+        [FromQuery] DateTime? date = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await mediator.QueryAsync(new GetStandupsQuery(sprintId, memberId, date), cancellationToken));
 
     [HttpPost]
-    public async Task<ActionResult<DailyStandupDto>> Submit([FromBody] SubmitStandupRequest request)
+    [ProducesResponseType(typeof(DailyStandupDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<DailyStandupDto>> Submit([FromBody] SubmitStandupRequest request, CancellationToken cancellationToken)
     {
-        var standup = new DailyStandup
-        {
-            TeamMemberId = request.TeamMemberId,
-            SprintId = request.SprintId,
-            YesterdaySummary = request.YesterdaySummary,
-            TodayPlan = request.TodayPlan,
-            BlockersText = request.BlockersText ?? "None",
-            MoodScore = request.MoodScore,
-            StandupDate = DateTime.UtcNow
-        };
-        db.DailyStandups.Add(standup);
-        await db.SaveChangesAsync();
-
-        var member = await db.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId);
-
-        return Ok(new DailyStandupDto(
-            standup.Id,
-            standup.TeamMemberId,
-            member?.Name ?? "Member",
-            member?.Avatar ?? "",
-            standup.StandupDate,
-            standup.YesterdaySummary,
-            standup.TodayPlan,
-            standup.BlockersText,
-            standup.MoodScore,
-            standup.SprintId
-        ));
+        return Answer(await mediator.SendAsync(new SubmitStandupCommand(request), cancellationToken));
     }
 
     [HttpPut("{id:guid}")]
-    public async Task<ActionResult<DailyStandupDto>> Update(Guid id, [FromBody] SubmitStandupRequest request)
+    [ProducesResponseType(typeof(DailyStandupDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DailyStandupDto>> Update(Guid id, [FromBody] SubmitStandupRequest request, CancellationToken cancellationToken)
     {
-        var standup = await db.DailyStandups.FindAsync(id);
-        if (standup == null) return NotFound();
-
-        standup.TeamMemberId = request.TeamMemberId;
-        if (request.SprintId.HasValue) standup.SprintId = request.SprintId;
-        standup.YesterdaySummary = request.YesterdaySummary;
-        standup.TodayPlan = request.TodayPlan;
-        standup.BlockersText = request.BlockersText ?? "None";
-        standup.MoodScore = request.MoodScore;
-
-        await db.SaveChangesAsync();
-
-        var member = await db.TeamMembers.FirstOrDefaultAsync(m => m.Id == request.TeamMemberId);
-
-        return Ok(new DailyStandupDto(
-            standup.Id,
-            standup.TeamMemberId,
-            member?.Name ?? "Member",
-            member?.Avatar ?? "",
-            standup.StandupDate,
-            standup.YesterdaySummary,
-            standup.TodayPlan,
-            standup.BlockersText,
-            standup.MoodScore,
-            standup.SprintId
-        ));
+        return Answer(await mediator.SendAsync(new UpdateStandupCommand(id, request), cancellationToken));
     }
 
+    [RequireScrumMaster]
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id)
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        var item = await db.DailyStandups.FindAsync(id);
-        if (item == null) return NotFound();
-        db.DailyStandups.Remove(item);
-        await db.SaveChangesAsync();
-        return NoContent();
+        var deleted = await mediator.SendAsync(new DeleteStandupCommand(id), cancellationToken);
+        return deleted ? NoContent() : NotFound();
     }
 
+    /// <summary>Deletes all standups of the squad.</summary>
+    [RequireScrumMaster]
     [HttpDelete("clear-all")]
-    public async Task<IActionResult> ClearAll()
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<IActionResult> ClearAll(
+        [FromHeader(Name = "X-Admin-Key")] string? adminKey,
+        CancellationToken cancellationToken)
     {
-        var items = await db.DailyStandups.ToListAsync();
-        db.DailyStandups.RemoveRange(items);
-        await db.SaveChangesAsync();
+        if (!scrumMasterPin.Matches(adminKey))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Admin key required for bulk deletion." });
+        }
+
+        await mediator.SendAsync(new ClearAllStandupsCommand(), cancellationToken);
         return NoContent();
     }
 }

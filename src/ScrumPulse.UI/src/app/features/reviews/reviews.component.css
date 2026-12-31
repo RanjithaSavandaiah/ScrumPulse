@@ -39,7 +39,7 @@
 
 .member-month-title {
   font-size: 1.1rem;
-  color: var(--accent-secondary);
+  color: var(--secondary-text);
 }
 
 .recorded-date {
@@ -74,17 +74,17 @@
 }
 
 .edit-btn:hover {
-  color: var(--accent-primary);
+  color: var(--primary-text);
   background: rgba(99, 102, 241, 0.15);
 }
 
 .delete-btn:hover {
-  color: #f87171;
+  color: var(--danger-text);
   background: rgba(239, 68, 68, 0.15);
 }
 
 .sm-badge {
-  color: var(--accent-success);
+  color: var(--success-text);
   font-size: 0.85rem;
   display: inline-flex;
   align-items: center;
@@ -92,7 +92,7 @@
 }
 
 .happiness-badge {
-  color: var(--accent-purple);
+  color: var(--purple-text);
   font-size: 0.85rem;
   display: inline-flex;
   align-items: center;
@@ -134,7 +134,7 @@
 }
 
 .synthesis-label {
-  color: var(--accent-primary);
+  color: var(--primary-text);
   font-weight: 700;
   display: inline-flex;
   align-items: center;

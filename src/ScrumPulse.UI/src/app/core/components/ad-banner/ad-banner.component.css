@@ -1,0 +1,17 @@
+.ad {
+  /* Reserves the space, so the text does not jump when an ad arrives. */
+  min-height: 300px;
+  margin: 2.5rem 0;
+  text-align: center;
+}
+
+.ad-label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.adsbygoogle {
+  display: block;
+}

@@ -2,61 +2,53 @@ namespace ScrumPulse.Application.CQRS.WorkItems;
 
 using ScrumPulse.Application.CQRS;
 using ScrumPulse.Application.DTOs;
+using ScrumPulse.Application.Mapping;
+using ScrumPulse.Application.Sagas;
 using ScrumPulse.Application.Sagas.WorkItemCompletion;
+using ScrumPulse.Application.Common.Validation;
 using ScrumPulse.Application.Specifications;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using ScrumPulse.Domain.Events;
 
-public record GetWorkItemsQuery(Guid? SprintId, WorkItemStatus? Status) : IQuery<IEnumerable<WorkItemDto>>;
+public record GetWorkItemsQuery(
+    Guid? SprintId = null,
+    WorkItemStatus? Status = null,
+    int? Skip = null,
+    int? Take = null
+) : IQuery<IEnumerable<WorkItemDto>>;
 
 public class GetWorkItemsQueryHandler(IUnitOfWork unitOfWork) : IQueryHandler<GetWorkItemsQuery, IEnumerable<WorkItemDto>>
 {
-    public async Task<IEnumerable<WorkItemDto>> HandleAsync(GetWorkItemsQuery query, CancellationToken ct = default)
+    public async Task<IEnumerable<WorkItemDto>> HandleAsync(GetWorkItemsQuery query, CancellationToken cancellationToken = default)
     {
-        var repo = unitOfWork.Repository<WorkItem>();
-        var items = await repo.ListAsync(new WorkItemsFilterSpecification(query.SprintId, query.Status), ct);
-
-        return items.Select(item => new WorkItemDto(
-            item.Id, item.Key, item.Title, item.Description,
-            item.Type, item.Status, item.Priority, item.StoryPoints,
-            item.AssigneeId, item.Assignee?.Name, item.SprintId,
-            item.PrNumber, item.PrUrl, item.PrBranch, item.TargetBranch,
-            item.PrReviewerId, item.PrReviewer?.Name,
-            item.CreatedAtUtc, item.PickedUpAtUtc, item.PrCreatedAtUtc,
-            item.PrApprovedAtUtc, item.PrMergedAtUtc, item.QaStartedAtUtc,
-            item.CompletedAtUtc,
-            item.DorAcceptanceCriteriaDefined, item.DorDependenciesIdentified,
-            item.DorWireframeAvailable, item.DodUnitTestsPassed,
-            item.DodPeerReviewCompleted, item.DodMergedToMaster,
-            item.DodStagingVerified, item.IsEscapedDefect, item.DefectRootCause,
-            item.PickupLatencyHours, item.DevCycleTimeHours,
-            item.PrReviewLatencyHours, item.PrMergeLatencyHours,
-            item.QaTestingLatencyHours, item.TotalCycleTimeHours,
-            item.EstimatedHours
-        ));
+        var repository = unitOfWork.Repository<WorkItem>();
+        var items = await repository.ListAsync(new WorkItemsFilterSpecification(query.SprintId, query.Status, query.Skip, query.Take), cancellationToken);
+        return items.ToDtos();
     }
 }
 
 public record CreateWorkItemCommand(CreateWorkItemRequest Request) : ICommand<WorkItemDto>;
 
-public class CreateWorkItemCommandHandler(IUnitOfWork unitOfWork) : ICommandHandler<CreateWorkItemCommand, WorkItemDto>
+public class CreateWorkItemCommandHandler(IUnitOfWork unitOfWork, ITenantContext? tenantContext = null) : ICommandHandler<CreateWorkItemCommand, WorkItemDto>
 {
-    public async Task<WorkItemDto> HandleAsync(CreateWorkItemCommand command, CancellationToken ct = default)
+    public async Task<WorkItemDto> HandleAsync(CreateWorkItemCommand command, CancellationToken cancellationToken = default)
     {
-        var repo = unitOfWork.Repository<WorkItem>();
-        var totalCount = await repo.CountAsync(null, ct) + 101;
+        var repository = unitOfWork.Repository<WorkItem>();
+        // Counting the items instead would hand out a number again after one is deleted.
+        var latest = await repository.FirstOrDefaultAsync(new HighestNumberedWorkItemSpecification(), cancellationToken);
+        var highest = latest is not null && int.TryParse(latest.Key.AsSpan(WorkItem.KeyPrefix.Length), out var number) ? number : 0;
 
         var workItem = new WorkItem
         {
-            Key = $"SP-{totalCount}",
-            Title = command.Request.Title,
-            Description = command.Request.Description,
+            Title = command.Request.Title.Trim(),
+            Description = command.Request.Description?.Trim() ?? string.Empty,
             Type = command.Request.Type,
             Priority = command.Request.Priority,
             StoryPoints = command.Request.StoryPoints,
             EstimatedHours = command.Request.EstimatedHours,
+            ParentKey = command.Request.ParentKey,
             AssigneeId = command.Request.AssigneeId,
             SprintId = command.Request.SprintId,
             PrNumber = command.Request.PrNumber,
@@ -66,30 +58,34 @@ public class CreateWorkItemCommandHandler(IUnitOfWork unitOfWork) : ICommandHand
             Status = WorkItemStatus.Backlog
         };
 
-        await repo.AddAsync(workItem, ct);
-        await unitOfWork.CommitAsync(ct);
+        await repository.AddAsync(workItem, cancellationToken);
 
-        string? assigneeName = null;
-        if (workItem.AssigneeId.HasValue)
+        void Number(int last) => workItem.Key = $"{WorkItem.KeyPrefix}{last}";
+        var next = Math.Max(highest, 100) + 1;
+        var squad = tenantContext?.CurrentTeamId is { } squadId ? await unitOfWork.Repository<Team>().GetByIdAsync(squadId, cancellationToken) : null;
+
+        if (squad is null)
         {
-            var member = await unitOfWork.Repository<TeamMember>().GetByIdAsync(workItem.AssigneeId.Value, ct);
-            assigneeName = member?.Name;
+            Number(next);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            // The squad remembers the last number, so two people adding an item at once get different ones.
+            await unitOfWork.CommitWithRetryAsync(squad, team =>
+            {
+                team.LastWorkItemNumber = Math.Max(team.LastWorkItemNumber + 1, next);
+                Number(team.LastWorkItemNumber);
+            }, cancellationToken);
         }
 
-        return new WorkItemDto(
-            workItem.Id, workItem.Key, workItem.Title, workItem.Description,
-            workItem.Type, workItem.Status, workItem.Priority, workItem.StoryPoints,
-            workItem.AssigneeId, assigneeName, workItem.SprintId,
-            workItem.PrNumber, workItem.PrUrl, workItem.PrBranch, workItem.TargetBranch,
-            null, null,
-            workItem.CreatedAtUtc, null, null, null, null, null, null,
-            workItem.DorAcceptanceCriteriaDefined, workItem.DorDependenciesIdentified,
-            workItem.DorWireframeAvailable, workItem.DodUnitTestsPassed,
-            workItem.DodPeerReviewCompleted, workItem.DodMergedToMaster,
-            workItem.DodStagingVerified, false, null,
-            null, null, null, null, null, null,
-            workItem.EstimatedHours
-        );
+        if (workItem.AssigneeId.HasValue)
+        {
+            var member = await unitOfWork.Repository<TeamMember>().GetByIdAsync(workItem.AssigneeId.Value, cancellationToken);
+            workItem.Assignee = member;
+        }
+
+        return workItem.ToDto();
     }
 }
 
@@ -100,9 +96,17 @@ public class AdvanceWorkItemStageCommandHandler(
     WorkItemCompletionSaga completionSaga
 ) : ICommandHandler<AdvanceWorkItemStageCommand, WorkItemDto>
 {
-    public async Task<WorkItemDto> HandleAsync(AdvanceWorkItemStageCommand command, CancellationToken ct = default)
+    public async Task<WorkItemDto> HandleAsync(AdvanceWorkItemStageCommand command, CancellationToken cancellationToken = default)
     {
-        // If advancing to "Done", execute the distributed Saga!
+        var repository = unitOfWork.Repository<WorkItem>();
+        var workItem = await repository.FirstOrDefaultAsync(new WorkItemWithRelationsByIdSpecification(command.WorkItemId), cancellationToken) ?? throw new KeyNotFoundException($"WorkItem {command.WorkItemId} not found");
+
+        // Moving it back and finishing it again would count the points twice.
+        if (workItem.Status == WorkItemStatus.Done)
+        {
+            throw new InvalidOperationException($"{workItem.Key} is already done. Create a new item for further work.");
+        }
+
         if (command.Request.TargetStatus == WorkItemStatus.Done)
         {
             var sagaContext = new WorkItemCompletionContext
@@ -112,19 +116,12 @@ public class AdvanceWorkItemStageCommandHandler(
                 ReviewerId = command.Request.ReviewerId
             };
 
-            var sagaResult = await completionSaga.ExecuteAsync(sagaContext, ct);
-            if (!sagaResult.IsSuccessful)
+            return await completionSaga.ExecuteAsync(sagaContext, cancellationToken) switch
             {
-                throw new InvalidOperationException(sagaResult.ErrorMessage);
-            }
-
-            return sagaResult.Result!;
+                SagaCompleted<WorkItemDto> completed => completed.Result,
+                SagaRolledBack<WorkItemDto> rolledBack => throw new InvalidOperationException(rolledBack.Reason)
+            };
         }
-
-        // Standard stage progression with domain events
-        var repo = unitOfWork.Repository<WorkItem>();
-        var workItem = await repo.FirstOrDefaultAsync(new WorkItemWithRelationsByIdSpecification(command.WorkItemId), ct);
-        if (workItem == null) throw new KeyNotFoundException($"WorkItem {command.WorkItemId} not found");
 
         var prevStatus = workItem.Status;
         var timestamp = command.Request.CustomTimestampUtc ?? DateTime.UtcNow;
@@ -136,10 +133,9 @@ public class AdvanceWorkItemStageCommandHandler(
                 workItem.PickedUpAtUtc = timestamp;
                 break;
             case WorkItemStatus.PrCreated when !workItem.PrCreatedAtUtc.HasValue:
+                LinkPullRequest(workItem, command.Request);
                 workItem.PrCreatedAtUtc = timestamp;
-                workItem.PrNumber = command.Request.PrNumber ?? workItem.PrNumber ?? "#101";
-                workItem.PrUrl = command.Request.PrUrl ?? workItem.PrUrl ?? "https://github.com/ScrumPulse/pulls/101";
-                workItem.PrBranch = workItem.PrBranch ?? $"feature/{workItem.Key.ToLower()}";
+                workItem.PrBranch ??= $"feature/{workItem.Key.ToLower()}";
                 break;
             case WorkItemStatus.PrApproved when !workItem.PrApprovedAtUtc.HasValue:
                 workItem.PrApprovedAtUtc = timestamp;
@@ -155,25 +151,28 @@ public class AdvanceWorkItemStageCommandHandler(
         }
 
         workItem.AddDomainEvent(new WorkItemStageAdvancedEvent(workItem.Id, workItem.Key, prevStatus, workItem.Status, workItem.AssigneeId));
-        await unitOfWork.CommitAsync(ct);
+        await unitOfWork.CommitAsync(cancellationToken);
 
-        return new WorkItemDto(
-            workItem.Id, workItem.Key, workItem.Title, workItem.Description,
-            workItem.Type, workItem.Status, workItem.Priority, workItem.StoryPoints,
-            workItem.AssigneeId, workItem.Assignee?.Name, workItem.SprintId,
-            workItem.PrNumber, workItem.PrUrl, workItem.PrBranch, workItem.TargetBranch,
-            workItem.PrReviewerId, workItem.PrReviewer?.Name,
-            workItem.CreatedAtUtc, workItem.PickedUpAtUtc, workItem.PrCreatedAtUtc,
-            workItem.PrApprovedAtUtc, workItem.PrMergedAtUtc, workItem.QaStartedAtUtc,
-            workItem.CompletedAtUtc,
-            workItem.DorAcceptanceCriteriaDefined, workItem.DorDependenciesIdentified,
-            workItem.DorWireframeAvailable, workItem.DodUnitTestsPassed,
-            workItem.DodPeerReviewCompleted, workItem.DodMergedToMaster,
-            workItem.DodStagingVerified, workItem.IsEscapedDefect, workItem.DefectRootCause,
-            workItem.PickupLatencyHours, workItem.DevCycleTimeHours,
-            workItem.PrReviewLatencyHours, workItem.PrMergeLatencyHours,
-            workItem.QaTestingLatencyHours, workItem.TotalCycleTimeHours,
-            workItem.EstimatedHours
-        );
+        return workItem.ToDto();
+    }
+
+    private static void LinkPullRequest(WorkItem workItem, AdvanceStageRequest request)
+    {
+        var number = string.IsNullOrWhiteSpace(request.PrNumber) ? workItem.PrNumber : request.PrNumber.Trim();
+        var url = string.IsNullOrWhiteSpace(request.PrUrl) ? workItem.PrUrl : request.PrUrl.Trim();
+
+        if (string.IsNullOrWhiteSpace(number) || string.IsNullOrWhiteSpace(url))
+        {
+            throw new InvalidOperationException("Add the pull request number and link first.");
+        }
+
+        // The link is shown to the whole squad, so only web addresses are accepted.
+        if (!WebLinkAttribute.IsWebLink(url))
+        {
+            throw new InvalidOperationException("The pull request link must be a full web address, starting with https://.");
+        }
+
+        workItem.PrNumber = number;
+        workItem.PrUrl = url;
     }
 }

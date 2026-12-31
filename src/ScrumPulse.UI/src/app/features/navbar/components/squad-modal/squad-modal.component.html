@@ -1,0 +1,132 @@
+<div class="modal-overlay animate-fade-in" (click)="closed.emit()">
+  <div class="glass-panel modal-card" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title-row">
+        <app-icon name="users" [size]="20" color="var(--secondary-text)" />
+        <h3>{{ state.canEditOrDelete() ? 'Squads' : 'Join a squad' }}</h3>
+      </div>
+      <button (click)="closed.emit()" class="btn-close">&times;</button>
+    </div>
+
+    @if (state.canEditOrDelete()) {
+      <div class="modal-tabs">
+        <button
+          type="button"
+          class="modal-tab-btn"
+          [class.active]="tab() === 'create'"
+          (click)="tab.set('create'); error.set(null)"
+        >
+          Create New Squad
+        </button>
+        <button
+          type="button"
+          class="modal-tab-btn"
+          [class.active]="tab() === 'join'"
+          (click)="tab.set('join'); error.set(null)"
+        >
+          Join with Code
+        </button>
+      </div>
+    }
+
+    @if (error()) {
+      <div class="error-banner">
+        <app-icon name="alert-circle" [size]="14" color="var(--danger-text)" />
+        <span>{{ error() }}</span>
+      </div>
+    }
+
+    @if (tab() === 'create') {
+      @if (state.canEditOrDelete()) {
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="newSquadNameInput">Squad Name *</label>
+          <input
+            id="newSquadNameInput"
+            type="text"
+            [formField]="squadFields.name"
+            placeholder="e.g. Phoenix Squad, Checkout Core"
+            class="form-input"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="newSquadDescInput">Description (Optional)</label>
+          <textarea
+            id="newSquadDescInput"
+            [formField]="squadFields.description"
+            placeholder="What the squad works on"
+            class="form-textarea"
+            rows="3"
+          ></textarea>
+        </div>
+
+        @if (state.currentTeam(); as current) {
+          <div class="current-squad-info">
+            <span class="info-label">Active Squad:</span>
+            <strong class="info-name">{{ current.name }}</strong>
+            <span class="info-code-label">Invite Code:</span>
+            <span class="code-badge" (click)="copyJoinCode(current.joinCode)" title="Click to copy invite code">
+              {{ current.joinCode }}
+              <app-icon name="copy" [size]="12" />
+            </span>
+            @if (isCopied()) {
+              <span class="copied-indicator">Copied!</span>
+            }
+          </div>
+        }
+      </div>
+
+      <div class="modal-actions">
+        <button (click)="closed.emit()" [disabled]="isBusy()" class="btn-secondary">Cancel</button>
+        <button (click)="create()" [disabled]="isBusy()" class="btn-primary">
+          <app-icon [name]="isBusy() ? 'loader' : 'plus'" [size]="14" />
+          {{ isBusy() ? 'Creating Squad...' : 'Create Squad' }}
+        </button>
+      </div>
+      } @else {
+        <div class="modal-body">
+          <div class="error-banner">
+            <app-icon name="alert-circle" [size]="14" color="var(--danger-text)" />
+            <span>Only authenticated Scrum Masters can create new squads.</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button (click)="closed.emit()" class="btn-secondary">Close</button>
+        </div>
+      }
+    } @else {
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="joinCodeInputField">Squad Join Code *</label>
+          <input
+            id="joinCodeInputField"
+            type="text"
+            [formField]="invitationFields.joinCode"
+            placeholder="e.g. ALPHA1, SP9X2Q"
+            class="form-input code-input"
+          />
+          <small class="form-hint">Ask your Scrum Master or Squad Lead for the 6-character team invite code.</small>
+        </div>
+        <div class="form-group">
+          <label for="joinNameInputField">Your Name *</label>
+          <input
+            id="joinNameInputField"
+            type="text"
+            [formField]="invitationFields.displayName"
+            class="form-input"
+            autocomplete="name"
+          />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button (click)="closed.emit()" [disabled]="isBusy()" class="btn-secondary">Cancel</button>
+        <button (click)="join()" [disabled]="isBusy()" class="btn-primary">
+          <app-icon [name]="isBusy() ? 'loader' : 'check-circle'" [size]="14" />
+          {{ isBusy() ? 'Joining Squad...' : 'Join Squad' }}
+        </button>
+      </div>
+    }
+  </div>
+</div>

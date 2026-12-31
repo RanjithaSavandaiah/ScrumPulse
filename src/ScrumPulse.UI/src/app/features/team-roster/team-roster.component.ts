@@ -1,101 +1,155 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
+
+import { forkJoin } from 'rxjs';
 import { ScrumStateService } from '../../core/services/scrum-state.service';
-import { IconComponent, IconName } from '../../core/components/icon/icon.component';
+import { MemberSessionService } from '../../core/services/member-session.service';
+import { DialogSaves } from '../../core/services/dialog-saves.service';
+import { TeamMemberActions } from '../../core/state';
+import { NotificationService } from '../../core/services/notification.service';
+import { IconComponent } from '../../core/components/icon/icon.component';
 import { ConfirmModalComponent } from '../../core/components/confirm-modal/confirm-modal.component';
-import { RoleType, TeamMember } from '../../core/models/scrum.models';
+import { ConfigureGatesModalComponent } from '../work-items/components/configure-gates-modal/configure-gates-modal.component';
+import { TeamMember } from '../../core/models/scrum.models';
 import { CORE_PIPES } from '../../core/pipes';
+import { isLeadershipRole } from '../../core/utils/format-utils';
+import { AddMemberModalComponent, NewMember } from './components/add-member-modal/add-member-modal.component';
+
+export const DEFAULT_ACTIVE_WIP_LIMIT = 3;
+export const MAX_AVATAR_INITIALS_LENGTH = 2;
 
 @Component({
   selector: 'app-team-roster',
-  standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent, ConfirmModalComponent, ...CORE_PIPES],
+  imports: [IconComponent, AddMemberModalComponent, ConfirmModalComponent, ConfigureGatesModalComponent, ...CORE_PIPES],
   templateUrl: './team-roster.component.html',
   styleUrl: './team-roster.component.css'
 })
 export class TeamRosterComponent {
   state = inject(ScrumStateService);
+  private readonly memberSession = inject(MemberSessionService);
+  private readonly saves = inject(DialogSaves);
+  notification = inject(NotificationService);
 
-  showAddModal = signal(false);
-  memberToDelete = signal<TeamMember | null>(null);
+  readonly showAddModal = signal(false);
+  readonly showConfigureGatesModal = signal(false);
+  readonly showChangeJoinCode = signal(false);
+  readonly memberToDelete = signal<TeamMember | null>(null);
 
-  developerCount = computed(() => this.state.members().filter(m => m.role === 'Developer').length);
-  qaCount = computed(() => this.state.members().filter(m => m.role === 'QaEngineer').length);
-  leadershipCount = computed(() => this.state.members().filter(m => m.role === 'ScrumMaster' || m.role === 'Cdl').length);
+  /** Only shown once, the server keeps a hash. */
+  readonly issuedCode = signal<{ memberId: string; code: string } | null>(null);
 
-  newMember: {
-    name: string;
-    email: string;
-    role: RoleType;
-    location: string;
-    timeZone: string;
-    activeWipLimit: number;
-    avatar: string;
-  } = {
-    name: '',
-    email: '',
-    role: 'Developer',
-    location: 'Offshore',
-    timeZone: 'Asia/Kolkata (IST)',
-    activeWipLimit: 3,
-    avatar: ''
-  };
+  readonly developerCount = computed(() => this.state.squadMembers().filter(member => member.role === 'Developer').length);
+  readonly qaCount = computed(() => this.state.squadMembers().filter(member => member.role === 'QaEngineer').length);
+  readonly leadershipCount = computed(() => this.state.squadMembers().filter(member => isLeadershipRole(member.role)).length);
 
-  roles: { value: RoleType; label: string; icon: IconName; desc: string }[] = [
-    { value: 'Developer', label: 'Developer', icon: 'wrench', desc: 'Code implementation, PRs & unit tests' },
-    { value: 'QaEngineer', label: 'QA Engineer', icon: 'shield-check', desc: 'Quality gates, test suites & staging verification' },
-    { value: 'ScrumMaster', label: 'Scrum Master', icon: 'zap', desc: 'Sprint facilitator & velocity coaching' },
-    { value: 'Cdl', label: 'CDL Lead', icon: 'award', desc: 'Career development leader & mentoring' },
-    { value: 'ClientStakeholder', label: 'Client / PO', icon: 'building', desc: 'Product ownership & business requirements' }
-  ];
+  readonly unassignedOrOtherMembers = computed(() => {
+    const current = this.state.currentTeam();
+    if (!current) return [];
+    return this.state.members().filter(member => member.teamId !== current.id);
+  });
 
   getAssignedCount(memberId: string): number {
-    return this.state.workItems().filter(item => item.assigneeId === memberId).length;
+    return this.state.workItems().filter(item => item.assigneeId === memberId && item.status !== 'Done').length;
   }
 
   getRoleBadgeColor(role: string): string {
     switch (role) {
-      case 'ScrumMaster': return 'var(--accent-warning)';
-      case 'Developer': return 'var(--accent-primary)';
-      case 'QaEngineer': return 'var(--accent-success)';
-      case 'Cdl': return 'var(--accent-purple)';
-      case 'ClientStakeholder': return 'var(--accent-secondary)';
+      case 'ScrumMaster': return 'var(--warning-text)';
+      case 'Developer': return 'var(--primary-text)';
+      case 'QaEngineer': return 'var(--success-text)';
+      case 'Cdl': return 'var(--purple-text)';
+      case 'ProductOwner':
+      case 'ClientStakeholder': return 'var(--secondary-text)';
+      case 'AgileCoach': return 'var(--pink-text)';
       default: return 'var(--text-secondary)';
     }
   }
 
-  onSaveMember(): void {
-    if (!this.newMember.name.trim()) return;
+  getSquadName(teamId?: string | null): string {
+    if (!teamId) return 'No squad';
+    const cleanId = teamId.toLowerCase().trim();
+    const squad = this.state.teams().find(team => team.id.toLowerCase().trim() === cleanId);
+    return squad ? squad.name : (this.state.currentTeam()?.name || 'No squad');
+  }
 
-    const initials = this.newMember.name
-      .split(' ')
-      .filter(Boolean)
-      .map(part => part[0])
-      .join('')
-      .toUpperCase();
+  getMemberSquadId(member: TeamMember): string {
+    if (!member.teamId) return '';
+    const cleanId = member.teamId.toLowerCase().trim();
+    const squad = this.state.teams().find(team => team.id.toLowerCase().trim() === cleanId);
+    return squad ? squad.id : '';
+  }
 
-    this.state.createTeamMember({
-      name: this.newMember.name.trim(),
-      email: this.newMember.email.trim() || `${this.newMember.name.toLowerCase().replace(/\s+/g, '.')}@scrumpulse.io`,
-      role: this.newMember.role,
-      location: this.newMember.location,
-      timeZone: this.newMember.timeZone,
-      activeWipLimit: this.newMember.activeWipLimit || 3,
-      avatar: initials.slice(0, 2)
+  isMemberInSquad(member: TeamMember, squadId: string): boolean {
+    if (!member.teamId || !squadId) return false;
+    return member.teamId.toLowerCase().trim() === squadId.toLowerCase().trim();
+  }
+
+  onLinkMember(memberId: string): void {
+    if (!this.state.canEditOrDelete() || !memberId) return;
+    const current = this.state.currentTeam();
+    if (!current) return;
+    this.state.assignMemberSquad(memberId, current.id).subscribe({
+      error: (failure: Error) => this.notification.showError('Squad Not Changed', failure.message)
     });
+  }
 
-    this.newMember = {
-      name: '',
-      email: '',
-      role: 'Developer',
+  onLinkAllUnassigned(): void {
+    if (!this.state.canEditOrDelete()) return;
+    const current = this.state.currentTeam();
+    if (!current) return;
+    const toLink = this.unassignedOrOtherMembers();
+    if (toLink.length === 0) return;
+
+    forkJoin(toLink.map(member => this.state.assignMemberSquad(member.id, current.id))).subscribe({
+      error: (failure: Error) => this.notification.showError('Squad Not Changed', failure.message)
+    });
+  }
+
+  onAssignSquadId(memberId: string, targetTeamId: string | null): void {
+    if (!this.state.canEditOrDelete()) return;
+    const teamId = targetTeamId && targetTeamId.trim() ? targetTeamId.trim() : null;
+    this.state.assignMemberSquad(memberId, teamId).subscribe({
+      error: (failure: Error) => this.notification.showError('Squad Not Changed', failure.message)
+    });
+  }
+
+  onSaveMember({ name, role }: NewMember): void {
+    const parts = name.split(/\s+/);
+    const member = {
+      name,
+      role,
+      email: `${parts.join('.').toLowerCase()}@scrumpulse.io`,
       location: 'Offshore',
       timeZone: 'Asia/Kolkata (IST)',
-      activeWipLimit: 3,
-      avatar: ''
+      activeWipLimit: DEFAULT_ACTIVE_WIP_LIMIT,
+      avatar: parts.map(part => part[0]).join('').toUpperCase().slice(0, MAX_AVATAR_INITIALS_LENGTH),
+      teamId: this.state.currentTeam()?.id
     };
 
-    this.showAddModal.set(false);
+    this.saves.closeWhenSaved(TeamMemberActions.createTeamMemberSuccess, () => this.state.createTeamMember(member), () => this.showAddModal.set(false));
+  }
+
+  onConfirmChangeJoinCode(): void {
+    const team = this.state.currentTeam();
+    this.showChangeJoinCode.set(false);
+    if (!team) return;
+
+    this.state.changeJoinCode(team.id).subscribe({
+      next: () => this.notification.showSuccess('Join Code Changed', 'The old code no longer works.', 'shield-check'),
+      error: error => {
+        console.error('[TeamRosterComponent] Failed to change the join code:', error);
+        this.notification.showError('Join Code Not Changed', 'The old code still works. Please try again.');
+      }
+    });
+  }
+
+  onIssueSignInCode(member: TeamMember): void {
+    this.memberSession.issueSignInCode(member.id).subscribe({
+      next: ({ code }) => this.issuedCode.set({ memberId: member.id, code }),
+      error: error => {
+        console.error('[TeamRosterComponent] Failed to create a sign-in code:', error);
+        this.notification.showError('Code Not Created', 'The sign-in code could not be created. Please try again.');
+      }
+    });
   }
 
   onDeleteMember(member: TeamMember): void {

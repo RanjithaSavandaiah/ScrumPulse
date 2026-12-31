@@ -1,117 +1,137 @@
-# ⚡ ScrumPulse - Distributed Agile & Engineering Velocity Intelligence Platform
+# ScrumPulse
 
-> **Engineered for High-Performing Distributed Teams, Offshore/Onshore Collaboration & Executive Flow Visibility.**
-> Built with **.NET 10 Web API (Clean Architecture)** + **Angular Standalone (Glassmorphism & Signals)** + **Microsoft Agent AI Framework**.
+Sprint tracking for Scrum teams. ScrumPulse records standups, work items, pull request reviews, blockers and leave, and turns them into cycle times, capacity figures and a sprint health score. It can read work item history from Azure DevOps, so the team doesn't have to enter it twice.
 
----
+**Live site:** <https://scrumpulse.onrender.com>. It runs on a free tier, so the first request can take a minute.
 
-## 🌟 Key Architecture & Capabilities
+**Built with:** .NET 11, EF Core, PostgreSQL or SQLite, Angular 22, NgRx, Microsoft Agent Framework, OpenTelemetry.
 
-### 1. ⏱️ Micro-Stage Work Item & PR Lifecycle Tracking
-- Tracks granular developer lifecycle: **Backlog &rarr; Picked Up &rarr; Dev Work &rarr; PR Created &rarr; Code Review &rarr; Merged to Master &rarr; QA Testing &rarr; Marked Done**.
-- Automatic calculation of:
-  - **Pickup Latency**: Time between sprint start / assignment and active pickup.
-  - **Dev Cycle Time**: Active code authoring until Pull Request opening.
-  - **PR Review Latency**: Time waiting for peer reviewer approval.
-  - **PR Merge Latency**: Time from approval to branch merge into `main`.
-  - **QA Testing Latency**: Stage verification duration on staging environments.
-  - **Total Lead Cycle Time**: Overall ticket throughput.
+## What it does
 
-### 2. 🛡️ Interactive Quality Gates (DoR & DoD)
-- **Definition of Ready (DoR)**: Acceptance criteria defined, cross-team dependencies resolved, wireframes/specifications attached.
-- **Definition of Done (DoD)**: Unit tests passing (85%+), peer review sign-off, merged to main branch, staging smoke test passed.
+- **Overview** with the sprint as a route on a map, when it arrives, what is stuck, and patterns that keep coming back
+- **Standups** with a two-minute speaker timer, and optional voice capture that you check before it is saved
+- **Work items** through seven stages, from backlog to done, with a timestamp at each stage
+- **Pull request and blocker tracking**, including time waiting and SLA breaches
+- **Leave and capacity**, with a recommended commitment for the sprint
+- **1:1 reviews**, visible only to the squad's leads and the person concerned
+- **Retrospectives, kudos, technical debt and tech talks**
+- **Developer report** for Scrum Masters, with the context to read it fairly and every item that was counted
+- **Sprint health score**, team grade, velocity trends, and export to Excel, PDF, CSV and JSON
+- **AI coach** for sprint risk and trends. Figures it makes up are not shown, and it never rates people. See [Responsible AI](wiki/Responsible-AI.md)
 
-### 3. 🤖 Microsoft Agent Framework AI Intelligence (3-Tier Engine)
-- **Individual Developer Coaching**: Synthesizes 360 feedback, PR throughput, and happiness metrics to provide personalized growth paths and burnout mitigation.
-- **Sprint & Project Risk Radar**: Analyzes WIP limits, say-do ratios, PR bottlenecks, and escaped defect metrics to predict sprint completion probabilities.
-- **Strategic Company & Distributed Insights**: Recommends async collaboration strategies, offshore timezone handoff rituals, and architectural investment areas.
-- **Interactive Agile Copilot Chat**: Real-time conversational AI coach supporting custom agile queries.
+The [wiki](wiki/Home.md) describes each feature, the API and the security model. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the code is organised.
 
-### 4. 🚨 Blocker & Question Resolution SLA Radar
-- Logs offshore/onshore blockers across 4 categories: *Client Clarification*, *Tech Lead Architecture*, *Environment Access*, *Third-Party API*.
-- Live countdown timers, waiting hour gauges, and visual **SLA Breach Warnings** for tickets waiting > 8 hours.
+## Try it
 
-### 5. 👥 Daily Standup Feed & 2-Minute Co-Located Timer
-- Asynchronous 3-question daily logging (Yesterday, Today, Blockers) with team energy index.
-- Live meeting round-robin speaking queue with a **2-Minute Speaking Timer**.
+The [demo](https://scrumpulse.onrender.com/demo) has three sample squads and a tour of 21 situations. You can change anything, only you see it, and it starts afresh when you open it again. It works without AI and without Azure DevOps. [More about the demo](wiki/Demo.md)
 
-### 6. 🏖️ Multi-Calendar Leave & Dynamic Capacity Planner
-- Multi-member vacation / PTO tracking.
-- Automatically calculates available productive focus hours per sprint and outputs **Recommended Story Point Commitments**.
+## Run it locally
 
-### 7. 📝 360° Monthly 1:1 Reviews & Happiness Barometer
-- Comprehensive 4-way performance input:
-  - 👩‍💼 Scrum Master Guidance
-  - 👨‍💼 Career Development Lead (CDL) Technical Coaching
-  - 👩‍💻 Client / Product Owner Satisfaction
-  - 🧑‍💻 Developer Self-Reflection
-- SM Rating (1-10) and Team Happiness Barometer (1-10) with AI-powered trend analysis.
+You need the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) and [Node.js 22](https://nodejs.org/).
 
-### 8. 🔄 Interactive Sprint Retrospective Board
-- 4-column retro system: *😊 Went Well*, *😟 Didn't Go Well*, *💡 Ideas & Experiments*, *🎯 Action Items*.
-- Live card upvoting and action item ownership tracking.
-
-### 9. 🌟 Team Appreciation & Kudos Wall
-- Peer recognition badges: 🚀 *Problem Solver*, 🤝 *Team Player*, 🎯 *Goal Crusher*, 🛡️ *Quality Guardian*, 💡 *Innovation Star*, 🏆 *Client Shoutout*.
-- Interactive emoji reactions (👏, 🚀, ❤️) and celebrate cards.
-
-### 10. 📚 Tech Debt Backlog & Offshore Knowledge Hub
-- Severity-tagged technical debt payoff backlog.
-- Weekly engineering knowledge sharing log.
-
-### 11. 📊 Executive Suite & 1-Click Client Summary
-- **Say-Do Predictability Gauge** (Committed vs Delivered Story Points).
-- Escaped QA Defect tracking (Target: 0 Defect leakage).
-- **1-Click Executive Summary Generator** for client emails with 1-Click Copy and JSON backup export.
-
----
-
-## 🚀 How to Run Locally
-
-### Prerequisites
-- [.NET 10 SDK Preview](https://dotnet.microsoft.com/download/dotnet/10.0) or .NET 8/9
-- [Node.js 20+](https://nodejs.org/)
-
-### 1. Run Backend (.NET 10 Web API)
-```bash
-cd src/ScrumPulse.Api
-dotnet run
+```powershell
+# API on http://localhost:8080, with a first squad and a Scrum Master PIN
+$env:SeedDemoData = "true"
+$env:SM_PIN = "1234"
+$env:DemoJoinCode = "<a code of your choice>"
+dotnet run --project src/ScrumPulse.Api
 ```
-The API will start at `http://localhost:5000` and automatically seed the SQLite database `ScrumPulse.db` with realistic multi-sprint data.
-Swagger documentation is available at `http://localhost:5000/swagger`.
 
-### 2. Run Frontend (Angular Standalone)
-```bash
+```powershell
+# UI on http://localhost:4200
 cd src/ScrumPulse.UI
-npm install
+npm ci
 npm start
 ```
-Navigate to `http://localhost:4200`.
 
----
+To look around, <http://localhost:4200/demo> is enough and needs none of the variables. For a squad that stays, open <http://localhost:4200/app>, choose **Join Squad with Code** in the squad menu, and enter the code you chose. It is used when the sample squad is created, so delete `ScrumPulse.db` to choose another one.
 
-## ☁️ Deploy 100% Free on Render.com
+The API creates a SQLite database on first run. Swagger is at `/swagger` in Development.
 
-ScrumPulse includes a multi-stage `Dockerfile` and `render.yaml` configuration:
+## Configuration
 
-1. Push this repository to GitHub or GitLab.
-2. Sign in to [Render.com](https://render.com) (100% Free account).
-3. Click **New +** &rarr; **Blueprint** & select your repository (or **New +** &rarr; **Web Service** with Environment = **Docker**).
-4. Render will automatically build the unified container and host both the .NET 10 API and Angular static SPA on the free tier with automated HTTPS.
+| Variable | Default | Purpose |
+|---|---|---|
+| `DatabaseProvider` | `Sqlite` | `Sqlite` or `PostgreSql` |
+| `ConnectionStrings__DefaultConnection` | `Data Source=ScrumPulse.db` | Connection string, or a `postgres://` URI |
+| `SESSION_SIGNING_KEY` | none | Signs session tokens and encrypts saved board tokens. Required outside Development, at least 32 characters |
+| `ClientIpHeader` | none | Header in which a trusted proxy sends the visitor's address, `CF-Connecting-IP` on Render. Without it, all visitors behind the proxy share one rate limit |
+| `MultipleInstances` | `false` | Set to `true` when more than one copy of the app runs. Turns off the response cache, which each copy would keep for itself |
+| `SM_PIN` | none | Scrum Master PIN. Without it, nobody can switch to that role |
+| `GROQ_API_KEY` | none | AI coach and voice standup. Optional |
+| `GEMINI_API_KEY` | none | AI coach when Groq is unavailable. Not used for voice standup. Optional |
+| `GROQ_MODEL`, `GEMINI_MODEL` | see `AgentConfiguration.cs` | Another model, for when a provider switches one off |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | Where to send traces, metrics and logs. Nothing is collected without it. The other [`OTEL_` variables](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) work too |
+| `SeedDemoData` | `false` | Adds a small squad that stays, for development. The demo doesn't need it |
+| `DemoJoinCode` | random | Join code of that squad. A random one is written to the log |
+| `PORT` | `8080` | Port the API listens on |
 
----
+Without an AI key, the coach shows a rule-based analysis and voice standup is hidden.
 
-## 🧱 Solution Architecture
+## Tests
 
+```powershell
+dotnet test ScrumPulse.slnx
+
+cd src/ScrumPulse.UI
+npm run test:ci
+npx playwright test
 ```
-C:ScrumPulse
-├── src
-│   ├── ScrumPulse.Domain          # Pure Domain Entities, Enums, Result Pattern
-│   ├── ScrumPulse.Application     # Interfaces, DTOs, Business Contracts
-│   ├── ScrumPulse.Infrastructure  # EF Core (SQLite / PostgreSQL), Microsoft Agent AI, DbInitializer
-│   ├── ScrumPulse.Api             # ASP.NET Core 10 REST Controllers, Swagger, SPA Hosting
-│   └── ScrumPulse.UI              # Angular 18/21 Standalone App (Signals, Glassmorphic CSS)
-├── Dockerfile                     # Multi-stage production container
-├── render.yaml                    # Render.com 1-click free deployment configuration
-└── ScrumPulse.sln                 # Visual Studio Solution file
+
+CI fails when line coverage drops below 99%. `npm run test:ci` prints the frontend figures. For the backend:
+
+```powershell
+dotnet test ScrumPulse.slnx --settings tests/ScrumPulse.Tests/coverage.runsettings --collect "XPlat Code Coverage"
 ```
+
+The answers of the real models are only checked when you ask for it, because that uses the free requests:
+
+```powershell
+$env:EVALUATE_LIVE_MODELS = "true"
+$env:GROQ_API_KEY = "<your key>"
+dotnet test ScrumPulse.slnx --filter Category=LiveModel
+```
+
+Playwright needs the UI built and copied to `src/ScrumPulse.Api/wwwroot`, which `npm run build` does.
+
+CI also fails when a button, field or form of the app isn't used by any end-to-end test. To see which ones are missing:
+
+```powershell
+cd src/ScrumPulse.UI
+npm run build:e2e
+$env:E2E_RECORDING = "handlers.txt"
+npx playwright test
+node scripts/e2e-coverage.mjs check dist/scrum-pulse.ui/browser handlers.txt
+```
+
+## Deployment
+
+CI runs the backend, frontend and end-to-end tests on every pull request. A push to `main` that passes them triggers a deploy to Render, using the settings in [render.yaml](render.yaml).
+
+Every week, a workflow looks for new major versions of .NET and Angular, and for AI models that a provider has switched off, and checks the answers of the models. For the models it needs `GROQ_API_KEY` and `GEMINI_API_KEY` as secrets of the repository.
+
+To run the container yourself:
+
+```powershell
+docker build -t scrumpulse .
+docker run -p 8080:8080 -e SESSION_SIGNING_KEY="<at least 32 random characters>" scrumpulse
+```
+
+## Public pages and ads
+
+The articles, calculators and glossary are finished pages, so readers and search engines get them without waiting for the app. The app itself never loads ads or any other outside script.
+
+- **Domain, AdSense publisher ID and ad unit** are in [site.config.json](src/ScrumPulse.UI/src/site.config.json). The build uses them for `ads.txt`, `robots.txt`, `sitemap.xml` and page addresses.
+- **To add an article**, create a file in [posts](src/ScrumPulse.UI/src/app/marketing/blog/posts) and add it to [blog-posts.data.ts](src/ScrumPulse.UI/src/app/marketing/blog/blog-posts.data.ts).
+
+## Known limitations
+
+- Public holidays aren't modelled, so they overstate capacity.
+- Request budgets, cached insights and open demos are held in memory and reset when the app restarts.
+- Personal sign-in uses a code issued by the Scrum Master. There is no company single sign-on yet.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities as described in [SECURITY.md](.github/SECURITY.md), not in a public issue.
+
+Maintained by [Ranjitha Savandaiah](https://github.com/RanjithaSavandaiah) ([LinkedIn](https://www.linkedin.com/in/ranjitha-savandaiah)).

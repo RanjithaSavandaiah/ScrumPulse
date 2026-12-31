@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { AppComponent } from './app.component';
-import { ScrumStateService } from './core/services/scrum-state.service';
 
 describe('AppComponent', () => {
   let component: AppComponent;
@@ -9,24 +8,37 @@ describe('AppComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [AppComponent, HttpClientTestingModule],
-      providers: [ScrumStateService]
+      imports: [AppComponent],
+      providers: [provideRouter([])]
     }).compileComponents();
 
     fixture = TestBed.createComponent(AppComponent);
     component = fixture.componentInstance;
+    fixture.detectChanges();
   });
 
-  it('should create the app and initialize default activeTab', () => {
+  it('should create the root AppComponent', () => {
     expect(component).toBeTruthy();
-    expect(component.activeTab()).toBe('lifecycle');
   });
 
-  it('should allow switching tabs', () => {
-    component.activeTab.set('blockers');
-    expect(component.activeTab()).toBe('blockers');
+  it('applies the chosen theme on pages without a theme button', () => {
+    localStorage.setItem('scrumpulse.theme', 'light');
+    document.documentElement.dataset['theme'] = 'dark';
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.createComponent(AppComponent);
 
-    component.activeTab.set('ai-coach');
-    expect(component.activeTab()).toBe('ai-coach');
+    expect(document.documentElement.dataset['theme']).toBe('light');
+    localStorage.removeItem('scrumpulse.theme');
+  });
+
+  it('should contain a router outlet for SPA view rendering', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('router-outlet')).toBeTruthy();
+  });
+
+  it('should contain app-confirmation-popup for global action confirmations', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('app-confirmation-popup')).toBeTruthy();
   });
 });

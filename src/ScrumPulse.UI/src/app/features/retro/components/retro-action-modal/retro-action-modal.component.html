@@ -1,0 +1,66 @@
+<div class="modal-backdrop animate-fade-in" (click)="close.emit()">
+  <div class="glass-panel modal-content animate-slide-up" (click)="$event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title">
+          <app-icon name="check-square" [size]="22" color="var(--purple-text)" />
+          {{ action() ? 'Edit action item' : 'New action item' }}
+        </h3>
+        <p class="modal-subtitle">What we agreed to change</p>
+      </div>
+      <button (click)="close.emit()" class="close-btn" title="Close">&times;</button>
+    </div>
+
+    <div class="modal-body">
+      @if (validationError()) {
+        <div class="validation-alert-banner animate-fade-in">
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
+          <span>{{ validationError() }}</span>
+        </div>
+      }
+
+      <div class="form-group">
+        <label for="retroActionTitleInput" class="input-label">What</label>
+        <input
+          id="retroActionTitleInput"
+          [formField]="fields.title"
+          placeholder="e.g. Run the regression tests in CI"
+          class="interactive-input"
+          autofocus
+        />
+      </div>
+
+      <div class="split-controls">
+        <div class="control-col">
+          <label for="retroActionAssigneeSelect" class="input-label">Who</label>
+          <select id="retroActionAssigneeSelect" [formField]="fields.assigneeId" class="interactive-input">
+            <option value="">Unassigned (Squad)</option>
+            @for (member of members(); track member.id) {
+              <option [value]="member.id">{{ member.name }} ({{ member.role }})</option>
+            }
+          </select>
+        </div>
+        <div class="control-col">
+          <label for="retroActionDueDateInput" class="input-label">Until</label>
+          <input id="retroActionDueDateInput" type="date" [formField]="fields.dueDate" class="interactive-input date-input" />
+        </div>
+      </div>
+
+      @if (action()) {
+        <div class="form-group">
+          <label class="active-checkbox-label">
+            <input id="retroActionCompletedCheckbox" type="checkbox" [formField]="fields.isCompleted" />
+            <span>Done</span>
+          </label>
+        </div>
+      }
+    </div>
+
+    <div class="modal-footer">
+      <button (click)="close.emit()" class="btn-secondary">Cancel</button>
+      <button (click)="onSubmit()" [disabled]="isSubmitting()" class="btn-primary btn-save">
+        <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" /> {{ isSubmitting() ? 'Saving...' : action() ? 'Save Changes' : 'Add action item' }}
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,103 +1,102 @@
 <div class="modal-backdrop animate-fade-in" (click)="close.emit()">
   <div class="modal-box glass-panel glow-border animate-slide-up" (click)="$event.stopPropagation()">
-    <!-- Header -->
     <div class="modal-header">
       <div class="header-title-wrap">
-        <app-icon name="mic" [size]="22" color="var(--accent-secondary)"></app-icon>
+        <app-icon name="mic" [size]="22" color="var(--secondary-text)" />
         <div>
-          <h3 class="modal-title">{{ techTalk ? 'Edit Tech Sharing Session' : 'Schedule / Log Tech Talk' }}</h3>
-          <p class="modal-subtitle">Record offshore knowledge sharing, architecture demos, and learnings</p>
+          <h3 class="modal-title">{{ techTalk() ? 'Edit tech talk' : 'New tech talk' }}</h3>
+          <p class="modal-subtitle">What was shown, and what we learned</p>
         </div>
       </div>
       <button (click)="close.emit()" class="close-btn" title="Close">&times;</button>
     </div>
 
-    <!-- Body -->
-    <form (ngSubmit)="onSubmit()" class="modal-body form-grid">
-      <!-- Topic -->
+    <form [formRoot]="fields" (submit)="onSubmit()" class="modal-body form-grid">
+      @if (validationError()) {
+        <div class="validation-alert-banner animate-fade-in" style="grid-column: 1 / -1;">
+          <app-icon name="alert-circle" [size]="16" color="var(--danger-text)" />
+          <span>{{ validationError() }}</span>
+        </div>
+      }
+
       <div class="form-group full-width">
-        <label class="form-label">Session Topic & Theme <span class="required-star">*</span></label>
+        <label for="techTalkTopicInput" class="form-label">Topic <span class="required-star">*</span></label>
         <input
+          id="techTalkTopicInput"
           type="text"
-          [(ngModel)]="topic"
-          name="topic"
-          required
-          placeholder="e.g. CQRS & Event Sourcing Architecture in .NET 9"
+          [formField]="fields.topic"
+          placeholder="e.g. What is new in .NET 11"
           class="interactive-input"
         />
       </div>
 
-      <!-- Presenter & Date -->
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Presenter / Speaker <span class="required-star">*</span></label>
-          <select [(ngModel)]="presenterId" name="presenterId" required class="interactive-input">
-            @for (m of state.members(); track m.id) {
-              <option [value]="m.id">{{ m.name | cleanName }} ({{ m.role | roleLabel }})</option>
+          <label for="techTalkPresenterSelect" class="form-label">Presenter <span class="required-star">*</span></label>
+          <select id="techTalkPresenterSelect" [formField]="fields.presenterId" class="interactive-input">
+            @for (member of state.squadMembers(); track member.id) {
+              <option [value]="member.id">{{ member.name | cleanName }} ({{ member.role | roleLabel }})</option>
             }
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Session Date</label>
+          <label for="techTalkDateInput" class="form-label">Date</label>
           <input
+            id="techTalkDateInput"
             type="date"
-            [(ngModel)]="talkDate"
-            name="talkDate"
-            required
+            [formField]="fields.talkDate"
             class="interactive-input"
           />
         </div>
       </div>
 
-      <!-- Duration & Slides/Recording URL -->
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label">Duration</label>
-          <select [(ngModel)]="durationMinutes" name="durationMinutes" class="interactive-input">
-            @for (d of durations; track d.value) {
-              <option [value]="d.value">{{ d.label }}</option>
+          <label for="techTalkDurationSelect" class="form-label">Duration</label>
+          <select id="techTalkDurationSelect" [formField]="fields.durationMinutes" class="interactive-input">
+            @for (duration of durations; track duration.value) {
+              <option [value]="duration.value">{{ duration.label }}</option>
             }
           </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label">Slides / Recording URL (Optional)</label>
+          <label for="techTalkSlidesUrlInput" class="form-label">Slides or recording (optional)</label>
           <input
+            id="techTalkSlidesUrlInput"
             type="url"
-            [(ngModel)]="slidesUrl"
-            name="slidesUrl"
+            [formField]="fields.slidesUrl"
             placeholder="https://slides.com/..."
             class="interactive-input"
           />
         </div>
       </div>
 
-      <!-- Key Takeaways -->
       <div class="form-group full-width">
-        <label class="form-label">Key Takeaways & Team Action Items</label>
+        <label for="techTalkTakeawaysTextarea" class="form-label">What we learned</label>
         <textarea
-          [(ngModel)]="keyTakeaways"
-          name="keyTakeaways"
+          id="techTalkTakeawaysTextarea"
+          [formField]="fields.keyTakeaways"
           rows="4"
-          placeholder="Summary of learnings, architectural patterns introduced, repo demo links..."
+          placeholder="The main points"
           class="interactive-textarea"
         ></textarea>
       </div>
 
-      <!-- Footer Buttons -->
       <div class="modal-footer footer-split">
         <div class="footer-left">
-          @if (techTalk) {
+          @if (techTalk()) {
             <button type="button" (click)="onDelete()" class="btn-danger">
-              <app-icon name="trash" [size]="16"></app-icon> Delete Session
+              <app-icon name="trash" [size]="16" /> Delete Session
             </button>
           }
         </div>
         <div class="footer-right">
-          <button type="button" (click)="close.emit()" class="btn-secondary">Cancel</button>
-          <button type="submit" [disabled]="!topic.trim() || !presenterId" class="btn-primary">
-            <app-icon name="check" [size]="16"></app-icon> {{ techTalk ? 'Save Changes' : 'Log Tech Talk' }}
+          <button type="button" (click)="close.emit()" [disabled]="isSubmitting()" class="btn-secondary">Cancel</button>
+          <button type="submit" [disabled]="isSubmitting()" class="btn-primary">
+            <app-icon [name]="isSubmitting() ? 'loader' : 'check'" [size]="16" />
+            {{ isSubmitting() ? 'Saving...' : (techTalk() ? 'Save Changes' : 'Log Tech Talk') }}
           </button>
         </div>
       </div>

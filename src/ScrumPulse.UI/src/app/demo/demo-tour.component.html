@@ -1,0 +1,51 @@
+<div class="demo-banner" role="status">
+  <span class="demo-badge">Demo</span>
+  <p class="demo-text">
+    Made-up squads. Change anything you like: only you see it, and it is gone when you close this tab. PIN {{ demoMode.session()?.pin }}.
+  </p>
+  <div class="demo-actions">
+    <button type="button" class="demo-button primary" (click)="isListOpen.set(true)">What to look at</button>
+    <button type="button" class="demo-button" (click)="startOver()">Start over</button>
+    <button type="button" class="demo-button demo-exit" (click)="exit()">Exit demo</button>
+  </div>
+</div>
+
+@if (current(); as scenario) {
+  <section class="demo-step" aria-label="Tour of the demo" data-testid="demo-step">
+    <div class="demo-step-text">
+      <h2>{{ step()! + 1 }} of {{ scenarios.length }}: {{ scenario.title }}</h2>
+      <p><strong>Look at</strong> {{ scenario.look }}</p>
+      <p><strong>How it is handled</strong> {{ scenario.handling }}</p>
+    </div>
+    <div class="demo-actions">
+      <button type="button" class="demo-button" [disabled]="step() === 0" (click)="show(step()! - 1)">Back</button>
+      <button type="button" class="demo-button primary" [disabled]="step() === scenarios.length - 1" (click)="show(step()! + 1)">Next</button>
+      <button type="button" class="demo-button" (click)="step.set(null)">End tour</button>
+    </div>
+  </section>
+}
+
+@if (isListOpen()) {
+  <div class="modal-backdrop" (click)="isListOpen.set(false)">
+    <div class="modal-box demo-list" role="dialog" aria-modal="true" aria-labelledby="demo-list-title" (click)="$event.stopPropagation()">
+      <header>
+        <h2 id="demo-list-title">What to look at</h2>
+        <button type="button" class="demo-button" (click)="isListOpen.set(false)">Close</button>
+      </header>
+      <p>
+        Checkout has every kind of problem, in Search all goes well, and Mobile has just started. Begin with the first one and select Next, or choose any.
+      </p>
+      <ol>
+        @for (scenario of scenarios; track scenario.title; let position = $index) {
+          <li>
+            <button type="button" class="demo-choice" (click)="show(position)">
+              <strong>{{ scenario.title }}</strong>
+              <span>{{ scenario.squad }}</span>
+              <small>{{ scenario.look }}</small>
+            </button>
+          </li>
+        }
+      </ol>
+    </div>
+  </div>
+}
