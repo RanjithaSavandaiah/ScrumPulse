@@ -75,6 +75,49 @@ public sealed class DemoSandboxesTests
     }
 
     [Fact]
+    public async Task ADemo_IsReadyBeforeSomebodyAsks()
+    {
+        using var sandboxes = new DemoSandboxes(new Clock(Thursday));
+
+        for (var visitor = 0; visitor < 2; visitor++)
+        {
+            await sandboxes.PrepareAsync();
+            Assert.True(sandboxes.CreateAsync().IsCompletedSuccessfully);
+        }
+    }
+
+    [Fact]
+    public async Task VisitorsAtTheSameTime_GetADemoEach()
+    {
+        using var sandboxes = new DemoSandboxes(new Clock(Thursday));
+        using var gone = new CancellationTokenSource();
+        var left = sandboxes.CreateAsync(gone.Token);
+        await gone.CancelAsync();
+
+        var opened = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => sandboxes.CreateAsync()));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => left);
+        Assert.Equal(4, opened.Select(sandbox => sandbox.Id).Distinct().Count());
+        Assert.All(opened, sandbox => Assert.Same(sandbox, sandboxes.Find(sandbox.Id)));
+    }
+
+    [Fact]
+    public async Task ADemoPreparedYesterday_IsBuiltAgain()
+    {
+        var clock = new Clock(Thursday);
+        using var sandboxes = new DemoSandboxes(clock);
+        await sandboxes.PrepareAsync();
+
+        clock.Now = Thursday.AddDays(1);
+        var options = new DbContextOptionsBuilder<AppDbContext>();
+        (await sandboxes.CreateAsync()).Configure(options);
+        await using var dbContext = new AppDbContext(options.Options);
+
+        var sprint = await dbContext.Sprints.SingleAsync(candidate => candidate.Name == "Sprint 24");
+        Assert.Equal(7, WorkingHoursCalculator.CountWorkingDays(sprint.StartDate, clock.Now.UtcDateTime));
+    }
+
+    [Fact]
     public async Task ADemo_CannotFillTheMemoryOfTheServer()
     {
         using var sandboxes = new DemoSandboxes(new Clock(Thursday));

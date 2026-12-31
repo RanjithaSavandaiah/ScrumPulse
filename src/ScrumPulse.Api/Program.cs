@@ -5,6 +5,7 @@ using ScrumPulse.Api.Middleware;
 using ScrumPulse.Api.Security;
 using ScrumPulse.Api.Startup;
 using ScrumPulse.Infrastructure;
+using ScrumPulse.Infrastructure.Demo;
 using ScrumPulse.Infrastructure.Persistence;
 
 // Render has a low limit for file watchers.
@@ -128,6 +129,8 @@ app.MapHealthChecks("/health").AllowAnonymous();
 app.MapControllers();
 
 app.MapPagesWithoutAFile(fileProvider);
+
+app.Lifetime.ApplicationStarted.Register(() => app.Services.GetRequiredService<DemoSandboxes>().PrepareAsync());
 
 var port = app.Configuration["PORT"] ?? "8080";
 await app.RunAsync($"http://0.0.0.0:{port}");

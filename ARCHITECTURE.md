@@ -98,7 +98,7 @@ The review is code and not another model. It rejects an answer that isn't valid,
 
 `/demo` gives each visitor a private copy of the sample squads. `DemoMiddleware` reads the id from the header `X-Demo` and puts the sandbox into `DemoContext`. From there on the request is handled like any other, so the demo shows the real rules. What differs is chosen in one place, where services are registered: `AppDbContext` gets the database in memory, and the model, the transcription and the board get a stand-in.
 
-`DemoSandboxes` keeps at most 30, and removes one after three hours without use. They live in one instance. With several, a request that reaches another one gets `410 Gone`, and the app starts a new demo. What the visitor sees is described in the [wiki](wiki/Demo.md).
+Building a copy takes the small server seconds, so `DemoSandboxes` always has the next one ready, from the start of the application on. It keeps at most 30, and removes one after three hours without use. They live in one instance. With several, a request that reaches another one gets `410 Gone`, and the app starts a new demo. What the visitor sees is described in the [wiki](wiki/Demo.md).
 
 ## Observability
 
