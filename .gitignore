@@ -53,6 +53,8 @@ $RECYCLE.BIN/
 *.db-journal
 *.sqlite
 *.sqlite3
+# Not a database. Windows ignores capitals, so the rule for *.sqlite matches this project.
+!src/ScrumPulse.Migrations.Sqlite/
 *.dmp
 *.dump
 *.crash

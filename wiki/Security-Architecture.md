@@ -60,7 +60,7 @@ Limits are higher in Development.
 | Harmful links | Only web addresses are accepted |
 | Formulas in exports | Text that Excel would run as a formula is escaped |
 | Large requests | 1 MB, more only where a file is expected |
-| Known holes in packages | CI fails, and Dependabot proposes the update. CodeQL looks for mistakes in our own code |
+| Known holes in packages | CI fails, and Dependabot proposes the update. CodeQL, which is turned on in the settings of the repository, looks for mistakes in our own code |
 
 Public pages with ads have a looser policy, because the ads come from many addresses. Their scripts still need a random value that changes with every visit. The application itself never shows ads.
 

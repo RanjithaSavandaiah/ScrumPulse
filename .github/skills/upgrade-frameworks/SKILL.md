@@ -39,6 +39,10 @@ An upgrade is finished when the code uses it:
 
 Leave out features that are experimental or that don't help here.
 
+## Pull requests of Dependabot
+
+Merge one only when its checks are green. When they fail, find out whether the update or `main` is the reason.
+
 ## If a package holds it back
 
 Look for an update of the package that brings the old one in before using an override. If there is none, write down in the pull request what is waiting for what.
