@@ -5,6 +5,7 @@ const PAGE_URL = '/app/board-connection';
 
 test.describe('Board connection configuration', () => {
   test.beforeEach(async ({ page }) => {
+    await page.request.post('/api/auth/join', { data: { joinCode: DEMO_JOIN_CODE, displayName: 'Member' } });
     await page.goto(PAGE_URL);
   });
 
@@ -19,9 +20,6 @@ test.describe('Board connection configuration', () => {
   });
 
   test('a plain member is told that the Scrum Master role is needed', async ({ page }) => {
-    await page.request.post('/api/auth/join', { data: { joinCode: DEMO_JOIN_CODE, displayName: 'Member' } });
-    await page.reload();
-
     await expect(page.locator('[data-testid="error-banner"]')).toContainText('Scrum Master role required');
   });
 
@@ -145,6 +143,10 @@ test.describe('Board connection API boundary', () => {
 });
 
 test.describe('Board connection discovery and navigation', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.request.post('/api/auth/join', { data: { joinCode: DEMO_JOIN_CODE, displayName: 'Member' } });
+  });
+
   test('navbar links to board connection', async ({ page }) => {
     await page.goto('/app');
     const navBtn = page.locator('[data-testid="nav-azure-btn"]');
