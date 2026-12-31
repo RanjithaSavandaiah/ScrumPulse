@@ -1,5 +1,6 @@
 import { Sprint, WorkItem } from '../../core/models/scrum.models';
 import { DAY_IN_MS } from '../../core/utils/date-utils';
+import { DaysOff } from '../../core/utils/holiday-calendar';
 
 export const PULSE_HEIGHT = 130;
 const BASELINE = 104;
@@ -32,13 +33,14 @@ export interface SprintPulse {
   daysLeft: number;
   /** Null in the first days, or when nothing was planned. */
   forecast: Forecast | null;
+  daysOff: DaysOff;
 }
 
 /** How much moved on each working day of the sprint, and where that leads. */
-export function pulseOf(sprint: Sprint, allItems: WorkItem[], now = new Date()): SprintPulse {
+export function pulseOf(sprint: Sprint, allItems: WorkItem[], now = new Date(), daysOff: DaysOff = new Set()): SprintPulse {
   const items = allItems.filter(item => item.sprintId === sprint.id);
   const today = now.toISOString().slice(0, 10);
-  const dates = workingDays(sprint.startDate, sprint.endDate);
+  const dates = workingDays(sprint.startDate, sprint.endDate, daysOff);
 
   const movedOn = items.flatMap(item => [item.pickedUpAtUtc, item.prCreatedAtUtc, item.prApprovedAtUtc, item.prMergedAtUtc, item.qaStartedAtUtc, item.completedAtUtc])
     .filter(date => date !== undefined && date !== null)
@@ -65,7 +67,8 @@ export function pulseOf(sprint: Sprint, allItems: WorkItem[], now = new Date()):
     planned,
     silentDays: past.filter(day => day.moves === 0 && !day.isToday).length,
     daysLeft: days.length - past.length,
-    forecast: planned > 0 && past.length >= MIN_DAYS_FOR_A_FORECAST ? forecastOf(delivered, planned, past.length, days.length) : null
+    forecast: planned > 0 && past.length >= MIN_DAYS_FOR_A_FORECAST ? forecastOf(delivered, planned, past.length, days.length) : null,
+    daysOff
   };
 }
 
@@ -88,7 +91,7 @@ export interface Trip {
 const FARTHEST = 130;
 
 /** When the squad arrives at half its pace, at the pace so far, and if every day were like its best one. */
-export function tripsOf({ days, planned, delivered, daysLeft }: SprintPulse): Trip[] {
+export function tripsOf({ days, planned, delivered, daysLeft, daysOff }: SprintPulse): Trip[] {
   const past = days.filter(day => !day.isFuture);
   const pace = delivered / past.length;
   const paces: [Travel, number][] = [['walk', pace / 2], ['car', pace], ['flight', Math.max(pace, ...past.map(({ points }) => points))]];
@@ -97,35 +100,36 @@ export function tripsOf({ days, planned, delivered, daysLeft }: SprintPulse): Tr
     const needed = delivered >= planned ? 0 : Math.ceil((planned - delivered) / points);
     return {
       by,
-      date: needed <= FARTHEST ? addWorkingDays(past[past.length - 1].date, needed) : null,
+      date: needed <= FARTHEST ? addWorkingDays(past[past.length - 1].date, needed, daysOff) : null,
       daysLate: needed - daysLeft,
       pointsInTime: Math.min(planned, Math.round(delivered + points * daysLeft))
     };
   });
 }
 
-function addWorkingDays(date: string, count: number): string {
+function addWorkingDays(date: string, count: number, daysOff: DaysOff): string {
   const day = new Date(date);
   for (let left = count; left > 0;) {
     day.setUTCDate(day.getUTCDate() + 1);
-    if (day.getUTCDay() % 6 !== 0) left--;
+    if (day.getUTCDay() % 6 !== 0 && !daysOff.has(day.toISOString().slice(0, 10))) left--;
   }
   return day.toISOString().slice(0, 10);
 }
 
-function workingDays(start: string, end: string): string[] {
+function workingDays(start: string, end: string, daysOff: DaysOff): string[] {
   const days: string[] = [];
   const last = Date.parse(end.slice(0, 10));
 
   for (let day = Date.parse(start.slice(0, 10)); day <= last; day += DAY_IN_MS) {
     const date = new Date(day);
-    if (date.getUTCDay() % 6 !== 0) days.push(date.toISOString().slice(0, 10));
+    const text = date.toISOString().slice(0, 10);
+    if (date.getUTCDay() % 6 !== 0 && !daysOff.has(text)) days.push(text);
   }
 
   return days;
 }
 
-/** Work at the weekend belongs to the Friday before. */
+/** Work at the weekend or on a holiday belongs to the working day before. */
 function workingDayOf(days: string[], date: string): string | undefined {
   const moved = date.slice(0, 10);
   const last = days[days.length - 1];

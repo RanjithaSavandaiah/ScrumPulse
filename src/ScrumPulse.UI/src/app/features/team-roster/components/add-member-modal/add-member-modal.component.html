@@ -4,9 +4,9 @@
       <div>
         <h3 class="modal-title">
           <app-icon name="user-check" [size]="22" color="var(--primary-text)" />
-          Add team member
+          {{ person() ? 'Edit team member' : 'Add team member' }}
         </h3>
-        <p class="modal-subtitle">They join the current squad</p>
+        <p class="modal-subtitle">{{ person() ? 'Changes are visible to the whole squad' : 'They join the current squad' }}</p>
       </div>
       <button (click)="close.emit()" class="close-btn">&times;</button>
     </div>
@@ -46,6 +46,22 @@
           class="interactive-input"
           autofocus
         />
+      </div>
+
+      <div class="form-group">
+        <label for="memberLocation" class="input-label">Location</label>
+        <input id="memberLocation" [formField]="fields.location" list="knownLocations" class="interactive-input" aria-describedby="memberLocationHint" />
+        <datalist id="knownLocations">
+          @for (location of locations(); track location) {
+            <option [value]="location"></option>
+          }
+        </datalist>
+        <p id="memberLocationHint" class="field-hint">Public holidays are entered for a location.</p>
+      </div>
+
+      <div class="form-group">
+        <label for="memberEmail" class="input-label">Work email (optional)</label>
+        <input id="memberEmail" type="email" [formField]="fields.email" class="interactive-input" autocomplete="off" />
       </div>
     </div>
 

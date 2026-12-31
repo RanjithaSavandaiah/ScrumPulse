@@ -32,6 +32,7 @@ export interface SquadData {
   blockers?: Rows;
   standups?: Rows;
   leaves?: Rows;
+  holidays?: Rows;
   reviews?: Rows;
   cards?: Rows;
   actions?: Rows;
@@ -71,6 +72,7 @@ export class SquadHarness {
     if (data.blockers) this.store.dispatch(BlockerActions.loadBlockersSuccess({ blockers: rows(data.blockers) }));
     if (data.standups) this.store.dispatch(StandupActions.loadStandupsSuccess({ standups: rows(data.standups) }));
     if (data.leaves) this.store.dispatch(LeaveActions.loadLeavesSuccess({ leaves: rows(data.leaves) }));
+    if (data.holidays) this.store.dispatch(LeaveActions.loadHolidaysSuccess({ holidays: rows(data.holidays) }));
     if (data.reviews) this.store.dispatch(ReviewActions.loadFeedbacksSuccess({ feedbacks: rows(data.reviews) }));
     if (data.cards || data.actions) this.store.dispatch(RetroActions.loadRetrosSuccess({ cards: rows(data.cards ?? []), actions: rows(data.actions ?? []) }));
     if (data.kudos) this.store.dispatch(KudosActions.loadKudosSuccess({ kudos: rows(data.kudos) }));

@@ -63,6 +63,7 @@ public class ExportService(IAppDbContext dbContext) : IExportService
             : [];
         var kudos = await dbContext.KudosCards.AsNoTracking().ToListAsync(cancellationToken);
         var leaves = await dbContext.TeamLeaves.AsNoTracking().ToListAsync(cancellationToken);
+        var holidays = await dbContext.PublicHolidays.AsNoTracking().ToListAsync(cancellationToken);
         var standups = await dbContext.DailyStandups.AsNoTracking().ToListAsync(cancellationToken);
 
         var bundle = new
@@ -75,6 +76,7 @@ public class ExportService(IAppDbContext dbContext) : IExportService
             MonthlyFeedbacks = feedbacks,
             Kudos = kudos,
             Leaves = leaves,
+            PublicHolidays = holidays,
             DailyStandups = standups
         };
 

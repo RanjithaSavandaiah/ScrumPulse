@@ -68,6 +68,7 @@ describe('Saving and loading through the store', () => {
     { name: 'check quality gates', run: () => service.updateQualityGates('w1', {} as never), method: 'POST', url: '/api/workitems/w1/quality-gates', reply: { id: 'w1', title: 'changed' }, list: () => service.workItems(), expected: ['w1', 'w2'], field: 'title' },
     { name: 'delete work item', run: () => service.deleteWorkItem('w1'), method: 'DELETE', url: '/api/workitems/w1', reply: null, list: () => service.workItems(), expected: ['w2'] },
     { name: 'add member', run: () => service.createTeamMember({}), method: 'POST', url: '/api/teammembers', reply: { id: 'new' }, list: () => service.members(), expected: ['m1', 'new'] },
+    { name: 'update member', run: () => service.updateTeamMember({ id: 'm1' } as never), method: 'PUT', url: '/api/teammembers/m1', reply: { id: 'm1', location: 'changed' }, list: () => service.members(), expected: ['m1'], field: 'location' },
     { name: 'remove member', run: () => service.deleteTeamMember('m1'), method: 'DELETE', url: '/api/teammembers/m1', reply: null, list: () => service.members(), expected: [] },
     { name: 'raise blocker', run: () => service.createBlocker({} as never), method: 'POST', url: '/api/blockers', reply: { id: 'new' }, list: () => service.blockers(), expected: ['new', 'b1', 'b2'] },
     { name: 'update blocker', run: () => service.updateBlocker('b1', {} as never), method: 'PUT', url: '/api/blockers/b1', reply: { id: 'b1', title: 'changed' }, list: () => service.blockers(), expected: ['b1', 'b2'], field: 'title' },
@@ -79,6 +80,9 @@ describe('Saving and loading through the store', () => {
     { name: 'book leave', run: () => service.submitLeave({} as never), method: 'POST', url: '/api/leaves', reply: { id: 'new' }, list: () => service.leaves(), expected: ['new', 'l1', 'l2'] },
     { name: 'update leave', run: () => service.updateLeave('l1', {} as never), method: 'PUT', url: '/api/leaves/l1', reply: { id: 'l1', reason: 'changed' }, list: () => service.leaves(), expected: ['l1', 'l2'], field: 'reason' },
     { name: 'delete leave', run: () => service.deleteLeave('l1'), method: 'DELETE', url: '/api/leaves/l1', reply: null, list: () => service.leaves(), expected: ['l2'] },
+    { name: 'add a holiday', run: () => service.addHolidays({} as never), method: 'POST', url: '/api/holidays', reply: [{ id: 'new', date: '2027-03-01', location: '' }], list: () => service.holidays(), expected: ['h1', 'new', 'h2'] },
+    { name: 'rename a holiday', run: () => service.addHolidays({} as never), method: 'POST', url: '/api/holidays', reply: [{ id: 'h1', date: '2027-01-26', location: 'Pune', name: 'changed' }], list: () => service.holidays(), expected: ['h1', 'h2'], field: 'name' },
+    { name: 'delete holiday', run: () => service.deleteHoliday('h1'), method: 'DELETE', url: '/api/holidays/h1', reply: null, list: () => service.holidays(), expected: ['h2'] },
     { name: 'add review', run: () => service.submitFeedback({} as never), method: 'POST', url: '/api/feedback', reply: { id: 'new' }, list: () => service.monthlyFeedbacks(), expected: ['new'] },
     { name: 'add retro card', run: () => service.createRetroCard({} as never), method: 'POST', url: '/api/retrospectives/cards', reply: { id: 'new' }, list: () => service.retroCards(), expected: ['new', 'c1', 'c2'] },
     { name: 'update retro card', run: () => service.updateRetroCard('c1', {} as never), method: 'PUT', url: '/api/retrospectives/cards/c1', reply: { id: 'c1', content: 'changed' }, list: () => service.retroCards(), expected: ['c1', 'c2'], field: 'content' },
@@ -109,6 +113,8 @@ describe('Saving and loading through the store', () => {
       const request = http.expectOne({ method: change.method, url: change.url });
       expect(confirmed).not.toHaveBeenCalled();
       request.flush(change.reply);
+      // Some changes also count the leave again.
+      http.match({ method: 'GET', url: '/api/leaves' });
       expect(confirmed).toHaveBeenCalledTimes(change.silent ? 0 : 1);
 
       expect(ids(change.list())).toEqual(change.expected);
@@ -132,6 +138,16 @@ describe('Saving and loading through the store', () => {
       expect(refused).toHaveBeenCalledOnceWith(jasmine.any(String), 'Not allowed today', 'alert-triangle');
     });
   }
+
+  it('counts leave again when holidays or the location of a person change', () => {
+    const loads = () => http.match('/api/leaves').length;
+    service.deleteHoliday('h1');
+    http.expectOne('/api/holidays/h1').flush(null);
+    expect(loads()).toBe(1);
+    service.updateTeamMember({ id: 'm1' } as never);
+    http.expectOne('/api/teammembers/m1').flush({ id: 'm1', location: 'Pune' });
+    expect(loads()).toBe(1);
+  });
 
   it('counts a vote at once, then takes the number the server reports', () => {
     spyOn(console, 'error');

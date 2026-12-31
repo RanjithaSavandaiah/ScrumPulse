@@ -137,6 +137,15 @@ export interface TeamLeave {
   updatedBy?: string;
 }
 
+export interface PublicHoliday {
+  id: string;
+  /** Such as 2027-01-26. */
+  date: string;
+  name: string;
+  /** Empty when everybody has the day off. */
+  location: string;
+}
+
 export interface PullRequestLink {
   prNumber: string;
   prUrl: string;
@@ -162,6 +171,7 @@ export interface SprintCapacity {
     suggestedPoints: number;
     blockerHours?: number;
     netAvailableHours?: number;
+    holidayDays?: number;
   }[];
 }
 
@@ -169,8 +179,11 @@ export interface SessionState {
   isAuthenticated: boolean;
   teamId: string | null;
   role: RoleType;
-  /** Only set after signing in with a personal code. */
+  /** Only set when it is known which member it is. */
   memberName: string | null;
+  isCompanyAccount?: boolean;
+  /** Missing when company accounts are not set up. */
+  companySignInName?: string | null;
 }
 
 export interface MonthlyFeedback {

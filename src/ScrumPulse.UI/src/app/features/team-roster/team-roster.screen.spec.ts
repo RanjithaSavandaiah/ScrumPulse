@@ -36,6 +36,31 @@ describe('TeamRosterComponent', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it('changes the location and email of a member, and keeps the rest', () => {
+    squad.inSquad('A');
+    const page = roster();
+    const update = spyOn(squad.state, 'updateTeamMember');
+    const person = { ...ANNA, email: 'anna@example.com', location: 'Offshore', timeZone: 'UTC', activeWipLimit: 5 };
+    page.memberToEdit.set(person as never);
+    const { component } = squad.render(AddMemberModalComponent, { person, locations: ['Offshore'] });
+    component.save.subscribe(member => page.onSaveMember(member));
+    expect(component.member()).toEqual({ name: 'Anna (Dev)', role: 'Developer', email: 'anna@example.com', location: 'Offshore' });
+
+    component.fields.location().value.set(' ');
+    component.onSubmit();
+    expect(component.validationError()).toContain('Location is mandatory');
+    component.fields.location().value.set(' Pune ');
+    component.fields.email().value.set('nobody');
+    component.onSubmit();
+    expect(component.validationError()).toContain('full email address');
+    expect(update).not.toHaveBeenCalled();
+
+    component.fields.email().value.set('anna.berg@example.com');
+    component.onSubmit();
+    expect(update).toHaveBeenCalledOnceWith(jasmine.objectContaining({ id: 'm1', teamId: 'A', timeZone: 'UTC', activeWipLimit: 5, location: 'Pune', email: 'anna.berg@example.com' }));
+    expect(page.memberToEdit()).toBeNull();
+  });
+
   it('counts roles, work and squads', () => {
     squad.inSquad('A', 'Alpha').load({ members: [ANNA, BOB, { id: 'm3', name: 'Lead', role: 'Cdl', teamId: 'A' }, EVE], workItems: [{ id: 'w1', assigneeId: 'm1' }] });
     const component = roster();

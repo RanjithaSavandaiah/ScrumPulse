@@ -16,37 +16,29 @@ public class TeamLeave : BaseEntity
     public string Location { get; set; } = "Offshore";
     public bool IsApproved { get; set; } = true;
 
-    public double TotalDays
+    public double TotalDays => CountDays();
+
+    /// <param name="daysOff">Public holidays of the person. Nobody needs leave for those.</param>
+    public double CountDays(IReadOnlySet<DateOnly>? daysOff = null)
     {
-        get
-        {
-            if (LeaveSlot == LeaveSlotType.FirstHalf || LeaveSlot == LeaveSlotType.SecondHalf)
-                return 0.5;
+        if (LeaveSlot is LeaveSlotType.FirstHalf or LeaveSlotType.SecondHalf)
+            return daysOff?.Contains(DateOnly.FromDateTime(StartDate)) == true ? 0 : 0.5;
 
-            if (StartDate > EndDate) return 1.0;
-            if (EndDate.Year - StartDate.Year > 2) return 1.0;
+        if (StartDate > EndDate) return 1.0;
+        if (EndDate.Year - StartDate.Year > 2) return 1.0;
 
-            int businessDays = 0;
-            var currentDay = StartDate.Date;
-            var end = EndDate.Date;
-            while (currentDay <= end && businessDays < 365)
-            {
-                if (currentDay.DayOfWeek != DayOfWeek.Saturday && currentDay.DayOfWeek != DayOfWeek.Sunday)
-                {
-                    businessDays++;
-                }
-                currentDay = currentDay.AddDays(1);
-            }
-            return Math.Max(1, businessDays);
-        }
+        // Leave at a weekend was entered on purpose, so it counts as one day.
+        return WorkingHoursCalculator.CountWorkingDays(StartDate, EndDate) == 0
+            ? 1
+            : WorkingHoursCalculator.CountWorkingDays(StartDate, EndDate, daysOff);
     }
 
     /// <summary>Working days of this leave inside a period, such as a sprint.</summary>
-    public double WorkingDaysWithin(DateTime periodStart, DateTime periodEnd)
+    public double WorkingDaysWithin(DateTime periodStart, DateTime periodEnd, IReadOnlySet<DateOnly>? daysOff = null)
     {
         var from = StartDate.Date > periodStart.Date ? StartDate.Date : periodStart.Date;
         var to = EndDate.Date < periodEnd.Date ? EndDate.Date : periodEnd.Date;
-        var workingDays = WorkingHoursCalculator.CountWorkingDays(from, to);
+        var workingDays = WorkingHoursCalculator.CountWorkingDays(from, to, daysOff);
 
         return LeaveSlot is LeaveSlotType.FirstHalf or LeaveSlotType.SecondHalf
             ? Math.Min(0.5, workingDays)

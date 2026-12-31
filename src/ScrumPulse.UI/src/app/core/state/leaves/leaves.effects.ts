@@ -4,7 +4,8 @@ import { Actions, createEffect, ofType } from '@ngrx/effects';
 import { of } from 'rxjs';
 import { catchError, map, mergeMap, switchMap } from 'rxjs/operators';
 import { LeaveActions } from './leaves.actions';
-import { SprintCapacity, TeamLeave } from '../../models/scrum.models';
+import { TeamMemberActions } from '../team-members/team-members.actions';
+import { PublicHoliday, SprintCapacity, TeamLeave } from '../../models/scrum.models';
 import { NotificationService } from '../../services/notification.service';
 import { saveFailed } from '../save-failed';
 
@@ -24,6 +25,50 @@ export class LeavesEffects {
           catchError(error => of(LeaveActions.loadLeavesFailure({ error: error.message })))
         )
       )
+    )
+  );
+
+  loadHolidays$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(LeaveActions.loadHolidays),
+      switchMap(() =>
+        this.http.get<PublicHoliday[]>(`${this.apiUrl}/holidays`).pipe(
+          map(holidays => LeaveActions.loadHolidaysSuccess({ holidays })),
+          catchError(error => of(LeaveActions.loadHolidaysFailure({ error: error.message })))
+        )
+      )
+    )
+  );
+
+  addHolidays$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(LeaveActions.addHolidays),
+      mergeMap(({ request }) =>
+        this.http.post<PublicHoliday[]>(`${this.apiUrl}/holidays`, request).pipe(
+          map(holidays => LeaveActions.addHolidaysSuccess({ holidays })),
+          catchError(saveFailed(this.notification, 'Holidays Not Saved', LeaveActions.addHolidaysSuccess))
+        )
+      )
+    )
+  );
+
+  deleteHoliday$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(LeaveActions.deleteHoliday),
+      mergeMap(({ id }) =>
+        this.http.delete(`${this.apiUrl}/holidays/${id}`).pipe(
+          map(() => LeaveActions.deleteHolidaySuccess({ id })),
+          catchError(saveFailed(this.notification, 'Holiday Not Removed', LeaveActions.deleteHolidaySuccess))
+        )
+      )
+    )
+  );
+
+  /** The server counts the days of a leave, and holidays and the location of a person change that. */
+  countLeaveAgain$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(LeaveActions.addHolidaysSuccess, LeaveActions.deleteHolidaySuccess, TeamMemberActions.updateTeamMemberSuccess),
+      map(() => LeaveActions.loadLeaves())
     )
   );
 

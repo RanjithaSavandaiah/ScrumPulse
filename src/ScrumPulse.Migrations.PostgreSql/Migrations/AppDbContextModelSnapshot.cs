@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230170214_AddWorkItemParent";
+    public override string LastMigrationId => "20261231165547_AddPublicHolidays";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -441,6 +441,56 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("TeamMemberId");
 
                 b.ToTable("Monthly1on1Feedbacks");
+            });
+
+        modelBuilder.Entity("ScrumPulse.Domain.Entities.PublicHoliday", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime>("CreatedAtUtc")
+                    .HasColumnType("timestamp without time zone");
+
+                b.Property<string>("CreatedBy")
+                    .HasColumnType("text");
+
+                b.Property<DateOnly>("Date")
+                    .HasColumnType("date");
+
+                b.Property<bool>("IsDeleted")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Location")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<byte[]>("RowVersion")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("bytea");
+
+                b.Property<Guid?>("TeamId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTime?>("UpdatedAtUtc")
+                    .HasColumnType("timestamp without time zone");
+
+                b.Property<string>("UpdatedBy")
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("TeamId", "Date", "Location")
+                    .IsUnique();
+
+                b.ToTable("PublicHolidays");
             });
 
         modelBuilder.Entity("ScrumPulse.Domain.Entities.PullRequestReviewLog", b =>

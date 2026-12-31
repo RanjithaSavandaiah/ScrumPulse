@@ -209,7 +209,7 @@ describe('Overview', () => {
       const day = (date: string, points: number, isFuture = false) => ({ date, x: 0, moves: 0, points, isToday: false, isFuture });
       const news = (planned: number, future: number) => {
         const days = [day('2026-03-02', 4), day('2026-03-03', 4), day('2026-03-04', 4), ...Array.from({ length: future }, (_, index) => day(`2026-03-${10 + index}`, 0, true))];
-        const pulse = { days, line: '', delivered: 12, planned, silentDays: 0, daysLeft: future, forecast: { points: 20, state: 'On track' } };
+        const pulse = { days, line: '', delivered: 12, planned, silentDays: 0, daysLeft: future, daysOff: new Set(), forecast: { points: 20, state: 'On track' } };
         return reader(squad.render(SprintRouteComponent, { stages: stagesOf([], []), sprint: SPRINT, pulse }).fixture.nativeElement)('.card p')[0];
       };
 

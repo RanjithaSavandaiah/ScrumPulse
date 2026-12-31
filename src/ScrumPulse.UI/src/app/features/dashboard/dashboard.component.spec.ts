@@ -25,7 +25,7 @@ describe('DashboardComponent', () => {
         {
           provide: ActivatedRoute,
           useValue: {
-            fragment: of('performance')
+            fragment: of('performance'), snapshot: { queryParams: {} }
           }
         }
       ]

@@ -69,8 +69,9 @@ public static class WorkingHoursCalculator
     public static bool IsWorkingDay(DayOfWeek day) =>
         day != DayOfWeek.Saturday && day != DayOfWeek.Sunday;
 
-    /// <summary>Weekdays from start to end, both included. Public holidays are not taken into account.</summary>
-    public static int CountWorkingDays(DateTime startDate, DateTime endDate)
+    /// <summary>Weekdays from start to end, both included.</summary>
+    /// <param name="daysOff">Public holidays, which do not count.</param>
+    public static int CountWorkingDays(DateTime startDate, DateTime endDate, IReadOnlySet<DateOnly>? daysOff = null)
     {
         if (endDate.Date < startDate.Date)
         {
@@ -81,7 +82,7 @@ public static class WorkingHoursCalculator
 
         for (var day = startDate.Date; day <= endDate.Date; day = day.AddDays(1))
         {
-            if (IsWorkingDay(day.DayOfWeek))
+            if (IsWorkingDay(day.DayOfWeek) && daysOff?.Contains(DateOnly.FromDateTime(day)) != true)
             {
                 workingDays++;
             }

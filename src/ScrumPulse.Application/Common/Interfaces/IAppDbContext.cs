@@ -12,6 +12,7 @@ public interface IAppDbContext
     DbSet<Blocker> Blockers { get; }
     DbSet<DailyStandup> DailyStandups { get; }
     DbSet<TeamLeave> TeamLeaves { get; }
+    DbSet<PublicHoliday> PublicHolidays { get; }
     DbSet<Monthly1on1Feedback> Monthly1on1Feedbacks { get; }
     DbSet<RetroCard> RetroCards { get; }
     DbSet<RetroActionItem> RetroActionItems { get; }

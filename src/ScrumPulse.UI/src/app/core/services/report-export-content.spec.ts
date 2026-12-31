@@ -82,6 +82,12 @@ describe('Exported reports', () => {
     expect([service.filterData({ ...options('ALL'), memberId: 'm1' }).memberLabel, service.filterData({ ...options('ALL'), memberId: 'gone' }).memberLabel]).toEqual(['Anna (Developer)', 'Whole squad']);
   });
 
+  it('expects no standup on a public holiday of the person', () => {
+    squad.load({ members: [{ id: 'm1', location: 'Pune' }], holidays: [{ id: 'h1', date: '2026-03-03', location: 'Pune' }, { id: 'h2', date: '2026-03-04', location: 'Oslo' }] });
+    const result = service.calculateStandupCompliance('m1', options('CUSTOM', { startDate: '2026-03-02', endDate: '2026-03-04' }), [], [], []);
+    expect([result.expectedDays, result.leaveDays, result.missedDates]).toEqual([2, 0, ['2026-03-02', '2026-03-04']]);
+  });
+
   it('counts missed standups, except on leave, weekends and future days', () => {
     const sprint = { id: 's1', isActive: true, startDate: '2026-03-02', endDate: '2026-03-08' };
     const standup = (standupDate: string, teamMemberId = 'm1') => ({ teamMemberId, standupDate });

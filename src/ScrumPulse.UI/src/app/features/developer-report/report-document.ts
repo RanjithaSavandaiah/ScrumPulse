@@ -391,7 +391,7 @@ function howItIsCounted(report: DeveloperReport): string {
     <li><b>Who is included.</b> Everybody with the role Developer. Testers, product owners and Scrum Masters are left out, because this is not what they do.</li>
     <li><b>Copies.</b> An item that was closed on the last day of a sprint and created again in the next one, with the same title and parent, is counted once. ${report.carriedOver === 0 ? 'There were none.' : `${report.carriedOver} ${report.carriedOver === 1 ? 'was' : 'were'} left out.`}</li>
     <li><b>Estimates.</b> ${report.withoutEstimate === 0 ? 'Every counted item has one.' : `${report.withoutEstimate} counted item${report.withoutEstimate === 1 ? ' has' : 's have'} none and add${report.withoutEstimate === 1 ? 's' : ''} no hours.`}</li>
-    <li><b>Capacity.</b> Working days without approved leave, times the working hours of the sprint, for the sprints somebody worked in.</li>
+    <li><b>Capacity.</b> Working days without public holidays and approved leave, times the working hours of the sprint, for the sprints somebody worked in.</li>
     <li><b>Bug reports afterwards.</b> A bug that belongs to the story and was created after the person finished it. Somebody else may have caused it.</li>
     ${report.runningSprint ? `<li><b>Latest figures.</b> ${escapeHtml(report.runningSprint)} is counted up to ${day(report.lastDay)}, so its figures still change.</li>` : ''}
     <li><b>Source.</b> ${sourceOf(report)}. Created on ${day(report.generatedAtUtc)}.</li>

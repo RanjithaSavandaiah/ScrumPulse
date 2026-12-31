@@ -1,6 +1,7 @@
 namespace ScrumPulse.Infrastructure.Services;
 
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Application.CQRS.Holidays;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Services;
@@ -40,9 +41,9 @@ public class MetricsCalculatorService(IAppDbContext dbContext) : IMetricsCalcula
             members = await membersQuery.ToListAsync(cancellationToken);
         }
 
-        int workingDays = sprint != null
-            ? CalculateWorkingDays(sprint.StartDate, sprint.EndDate)
-            : 0;
+        var holidays = await dbContext.LoadHolidayCalendarAsync(cancellationToken);
+        int WorkingDaysWithout(IReadOnlySet<DateOnly> daysOff) => sprint is null ? 0 : CalculateWorkingDays(sprint.StartDate, sprint.EndDate, daysOff);
+        int weekdays = WorkingDaysWithout(new HashSet<DateOnly>());
         double baseDailyHours = sprint?.DailyWorkingHours ?? 0;
 
         var leavesQuery = dbContext.TeamLeaves.Where(leave => leave.IsApproved);
@@ -68,7 +69,9 @@ public class MetricsCalculatorService(IAppDbContext dbContext) : IMetricsCalcula
         foreach (var member in members)
         {
             var memberLeaves = leaves.Where(leave => leave.TeamMemberId == member.Id).ToList();
-            double memberLeaveDays = memberLeaves.Sum(leave => sprint is null ? leave.TotalDays : leave.WorkingDaysWithin(sprint.StartDate, sprint.EndDate));
+            var daysOff = holidays.DaysOffAt(member.Location);
+            int workingDays = WorkingDaysWithout(daysOff);
+            double memberLeaveDays = memberLeaves.Sum(leave => sprint is null ? leave.TotalDays : leave.WorkingDaysWithin(sprint.StartDate, sprint.EndDate, daysOff));
             totalLeaveDaysAll += memberLeaveDays;
 
             double netDays = Math.Max(0.0, workingDays - memberLeaveDays);
@@ -96,7 +99,8 @@ public class MetricsCalculatorService(IAppDbContext dbContext) : IMetricsCalcula
                 availableHours,
                 suggestedPoints,
                 memberBlockerHours,
-                memberNetAvailableHours
+                memberNetAvailableHours,
+                weekdays - workingDays
             ));
         }
 
@@ -106,7 +110,7 @@ public class MetricsCalculatorService(IAppDbContext dbContext) : IMetricsCalcula
         return new SprintCapacityDto(
             sprintId,
             sprint?.Name ?? "Sprint",
-            workingDays,
+            WorkingDaysWithout(holidays.DaysOffAtAll(members.Select(member => member.Location))),
             members.Count,
             totalLeaveDaysAll,
             Math.Round(totalAvailableHoursAll, 1),
@@ -364,8 +368,8 @@ public class MetricsCalculatorService(IAppDbContext dbContext) : IMetricsCalcula
         );
     }
 
-    public static int CalculateWorkingDays(DateTime startDate, DateTime endDate) =>
-        endDate.Date < startDate.Date ? 0 : Math.Max(1, WorkingHoursCalculator.CountWorkingDays(startDate, endDate));
+    public static int CalculateWorkingDays(DateTime startDate, DateTime endDate, IReadOnlySet<DateOnly>? daysOff = null) =>
+        endDate.Date < startDate.Date ? 0 : Math.Max(1, WorkingHoursCalculator.CountWorkingDays(startDate, endDate, daysOff));
 
     public async Task<SprintComparisonDto> CompareSprintsAsync(Guid sprintAId, Guid sprintBId, CancellationToken cancellationToken = default)
     {

@@ -42,8 +42,8 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   },
   {
     title: 'Somebody is away', squad: 'Checkout Squad', place: 'capacity',
-    look: 'Hulk is on leave past the end of the sprint, Spider-Man took half a day, and the leave of Ms. Marvel is not approved yet.',
-    handling: 'Only approved leave counts, only the working days inside the sprint, and half a day as half.'
+    look: 'Hulk is on leave past the end of the sprint, Spider-Man took half a day, the leave of Ms. Marvel is not approved yet, and Offshore has a regional holiday that the others do not have.',
+    handling: 'Only approved leave counts, only the working days inside the sprint, and half a day as half. The holiday is in the leave of Hulk, so it is not counted twice.'
   },
   {
     title: 'A standup by voice', squad: 'Checkout Squad', place: 'standup',

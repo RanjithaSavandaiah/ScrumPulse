@@ -158,7 +158,7 @@ public class SmallComponentTests
     public void RecordsWithoutTheirRelatedPeople_StillHaveALabel()
     {
         Assert.Equal("Member", new DailyStandup().ToDto().TeamMemberName);
-        Assert.Equal("Member", new TeamLeave().ToDto().TeamMemberName);
+        Assert.Equal("Member", new TeamLeave().ToDto(new HolidayCalendar([])).TeamMemberName);
         Assert.Equal("Member", new Monthly1on1Feedback().ToDto().TeamMemberName);
         Assert.Equal("Unknown", new PullRequestReviewLog().ToDto().AuthorName);
         Assert.Equal(("Teammate", "Teammate"), new KudosCard { ReactionEmojisJson = "null" }.ToDto() is var kudos ? (kudos.SenderName, kudos.ReceiverName) : default);

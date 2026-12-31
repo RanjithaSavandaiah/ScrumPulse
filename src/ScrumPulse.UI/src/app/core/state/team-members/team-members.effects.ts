@@ -39,6 +39,18 @@ export class TeamMembersEffects {
     )
   );
 
+  updateMember$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(TeamMemberActions.updateTeamMember),
+      mergeMap(({ member }) =>
+        this.http.put<TeamMember>(`${this.apiUrl}/teammembers/${member.id}`, member).pipe(
+          map(updated => TeamMemberActions.updateTeamMemberSuccess({ member: updated })),
+          catchError(saveFailed(this.notification, 'Team Member Not Saved', TeamMemberActions.updateTeamMemberSuccess))
+        )
+      )
+    )
+  );
+
   deleteMember$ = createEffect(() =>
     this.actions$.pipe(
       ofType(TeamMemberActions.deleteTeamMember),

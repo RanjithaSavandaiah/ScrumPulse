@@ -15,6 +15,13 @@ public static class SignedInMemberExtensions
         TeamSession session,
         CancellationToken cancellationToken = default)
     {
+        if (session.MemberId is { } memberId)
+        {
+            return await dbContext.TeamMembers
+                .AsNoTracking()
+                .FirstOrDefaultAsync(member => member.Id == memberId && member.IsActive && member.TeamId == session.TeamId, cancellationToken);
+        }
+
         if (session.SignInCodeId is not { } codeId)
         {
             return null;

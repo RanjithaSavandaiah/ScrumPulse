@@ -55,7 +55,9 @@ var sessionSigningKey = builder.Services.AddSessionSecurity(
     builder.Configuration,
     builder.Environment.IsDevelopment());
 
+var companySignIn = CompanySignIn.Read(builder.Configuration);
 builder.Services.AddSessionAuthentication(sessionSigningKey);
+builder.Services.AddCompanySignIn(companySignIn);
 builder.Services.AddSingleton<ScrumMasterPin>();
 builder.Services.AddOptions<ScrumMasterOptions>().Configure<IConfiguration>((options, configuration) =>
     options.Pin = configuration["SM_PIN"] ?? configuration["Auth:ScrumMasterPin"]);
@@ -73,6 +75,11 @@ if (sessionSigningKey.IsEphemeral)
     app.Logger.LogWarning(
         "SESSION_SIGNING_KEY is not set. A throwaway key was generated, so every session ends " +
         "when this process restarts. Set the variable before deploying.");
+}
+
+if (companySignIn.Problem is { } problem)
+{
+    app.Logger.LogError("Sign-in with company accounts stays off: {Problem}", problem);
 }
 
 app.UseProxyHeaders();

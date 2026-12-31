@@ -8,7 +8,7 @@ const ON_SCREEN: Record<string, string[]> = {
   'Work in every stage': ['Confirmation is sent twice', 'Pay by invoice as a company', 'Cancel an order within an hour', 'Choose a shop for the pick-up'],
   'Pull requests of every kind': ['Try a second payment provider', 'Iron Man'],
   'One late answer, one still in time': ['May a refund go to a gift card?', 'The invoice service refuses every call'],
-  'Somebody is away': ['Hulk', 'Family visit', 'Moving house', 'Not approved'],
+  'Somebody is away': ['Hulk', 'Family visit', 'Moving house', 'Not approved', 'Regional holiday'],
   'A standup by voice': ['Log standup by voice', 'Spider-Man'],
   'Good figures, tired person': ['Spider-Man', 'I am tired'],
   'What Spider-Man sees himself': ['code'],

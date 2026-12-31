@@ -15,6 +15,7 @@ public sealed record DeveloperReportData(
     IReadOnlyList<WorkItem> Related,
     IReadOnlyList<PullRequestReviewLog> PullRequests,
     IReadOnlyList<TeamLeave> Leaves,
+    HolidayCalendar Holidays,
     IReadOnlyList<DailyStandup> Standups,
     IReadOnlyList<KudosCard> Kudos,
     IReadOnlyList<Blocker> Blockers,
@@ -191,14 +192,15 @@ public sealed class DeveloperReportBuilder
     private (double Hours, double LeaveDays) CapacityOf(TeamMember developer, List<Sprint> sprints)
     {
         double hours = 0, leaveDays = 0;
+        var holidays = _data.Holidays.DaysOffAt(developer.Location);
 
         foreach (var sprint in sprints)
         {
             var lastDay = sprint.EndDate.Date < _data.Now.Date ? sprint.EndDate.Date : _data.Now.Date;
-            var workingDays = WorkingHoursCalculator.CountWorkingDays(sprint.StartDate, lastDay);
+            var workingDays = WorkingHoursCalculator.CountWorkingDays(sprint.StartDate, lastDay, holidays);
             var daysOff = Math.Min(workingDays, _data.Leaves
                 .Where(leave => leave.TeamMemberId == developer.Id)
-                .Sum(leave => leave.WorkingDaysWithin(sprint.StartDate, lastDay)));
+                .Sum(leave => leave.WorkingDaysWithin(sprint.StartDate, lastDay, holidays)));
 
             leaveDays += daysOff;
             hours += (workingDays - daysOff) * sprint.DailyWorkingHours;

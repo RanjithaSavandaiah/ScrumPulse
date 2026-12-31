@@ -22,5 +22,6 @@ public record MemberCapacityDto(
     double AvailableHours,
     int SuggestedPoints,
     double BlockerHours = 0,
-    double NetAvailableHours = 0
+    double NetAvailableHours = 0,
+    int HolidayDays = 0
 );

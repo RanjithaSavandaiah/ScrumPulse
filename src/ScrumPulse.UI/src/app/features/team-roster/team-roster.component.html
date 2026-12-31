@@ -121,9 +121,13 @@
               <span class="glass-badge role-badge" [style.color]="getRoleBadgeColor(member.role)">
                 {{ member.role | roleLabel }}
               </span>
+              <p class="member-location">{{ member.location }}</p>
             </div>
           </div>
           @if (state.canEditOrDelete()) {
+            <button type="button" (click)="memberToEdit.set(member)" class="edit-member" [attr.aria-label]="'Edit ' + (member.name | cleanName)" title="Edit name, role, location and email">
+              <app-icon name="edit" [size]="14" />
+            </button>
             <button (click)="onDeleteMember(member)" class="delete-btn" title="Remove from squad">
               &times;
             </button>
@@ -220,9 +224,13 @@
   </div>
 
   @if (showAddModal()) {
-    <app-add-member-modal (close)="showAddModal.set(false)"
+    <app-add-member-modal [locations]="locations()" (close)="showAddModal.set(false)"
       (save)="onSaveMember($event)"
      />
+  }
+
+  @if (memberToEdit(); as person) {
+    <app-add-member-modal [person]="person" [locations]="locations()" (close)="memberToEdit.set(null)" (save)="onSaveMember($event)" />
   }
 
   @if (memberToDelete(); as member) {

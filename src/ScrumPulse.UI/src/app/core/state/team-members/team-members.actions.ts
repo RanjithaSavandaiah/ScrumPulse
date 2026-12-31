@@ -11,6 +11,9 @@ export const TeamMemberActions = createActionGroup({
     'Create Team Member': props<{ member: Partial<TeamMember> }>(),
     'Create Team Member Success': props<{ member: TeamMember }>(),
 
+    'Update Team Member': props<{ member: TeamMember }>(),
+    'Update Team Member Success': props<{ member: TeamMember }>(),
+
     'Delete Team Member': props<{ id: string }>(),
     'Delete Team Member Success': props<{ id: string }>(),
 

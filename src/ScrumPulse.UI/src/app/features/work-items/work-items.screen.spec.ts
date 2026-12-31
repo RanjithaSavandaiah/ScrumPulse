@@ -70,6 +70,8 @@ describe('WorkItemsComponent', () => {
     });
 
     expect(component.sprintCapacitySummary()).toEqual({ workingDays: 10, mCount: 1, grossHours: 80, totalLeaveDays: 3.5, leaveHours: 28, blockerHours: 2, netHours: 50, committed: 10, delivered: 4, velocityRatio: 40 });
+    squad.load({ holidays: [{ id: 'h1', date: '2026-03-05', location: '' }] });
+    expect(component.sprintCapacitySummary()).withContext('a holiday during leave costs nothing twice').toEqual(jasmine.objectContaining({ workingDays: 9, grossHours: 72, totalLeaveDays: 2.5, netHours: 50 }));
     component.selectedSprintId.set('s2');
     expect(component.sprintCapacitySummary()).toEqual(jasmine.objectContaining({ committed: 3, grossHours: 85, blockerHours: 0 }));
     component.selectedSprintId.set('missing');

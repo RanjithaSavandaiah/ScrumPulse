@@ -58,6 +58,7 @@ The API creates a SQLite database on first run. Swagger is at `/swagger` in Deve
 | `ClientIpHeader` | none | Header in which a trusted proxy sends the visitor's address, `CF-Connecting-IP` on Render. Without it, all visitors behind the proxy share one rate limit |
 | `MultipleInstances` | `false` | Set to `true` when more than one copy of the app runs. Turns off the response cache, which each copy would keep for itself |
 | `SM_PIN` | none | Scrum Master PIN. Without it, nobody can switch to that role |
+| `Sso__Authority`, `Sso__ClientId`, `Sso__ClientSecret` | none | Sign-in with company accounts, see [Company sign-in](wiki/Company-Sign-In.md). Off without them |
 | `GROQ_API_KEY` | none | AI coach and voice standup. Optional |
 | `GEMINI_API_KEY` | none | AI coach when Groq is unavailable. Not used for voice standup. Optional |
 | `GROQ_MODEL`, `GEMINI_MODEL` | see `AgentConfiguration.cs` | Another model, for when a provider switches one off |
@@ -126,9 +127,9 @@ The articles, calculators and glossary are finished pages, so readers and search
 
 ## Known limitations
 
-- Public holidays aren't modelled, so they overstate capacity.
+- Public holidays count for capacity, leave, forecasts and standups, but not for the time a work item spends in a stage.
 - Request budgets, cached insights and open demos are held in memory and reset when the app restarts.
-- Personal sign-in uses a code issued by the Scrum Master. There is no company single sign-on yet.
+- Company sign-in is off by default, and has only been tested against a simulated sign-in server.
 
 ## Contributing and security
 

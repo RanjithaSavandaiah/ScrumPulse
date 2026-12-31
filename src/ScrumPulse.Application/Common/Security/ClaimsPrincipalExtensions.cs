@@ -33,7 +33,8 @@ public static class ClaimsPrincipalExtensions
                 teamId,
                 role,
                 string.IsNullOrWhiteSpace(displayName) ? "Member" : displayName,
-                Guid.TryParse(principal.FindFirst(ScrumPulseClaimTypes.SignInCodeId)?.Value, out var codeId) ? codeId : null);
+                Guid.TryParse(principal.FindFirst(ScrumPulseClaimTypes.SignInCodeId)?.Value, out var codeId) ? codeId : null,
+                Guid.TryParse(principal.FindFirst(ScrumPulseClaimTypes.MemberId)?.Value, out var memberId) ? memberId : null);
         }
 
         /// <summary>

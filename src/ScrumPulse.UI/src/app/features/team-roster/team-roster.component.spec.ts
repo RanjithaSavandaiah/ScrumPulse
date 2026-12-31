@@ -91,7 +91,7 @@ describe('TeamRosterComponent', () => {
 
     component.showAddModal.set(true);
 
-    component.onSaveMember({ name: 'Eve Engineer', role: 'Developer' });
+    component.onSaveMember({ name: 'Eve Engineer', role: 'Developer', email: '', location: 'Offshore' });
 
     expect(stateService.createTeamMember).toHaveBeenCalledWith(jasmine.objectContaining({
       name: 'Eve Engineer',

@@ -136,6 +136,9 @@
           <app-icon name="calendar" [size]="14" color="var(--secondary-text)" />
           <span>Capacity Impact: <strong>{{ selectedDurationDays }} day(s)</strong> = <strong>-{{ Math.round(selectedDurationDays * sprintDailyHours * 100) / 100 }}h</strong> deducted from sprint capacity (@ {{ sprintDailyHours }}h/day)</span>
         </div>
+        @for (holiday of holidaysInside; track holiday.id) {
+          <p class="holiday-inside">{{ holiday.date | date:'EEE d MMM' }} is a public holiday ({{ holiday.name }}), so it doesn't count.</p>
+        }
       </div>
 
       <div class="form-group">

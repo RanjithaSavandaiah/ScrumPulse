@@ -15,6 +15,7 @@ export const LISTS: Record<string, object[]> = {
   '/api/blockers': [{ id: 'b1', title: 'VPN' }, { id: 'b2', title: 'Other' }],
   '/api/standups': [{ id: 'd1', todayPlan: 'Test' }, { id: 'd2', todayPlan: 'Other' }],
   '/api/leaves': [{ id: 'l1', reason: 'Holiday' }, { id: 'l2', reason: 'Other' }],
+  '/api/holidays': [{ id: 'h1', date: '2027-01-26', name: 'Republic Day', location: 'Pune' }, { id: 'h2', date: '2027-05-01', name: 'Labour Day', location: '' }],
   '/api/retrospectives/cards': [{ id: 'c1', content: 'Good' }, { id: 'c2', content: 'Other', upvotesCount: 4 }],
   '/api/retrospectives/actions': [{ id: 'a1', title: 'Act' }, { id: 'a2', title: 'Other' }],
   '/api/kudos': [{ id: 'k1', message: 'Thanks' }, { id: 'k2', message: 'Other', reactionEmojis: { star: 2 } }],

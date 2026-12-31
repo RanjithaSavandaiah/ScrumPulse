@@ -1,0 +1,69 @@
+<section class="glass-panel holidays" aria-labelledby="public-holidays">
+  <header>
+    <div>
+      <h4 id="public-holidays"><app-icon name="calendar" [size]="18" color="var(--primary-text)" /> Public holidays</h4>
+      <p>Nobody needs to book leave for these days, and they don't count as working days.</p>
+    </div>
+    @if (state.canEditOrDelete()) {
+      <button type="button" class="btn-secondary" (click)="isAdding.set(true)">
+        <app-icon name="plus" [size]="14" /> Add public holidays
+      </button>
+    }
+  </header>
+
+  @if (upcoming().length > 0) {
+    <ul data-testid="upcoming-holidays">
+      @for (holiday of upcoming(); track holiday.id) {
+        <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: holiday }" />
+      }
+    </ul>
+  } @else {
+    <p class="empty">
+      No public holidays from today on.
+      {{ state.canEditOrDelete() ? 'Add the list of your company, so the capacity is right.' : 'Your Scrum Master can add them.' }}
+    </p>
+  }
+
+  @if (past().length > 0) {
+    <details>
+      <summary>Past holidays ({{ past().length }})</summary>
+      <ul>
+        @for (holiday of past(); track holiday.id) {
+          <ng-container [ngTemplateOutlet]="row" [ngTemplateOutletContext]="{ $implicit: holiday }" />
+        }
+      </ul>
+    </details>
+  }
+</section>
+
+<ng-template #row let-holiday>
+  <li>
+    <time [attr.datetime]="holiday.date">{{ holiday.date | date:'EEE, d MMM y' }}</time>
+    <strong>{{ holiday.name }}</strong>
+    <span class="who">{{ holiday.location || 'Everyone' }}</span>
+    @if (isForNobody(holiday)) {
+      <span class="warning">Nobody on the roster works there</span>
+    }
+    @if (state.canEditOrDelete()) {
+      <button type="button" class="remove" (click)="holidayToDelete.set(holiday)" [attr.aria-label]="'Remove ' + holiday.name + ' on ' + (holiday.date | date:'d MMM y')" title="Remove this holiday">
+        <app-icon name="trash" [size]="14" />
+      </button>
+    }
+  </li>
+</ng-template>
+
+@if (isAdding()) {
+  <app-add-holidays-modal [locations]="locations()" (save)="onSave($event)" (close)="isAdding.set(false)" />
+}
+
+@if (holidayToDelete(); as holiday) {
+  <app-confirm-modal title="Remove this holiday?"
+    [message]="holiday.name + ' on ' + (holiday.date | date:'EEE, d MMM y') + ' becomes a normal working day again.'"
+    confirmText="Remove holiday"
+    cancelText="Keep it"
+    confirmVariant="danger"
+    icon="trash-2"
+    (confirm)="onConfirmDelete(holiday)"
+    (cancel)="holidayToDelete.set(null)"
+   />
+}

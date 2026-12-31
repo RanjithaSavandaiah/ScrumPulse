@@ -8,6 +8,7 @@ import { IconComponent } from '../../core/components/icon/icon.component';
 import { LeaveRequest } from '../../core/models/requests';
 import { TeamLeave } from '../../core/models/scrum.models';
 import { BookLeaveModalComponent } from './components/book-leave-modal/book-leave-modal.component';
+import { PublicHolidaysComponent } from './components/public-holidays/public-holidays.component';
 
 import { ConfirmModalComponent } from '../../core/components/confirm-modal/confirm-modal.component';
 import { generateCalendarYearMonths, isLeaveInPeriod, SelectOption } from '../../core/utils/date-utils';
@@ -16,7 +17,7 @@ import { DEFAULT_DAILY_WORKING_HOURS } from '../../core/constants/scrum.constant
 
 @Component({
   selector: 'app-capacity',
-  imports: [FormField, IconComponent, BookLeaveModalComponent, ConfirmModalComponent, ...CORE_PIPES, DatePipe],
+  imports: [FormField, IconComponent, BookLeaveModalComponent, PublicHolidaysComponent, ConfirmModalComponent, ...CORE_PIPES, DatePipe],
   templateUrl: './capacity.component.html',
   styleUrl: './capacity.component.css'
 })

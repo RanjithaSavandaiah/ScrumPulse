@@ -104,7 +104,7 @@ describe('Modular NgRx Selectors', () => {
   });
 
   it('leaves selectors should project team leaves and sprint capacity', () => {
-    const state = { leaves: [], capacity: null, loading: false, error: null };
+    const state = { leaves: [], holidays: [], capacity: null, loading: false, error: null };
     expect(selectTeamLeaves.projector(state)).toEqual([]);
     expect(selectSprintCapacity.projector(state)).toBeNull();
   });

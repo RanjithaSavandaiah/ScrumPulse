@@ -27,6 +27,10 @@ export const teamMembersReducer = createReducer(
     ...state,
     members: [...state.members, member]
   })),
+  on(TeamMemberActions.updateTeamMemberSuccess, (state, { member }) => ({
+    ...state,
+    members: state.members.map(current => (current.id === member.id ? member : current))
+  })),
   on(TeamMemberActions.deleteTeamMemberSuccess, (state, { id }) => ({
     ...state,
     members: state.members.filter(member => member.id !== id)

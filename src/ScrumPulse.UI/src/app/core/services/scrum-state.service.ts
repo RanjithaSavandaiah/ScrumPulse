@@ -27,6 +27,7 @@ import {
   selectDailyStandups,
   LeaveActions,
   selectTeamLeaves,
+  selectPublicHolidays,
   selectSprintCapacity,
   ReviewActions,
   selectMonthlyFeedbacks,
@@ -55,6 +56,7 @@ import {
 import {
   BlockerRequest,
   KudosRequest,
+  HolidaysRequest,
   LeaveRequest,
   PullRequestLogRequest,
   QualityGatesRequest,
@@ -67,6 +69,7 @@ import {
   WorkItemRequest
 } from '../models/requests';
 import { readRole, readSquadId, rememberRole, rememberSquadId } from '../utils/remembered-choices';
+import { daysOffForAll } from '../utils/holiday-calendar';
 import { buildSprintReport } from '../utils/sprint-report';
 import { MemberSessionService } from './member-session.service';
 
@@ -90,6 +93,9 @@ export class ScrumStateService {
 
   /** Unknown until the server has answered, because scripts cannot read the session cookie. */
   readonly isSignedIn = signal<boolean | null>(null);
+
+  /** What the button for company accounts says. Null when they are not set up. */
+  readonly companySignInName = signal<string | null>(null);
 
   /** Goes up whenever everything is loaded again, for screens that load something of their own. */
   readonly dataVersion = signal(0);
@@ -115,6 +121,10 @@ export class ScrumStateService {
   readonly blockers = this.store.selectSignal(selectAllBlockers);
   readonly standups = this.store.selectSignal(selectDailyStandups);
   readonly leaves = this.store.selectSignal(selectTeamLeaves);
+  readonly holidays = this.store.selectSignal(selectPublicHolidays);
+
+  /** Public holidays of the whole squad, on which nothing moves. */
+  readonly squadDaysOff = computed(() => daysOffForAll(this.holidays(), this.squadMembers()));
   readonly capacity = this.store.selectSignal(selectSprintCapacity);
   readonly monthlyFeedbacks = this.store.selectSignal(selectMonthlyFeedbacks);
   readonly retroCards = this.store.selectSignal(selectRetroCards);
@@ -183,7 +193,13 @@ export class ScrumStateService {
     this.sessionRequest = this.memberSession.getSession().subscribe({
       next: session => {
         this.isSignedIn.set(session.isAuthenticated);
+        this.companySignInName.set(session.companySignInName ?? null);
         if (session.isAuthenticated) {
+          // The company has said that this is a Scrum Master, so there is no PIN to ask for.
+          if (session.isCompanyAccount && session.role === 'ScrumMaster') {
+            this.isSmAuthenticated.set(true);
+            this.setCurrentRole('ScrumMaster');
+          }
           whenSignedIn(session);
           return;
         }
@@ -266,6 +282,10 @@ export class ScrumStateService {
     this.store.dispatch(TeamMemberActions.createTeamMember({ member }));
   }
 
+  updateTeamMember(member: TeamMember): void {
+    this.store.dispatch(TeamMemberActions.updateTeamMember({ member }));
+  }
+
   assignMemberSquad(memberId: string, teamId: string | null): Observable<TeamMember> {
     return this.http.put<TeamMember>(`${this.apiUrl}/teammembers/${memberId}/squad`, { teamId }).pipe(
       tap(() => this.store.dispatch(TeamMemberActions.loadTeamMembers()))
@@ -322,6 +342,14 @@ export class ScrumStateService {
 
   updateLeave(id: string, leave: LeaveRequest): void {
     this.store.dispatch(LeaveActions.updateLeave({ id, leave }));
+  }
+
+  addHolidays(request: HolidaysRequest): void {
+    this.store.dispatch(LeaveActions.addHolidays({ request }));
+  }
+
+  deleteHoliday(id: string): void {
+    this.store.dispatch(LeaveActions.deleteHoliday({ id }));
   }
 
   deleteLeave(id: string): void {

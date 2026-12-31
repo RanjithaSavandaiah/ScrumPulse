@@ -1,0 +1,43 @@
+<div class="modal-backdrop">
+  <div class="glass-panel modal-content animate-fade-in" role="dialog" aria-modal="true" aria-labelledby="add-holidays">
+    <header>
+      <h3 id="add-holidays">Add public holidays</h3>
+      <button type="button" class="close" (click)="close.emit()" aria-label="Close">&times;</button>
+    </header>
+
+    <label for="holidayLocation">Who has the day off?</label>
+    <select id="holidayLocation" [formField]="fields.location">
+      <option value="">Everyone</option>
+      @for (location of locations(); track location) {
+        <option [value]="location">Everyone in {{ location }}</option>
+      }
+    </select>
+    <p class="hint">The location of each person is on the team roster.</p>
+
+    <label for="holidayList">Holidays, one on each line</label>
+    <textarea id="holidayList" [formField]="fields.list" rows="7" placeholder="26 Jan 2027 Republic Day&#10;1 May 2027 Labour Day" aria-describedby="holidayListHint"></textarea>
+    <p class="hint" id="holidayListHint">First the date, then the name. You can paste the list of your company, also from Excel.</p>
+
+    @if (lines().length > 0) {
+      <ul data-testid="holiday-preview" aria-label="Preview">
+        @for (line of lines(); track $index) {
+          <li [class.unclear]="line.problem">
+            @if (line.problem) {
+              <strong>{{ line.text }}</strong> <span>{{ line.problem }}</span>
+            } @else {
+              <time [attr.datetime]="line.date">{{ line.date | date:'EEE, d MMM y' }}</time> <strong>{{ line.name }}</strong>
+            }
+          </li>
+        }
+      </ul>
+    }
+
+    <footer>
+      <p role="status">{{ problem() }}</p>
+      <button type="button" class="btn-secondary" (click)="close.emit()" [disabled]="isSaving()">Cancel</button>
+      <button type="button" class="btn-primary" (click)="onSave()" [disabled]="!canSave()">
+        <app-icon [name]="isSaving() ? 'loader' : 'check'" [size]="16" /> {{ isSaving() ? 'Saving...' : 'Save holidays' }}
+      </button>
+    </footer>
+  </div>
+</div>

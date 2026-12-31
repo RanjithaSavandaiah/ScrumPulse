@@ -239,6 +239,7 @@ public class PersonalSignInTests
                 Db(session.TeamId),
                 new JwtSessionTokenIssuer(SessionSigningKey.Resolve(Configuration, isDevelopment: true)),
                 TestMediator.Pin("4821"),
+                new CompanySignIn("", "", "", "", null),
                 new DemoContext(),
                 NullLogger<AuthController>.Instance),
             session);

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using ScrumPulse.Api.Controllers;
+using ScrumPulse.Api.Security;
 using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
@@ -58,6 +59,7 @@ public class AuthControllerTests
             dbContext,
             new JwtSessionTokenIssuer(signingKey),
             TestMediator.Pin(configuredPin),
+            new CompanySignIn("", "", "", "", null),
             new DemoContext(),
             NullLogger<AuthController>.Instance)
         {

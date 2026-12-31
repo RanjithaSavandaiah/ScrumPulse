@@ -11,4 +11,7 @@ public static class ScrumPulseClaimTypes
 
     /// <summary>Only set after signing in with a personal code.</summary>
     public const string SignInCodeId = "sp:sic";
+
+    /// <summary>Only set after signing in with an account of the company.</summary>
+    public const string MemberId = "sp:mid";
 }

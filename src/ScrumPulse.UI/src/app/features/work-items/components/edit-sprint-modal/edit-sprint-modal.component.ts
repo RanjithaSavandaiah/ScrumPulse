@@ -10,12 +10,11 @@ import { EstimationMatrixModalComponent } from '../estimation-matrix-modal/estim
 
 import { ConfirmModalComponent } from '../../../../core/components/confirm-modal/confirm-modal.component';
 import { TWO_WEEKS_IN_MS, calculateWorkingDays } from '../../../../core/utils/date-utils';
+import { squadTimeOf } from '../../../../core/utils/holiday-calendar';
 import { isDeliveryRole } from '../../../../core/utils/format-utils';
 import { DEFAULT_DAILY_WORKING_HOURS, DEFAULT_FOCUS_FACTOR } from '../../../../core/constants/scrum.constants';
 import { CORE_PIPES } from '../../../../core/pipes';
 
-const HALF_DAY_LEAVE_PORTION = 0.5;
-const FULL_DAY_LEAVE_PORTION = 1.0;
 const ONE_DECIMAL_PLACE_ROUNDING_FACTOR = 10;
 const TWO_DECIMAL_PLACES_ROUNDING_FACTOR = 100;
 
@@ -71,7 +70,7 @@ export class EditSprintModalComponent implements OnInit {
   });
 
   get calculatedWorkingDays(): number {
-    return calculateWorkingDays(this.plan().startDate, this.plan().endDate);
+    return calculateWorkingDays(this.plan().startDate, this.plan().endDate, this.state.squadDaysOff());
   }
 
   get isInvalidDateRange(): boolean {
@@ -168,9 +167,6 @@ export class EditSprintModalComponent implements OnInit {
   }
 
   autoCalculateFromCapacity(): void {
-    const start = new Date(this.plan().startDate || Date.now());
-    const end = new Date(this.plan().endDate || (Date.now() + TWO_WEEKS_IN_MS));
-    const workingDays = this.calculatedWorkingDays;
     const hoursPerDay = this.plan().dailyWorkingHours > 0 ? this.plan().dailyWorkingHours : DEFAULT_DAILY_WORKING_HOURS;
 
     const allMembers = this.state.squadMembers().filter(member => (member.isActive ?? true));
@@ -185,24 +181,11 @@ export class EditSprintModalComponent implements OnInit {
       return;
     }
 
-    const leaves = this.state.leaves();
-    const relevantLeaves = leaves.filter(leave => {
-      if (!leave.isApproved) return false;
-      const leaveStart = new Date(leave.startDate);
-      const leaveEnd = new Date(leave.endDate);
-      return leaveStart <= end && leaveEnd >= start;
-    });
+    const start = this.plan().startDate || new Date().toISOString();
+    const end = this.plan().endDate || new Date(Date.now() + TWO_WEEKS_IN_MS).toISOString();
+    const { workingDays, personDays, leaveDays: totalLeaveDays } = squadTimeOf(activeDevs, this.state.leaves(), this.state.holidays(), start, end);
 
-    let totalLeaveDays = 0;
-    for (const member of activeDevs) {
-      const memberLeaves = relevantLeaves.filter(leave => leave.teamMemberId === member.id);
-      for (const memberLeave of memberLeaves) {
-        const leavePortion = memberLeave.totalDays || (memberLeave.leaveSlot && memberLeave.leaveSlot !== 'FullDay' ? HALF_DAY_LEAVE_PORTION : FULL_DAY_LEAVE_PORTION);
-        totalLeaveDays += leavePortion;
-      }
-    }
-
-    const grossHours = Math.round(workingDays * memberCount * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
+    const grossHours = Math.round(personDays * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
     const leaveHoursDeducted = Math.round(totalLeaveDays * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
     const netAvailableHours = Math.max(0, Math.round((grossHours - leaveHoursDeducted) * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR);
     const productiveFocusHours = Math.round(netAvailableHours * DEFAULT_FOCUS_FACTOR); // focus factor

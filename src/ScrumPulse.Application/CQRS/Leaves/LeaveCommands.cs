@@ -1,6 +1,7 @@
 namespace ScrumPulse.Application.CQRS.Leaves;
 
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Application.CQRS.Holidays;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Mapping;
@@ -55,7 +56,8 @@ public class GetLeavesQueryHandler(IAppDbContext dbContext) : IQueryHandler<GetL
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
-        return list.ToDtos();
+        var holidays = await dbContext.LoadHolidayCalendarAsync(cancellationToken);
+        return list.Select(leave => leave.ToDto(holidays));
     }
 }
 
@@ -99,7 +101,7 @@ public class SubmitLeaveCommandHandler(IAppDbContext dbContext) : ICommandHandle
         var member = await dbContext.TeamMembers.FirstOrDefaultAsync(teamMember => teamMember.Id == request.TeamMemberId, cancellationToken);
         leave.TeamMember = member;
 
-        return leave.ToDto();
+        return leave.ToDto(await dbContext.LoadHolidayCalendarAsync(cancellationToken));
     }
 
     public static LeaveCategory ParseLeaveCategory(string? input) => input?.Trim() switch
@@ -143,7 +145,7 @@ public class UpdateLeaveCommandHandler(IAppDbContext dbContext) : ICommandHandle
         var member = await dbContext.TeamMembers.FirstOrDefaultAsync(existingMember => existingMember.Id == request.TeamMemberId, cancellationToken);
         leave.TeamMember = member;
 
-        return leave.ToDto();
+        return leave.ToDto(await dbContext.LoadHolidayCalendarAsync(cancellationToken));
     }
 }
 

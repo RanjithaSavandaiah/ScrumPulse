@@ -2,6 +2,7 @@ import { inject, Service } from '@angular/core';
 import { ScrumStateService } from './scrum-state.service';
 import { DailyStandup, TeamLeave, TeamMember, Sprint } from '../models/scrum.models';
 import { downloadFile } from '../utils/download-file';
+import { daysOffAt } from '../utils/holiday-calendar';
 import { cleanName, getRoleLabel, isDeliveryRole } from '../utils/format-utils';
 
 export interface ExportFilterOptions {
@@ -295,6 +296,9 @@ export class ReportExportService {
       leave.teamMemberId === personId && leave.startDate && leave.endDate
       && parseToLocalMidnight(leave.startDate) <= day && parseToLocalMidnight(leave.endDate) >= day);
 
+    const locations = new Map(this.state.members().map(member => [member.id, member.location]));
+    const daysOff = new Map(people.map(personId => [personId, daysOffAt(this.state.holidays(), locations.get(personId))]));
+
     let expectedDays = 0;
     let loggedDays = 0;
     let leaveDays = 0;
@@ -304,6 +308,8 @@ export class ReportExportService {
       if (day.getDay() === 0 || day.getDay() === 6) continue;
 
       for (const personId of people) {
+        if (daysOff.get(personId)?.has(formatYmd(day))) continue;
+
         if (isOnLeave(personId, day)) {
           leaveDays++;
           continue;

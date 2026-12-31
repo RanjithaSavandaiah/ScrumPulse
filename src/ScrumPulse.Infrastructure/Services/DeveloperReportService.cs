@@ -1,6 +1,7 @@
 namespace ScrumPulse.Infrastructure.Services;
 
 using Microsoft.EntityFrameworkCore;
+using ScrumPulse.Application.CQRS.Holidays;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Reports;
@@ -48,6 +49,7 @@ public class DeveloperReportService(IAppDbContext dbContext, ITenantContext tena
             await dbContext.TeamLeaves.AsNoTracking()
                 .Where(leave => leave.IsApproved && leave.StartDate < dayAfter && leave.EndDate >= firstDay)
                 .ToListAsync(cancellationToken),
+            await dbContext.LoadHolidayCalendarAsync(cancellationToken),
             await dbContext.DailyStandups.AsNoTracking()
                 .Where(standup => standup.SprintId != null && sprintIds.Contains(standup.SprintId.Value))
                 .ToListAsync(cancellationToken),

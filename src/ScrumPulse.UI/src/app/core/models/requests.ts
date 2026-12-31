@@ -64,6 +64,11 @@ export interface LeaveRequest {
   createdBy?: RoleType;
 }
 
+export interface HolidaysRequest {
+  location: string;
+  days: { date: string; name: string }[];
+}
+
 export interface ReviewRequest {
   teamMemberId: string;
   monthYear: string;

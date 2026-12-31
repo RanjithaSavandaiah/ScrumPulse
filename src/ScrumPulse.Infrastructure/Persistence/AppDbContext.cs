@@ -24,6 +24,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ITenantContext
     public DbSet<Blocker> Blockers => Set<Blocker>();
     public DbSet<DailyStandup> DailyStandups => Set<DailyStandup>();
     public DbSet<TeamLeave> TeamLeaves => Set<TeamLeave>();
+    public DbSet<PublicHoliday> PublicHolidays => Set<PublicHoliday>();
     public DbSet<Monthly1on1Feedback> Monthly1on1Feedbacks => Set<Monthly1on1Feedback>();
     public DbSet<RetroCard> RetroCards => Set<RetroCard>();
     public DbSet<RetroActionItem> RetroActionItems => Set<RetroActionItem>();

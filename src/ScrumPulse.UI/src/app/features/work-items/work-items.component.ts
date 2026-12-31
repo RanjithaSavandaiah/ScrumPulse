@@ -15,15 +15,14 @@ import { EstimationMatrixModalComponent } from './components/estimation-matrix-m
 import { ConfigureGatesModalComponent } from './components/configure-gates-modal/configure-gates-modal.component';
 import { LinkPullRequestModalComponent } from './components/link-pull-request-modal/link-pull-request-modal.component';
 import { PullRequestLink, Sprint, WorkItem } from '../../core/models/scrum.models';
-import { TWO_WEEKS_IN_MS, calculateWorkingDays } from '../../core/utils/date-utils';
+import { TWO_WEEKS_IN_MS } from '../../core/utils/date-utils';
+import { squadTimeOf } from '../../core/utils/holiday-calendar';
 import { isDeliveryRole } from '../../core/utils/format-utils';
 import { RouterLink } from '@angular/router';
 import { CORE_PIPES } from '../../core/pipes';
 import { DEFAULT_DAILY_WORKING_HOURS } from '../../core/constants/scrum.constants';
 import { PersistSelectionDirective } from '../../core/directives/persist-selection.directive';
 
-const HALF_DAY_LEAVE_PORTION = 0.5;
-const FULL_DAY_LEAVE_PORTION = 1.0;
 const ONE_DECIMAL_PLACE_ROUNDING_FACTOR = 10;
 const TWO_DECIMAL_PLACES_ROUNDING_FACTOR = 100;
 const MAX_VELOCITY_RATIO_PERCENTAGE = 100;
@@ -78,18 +77,6 @@ export class WorkItemsComponent {
     return this.state.activeSprint() || this.state.sprints()[0] || null;
   });
 
-  readonly sprintLeaves = computed(() => {
-    const sprint = this.currentEffectiveSprint();
-    if (!sprint) return this.state.leaves();
-    const start = new Date(sprint.startDate || Date.now());
-    const end = new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS));
-    return this.state.leaves().filter(leave => {
-      const leaveStart = new Date(leave.startDate);
-      const leaveEnd = new Date(leave.endDate);
-      return leaveStart <= end && leaveEnd >= start;
-    });
-  });
-
   readonly sprintCapacitySummary = computed(() => {
     const sprint = this.currentEffectiveSprint();
     const allMembers = this.state.squadMembers().filter(member => (member.isActive ?? true));
@@ -97,18 +84,12 @@ export class WorkItemsComponent {
     const deliveryMembers = allMembers.filter(member => isDeliveryRole(member.role));
     const targetDevs = devMembers.length > 0 ? devMembers : deliveryMembers;
     const memberCount = targetDevs.length;
-    const leaves = this.sprintLeaves().filter(leave => leave.isApproved);
 
-    let totalLeaveDays = 0;
-    leaves.forEach(leave => {
-      totalLeaveDays += leave.totalDays || (leave.leaveSlot && leave.leaveSlot !== 'FullDay' ? HALF_DAY_LEAVE_PORTION : FULL_DAY_LEAVE_PORTION);
-    });
-
-    const start = sprint ? new Date(sprint.startDate || Date.now()) : new Date();
-    const end = sprint ? new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS)) : new Date(Date.now() + TWO_WEEKS_IN_MS);
-    const workingDays = calculateWorkingDays(start, end);
+    const start = sprint?.startDate || new Date().toISOString();
+    const end = sprint?.endDate || new Date(Date.now() + TWO_WEEKS_IN_MS).toISOString();
+    const { workingDays, personDays, leaveDays: totalLeaveDays } = squadTimeOf(targetDevs, this.state.leaves(), this.state.holidays(), start, end);
     const hoursPerDay = sprint?.dailyWorkingHours && sprint.dailyWorkingHours > 0 ? sprint.dailyWorkingHours : DEFAULT_DAILY_WORKING_HOURS;
-    const grossHours = Math.round(workingDays * memberCount * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
+    const grossHours = Math.round(personDays * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
     const leaveHours = Math.round(totalLeaveDays * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
 
     const sprintBlockers = sprint ? this.state.blockers().filter(blocker => blocker.sprintId === sprint.id) : this.state.blockers();

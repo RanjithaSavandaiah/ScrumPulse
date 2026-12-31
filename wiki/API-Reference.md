@@ -10,6 +10,7 @@ JSON over HTTP, under `/api`. Requests are authenticated by the session cookie f
 |---|---|---|
 | `POST /auth/join` | Start a session with a join code and name | Anyone |
 | `GET /auth/session` | Current session | Anyone |
+| `GET /auth/sso` | Go to the sign-in page of the company, when it is set up | Anyone |
 | `POST /auth/verify-pin` | Switch to Scrum Master | Session |
 | `PUT /auth/squad/{teamId}` | Move the session to another squad | Lead |
 | `POST /auth/member` | Sign in with a personal code | Session |
@@ -52,6 +53,8 @@ JSON over HTTP, under `/api`. Requests are authenticated by the session cookie f
 | `POST /blockers/{id}/resolve` | Resolve | Session |
 | `GET`, `POST /leaves` | Leave | Session |
 | `GET /leaves/capacity/{sprintId}` | Capacity for a sprint | Session |
+| `GET`, `POST /holidays` | Public holidays, for everybody or for one location | Lead to change |
+| `DELETE /holidays/{id}` | Remove a public holiday | Lead |
 | `GET`, `POST /pull-requests` | Pull request logs | Session |
 | `POST /pull-requests/sync`, `/pull-requests/import` | Load from Azure DevOps or CSV | Lead |
 

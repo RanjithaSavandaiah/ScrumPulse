@@ -1,6 +1,7 @@
 namespace ScrumPulse.Application.Mapping;
 
 using ScrumPulse.Application.DTOs;
+using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using System.Text.Json;
@@ -78,12 +79,13 @@ public static class MappingExtensions
     public static IEnumerable<DailyStandupDto> ToDtos(this IEnumerable<DailyStandup> standups) =>
         standups.Select(standup => standup.ToDto());
 
-    public static TeamLeaveDto ToDto(this TeamLeave leave) => new(
+    /// <param name="holidays">Days that are free anyway do not count as leave.</param>
+    public static TeamLeaveDto ToDto(this TeamLeave leave, HolidayCalendar holidays) => new(
         leave.Id, leave.TeamMemberId,
         leave.TeamMember?.Name ?? "Member",
         leave.StartDate, leave.EndDate, leave.Reason,
         FormatLeaveType(leave.LeaveType), leave.Location, leave.IsApproved,
-        leave.TotalDays, leave.LeaveSlot.ToString(),
+        leave.CountDays(holidays.DaysOffAt(leave.TeamMember?.Location ?? leave.Location)), leave.LeaveSlot.ToString(),
         leave.CreatedBy, leave.UpdatedBy
     );
 
@@ -94,9 +96,6 @@ public static class MappingExtensions
         LeaveCategory.PublicHoliday => "Offshore Public Holiday",
         _ => "Privilege Leave"
     };
-
-    public static IEnumerable<TeamLeaveDto> ToDtos(this IEnumerable<TeamLeave> leaves) =>
-        leaves.Select(leave => leave.ToDto());
 
     public static MonthlyFeedbackDto ToDto(this Monthly1on1Feedback feedback) => new(
         feedback.Id, feedback.TeamMemberId,

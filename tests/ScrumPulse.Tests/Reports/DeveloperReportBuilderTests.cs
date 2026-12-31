@@ -2,6 +2,7 @@ namespace ScrumPulse.Tests.Reports;
 
 using ScrumPulse.Application.DTOs;
 using ScrumPulse.Application.Reports;
+using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Entities;
 using ScrumPulse.Domain.Enums;
 using Xunit;
@@ -21,6 +22,7 @@ public class DeveloperReportBuilderTests
     private readonly List<WorkItem> _related = [];
     private readonly List<PullRequestReviewLog> _pullRequests = [];
     private readonly List<TeamLeave> _leaves = [];
+    private readonly List<PublicHoliday> _holidays = [];
     private readonly List<DailyStandup> _standups = [];
     private readonly List<KudosCard> _kudos = [];
     private readonly List<Blocker> _blockers = [];
@@ -30,7 +32,19 @@ public class DeveloperReportBuilderTests
     private static DateTime Day(int day) => new(2026, 1, day, 0, 0, 0, DateTimeKind.Utc);
 
     private DeveloperReportDto Build(params Sprint[] sprints) => DeveloperReportBuilder.Build(new DeveloperReportData(
-        "Squad", sprints is [] ? [_first, _second] : sprints, _members, _items, _related, _pullRequests, _leaves, _standups, _kudos, _blockers, Now));
+        "Squad", sprints is [] ? [_first, _second] : sprints, _members, _items, _related, _pullRequests, _leaves, new HolidayCalendar(_holidays), _standups, _kudos, _blockers, Now));
+
+    [Fact]
+    public void Capacity_IsWithoutPublicHolidays()
+    {
+        Add(_anna, "SP-1");
+        var before = FiguresOf(_anna).Context.CapacityHours;
+
+        _holidays.Add(new PublicHoliday { Date = new(2026, 1, 6) });
+        _leaves.Add(new TeamLeave { TeamMemberId = _anna.Id, StartDate = Day(6), EndDate = Day(6) });
+
+        Assert.Equal(before - 8, FiguresOf(_anna).Context.CapacityHours);
+    }
 
     private DeveloperFiguresDto FiguresOf(TeamMember member) => Build().Developers.Single(developer => developer.MemberId == member.Id);
 

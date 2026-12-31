@@ -1,6 +1,6 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
-import { SprintCapacity, TeamLeave } from '../../models/scrum.models';
-import { LeaveRequest } from '../../models/requests';
+import { PublicHoliday, SprintCapacity, TeamLeave } from '../../models/scrum.models';
+import { HolidaysRequest, LeaveRequest } from '../../models/requests';
 
 export const LeaveActions = createActionGroup({
   source: 'Leaves Feature',
@@ -20,6 +20,16 @@ export const LeaveActions = createActionGroup({
     'Update Leave Success': props<{ leave: TeamLeave }>(),
 
     'Delete Leave': props<{ id: string }>(),
-    'Delete Leave Success': props<{ id: string }>()
+    'Delete Leave Success': props<{ id: string }>(),
+
+    'Load Holidays': emptyProps(),
+    'Load Holidays Success': props<{ holidays: PublicHoliday[] }>(),
+    'Load Holidays Failure': props<{ error: string }>(),
+
+    'Add Holidays': props<{ request: HolidaysRequest }>(),
+    'Add Holidays Success': props<{ holidays: PublicHoliday[] }>(),
+
+    'Delete Holiday': props<{ id: string }>(),
+    'Delete Holiday Success': props<{ id: string }>()
   }
 });

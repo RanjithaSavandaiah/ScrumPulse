@@ -185,12 +185,22 @@ internal sealed class CheckoutSquad
         Leave(_spiderMan, 0, 3, 3, LeaveCategory.PlannedTimeOff, "Appointment", LeaveSlotType.FirstHalf);
         Leave(_blackWidow, 0, 4, 4, LeaveCategory.SickLeave, "Leave");
         Leave(_msMarvel, 0, 9, 9, LeaveCategory.PrivilegeLeave, "Moving house").IsApproved = false;
-        Leave(_captainMarvel, 0, 10, 10, LeaveCategory.PublicHoliday, "Regional holiday");
         Leave(_ironMan, 0, 12, 14, LeaveCategory.PlannedTimeOff, "Short trip");
         Leave(_spiderMan, 2, 9, 10, LeaveCategory.PrivilegeLeave, "Wedding of a friend");
         Leave(_ironMan, 3, 3, 3, LeaveCategory.CompensatoryOff, "Worked on a Saturday", LeaveSlotType.SecondHalf);
         Leave(_blackPanther, 4, 2, 6, LeaveCategory.Unpaid, "Course");
+
+        // Hulk is on leave on that day, so it must not count twice.
+        Holiday(0, 10, "Regional holiday", _hulk.Location);
+        Holiday(-1, 3, "Day of the company");
     }
+
+    private void Holiday(int sprintsAgo, int day, string name, string location = "") => _squad.Add(new PublicHoliday
+    {
+        Date = DateOnly.FromDateTime(_squad.Calendar.Day(sprintsAgo, day)),
+        Name = name,
+        Location = location
+    });
 
     private TeamLeave Leave(TeamMember person, int sprintsAgo, int from, int to, LeaveCategory type, string reason, LeaveSlotType slot = LeaveSlotType.FullDay) => _squad.Add(new TeamLeave
     {

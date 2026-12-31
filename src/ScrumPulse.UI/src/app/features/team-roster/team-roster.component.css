@@ -460,3 +460,18 @@
   color: var(--text-primary);
   user-select: all;
 }
+
+.member-location {
+  margin: 0.25rem 0 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.edit-member {
+  margin-left: auto;
+  padding: 0.3rem 0.5rem;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}

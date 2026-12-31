@@ -2,6 +2,7 @@ namespace ScrumPulse.AI.Retrieval;
 
 using Microsoft.EntityFrameworkCore;
 using ScrumPulse.AI.Strategies;
+using ScrumPulse.Application.CQRS.Holidays;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Domain.Common;
 using ScrumPulse.Domain.Entities;
@@ -12,11 +13,13 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
     /// <inheritdoc />
     public async Task<InsightContext> BuildMemberContextAsync(Guid memberId, CancellationToken cancellationToken = default)
     {
-        var memberName = await dbContext.TeamMembers
+        var person = await dbContext.TeamMembers
             .AsNoTracking()
             .Where(member => member.Id == memberId)
-            .Select(member => member.Name)
+            .Select(member => new { member.Name, member.Location })
             .FirstOrDefaultAsync(cancellationToken);
+        var holidays = await dbContext.LoadHolidayCalendarAsync(cancellationToken);
+        var daysOff = holidays.DaysOffAt(person?.Location ?? string.Empty);
 
         var memberWorkItems = await dbContext.WorkItems
             .AsNoTracking()
@@ -46,7 +49,7 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             .AsNoTracking()
             .Where(leave => leave.TeamMemberId == memberId && leave.IsApproved)
             .ToListAsync(cancellationToken);
-        var approvedLeaveDays = approvedLeaves.Sum(leave => leave.TotalDays);
+        var approvedLeaveDays = approvedLeaves.Sum(leave => leave.CountDays(daysOff));
 
         var standupCount = await dbContext.DailyStandups
             .AsNoTracking()
@@ -75,14 +78,14 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
         return new InsightContext
         {
             MemberId = memberId,
-            MemberName = string.IsNullOrWhiteSpace(memberName) ? "this engineer" : memberName,
+            MemberName = string.IsNullOrWhiteSpace(person?.Name) ? "this engineer" : person.Name,
             TotalAssigned = totalAssigned,
             CompletedItems = completed,
             TotalStoryPoints = storyPoints,
             AvgDevCycleHours = avgDevCycleHours,
             AvgReviewLatencyHours = avgReviewLatencyHours,
             TotalLeaveDays = approvedLeaveDays,
-            NetCapacityHours = await CalculateNetCapacityHoursAsync(approvedLeaves, cancellationToken),
+            NetCapacityHours = await CalculateNetCapacityHoursAsync(approvedLeaves, daysOff, cancellationToken),
             StandupCount = standupCount,
             TechTalksGiven = techTalksGiven,
             KudosReceived = kudosReceived,
@@ -124,14 +127,19 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
             var sprintStart = sprint.StartDate.Date;
             var dayAfterSprint = sprint.EndDate.Date.AddDays(1);
 
+            var holidays = await dbContext.LoadHolidayCalendarAsync(cancellationToken);
             var sprintLeaves = await dbContext.TeamLeaves
                 .AsNoTracking()
+                .Include(leave => leave.TeamMember)
                 .Where(leave => leave.IsApproved
                     && leave.StartDate < dayAfterSprint
                     && leave.EndDate >= sprintStart)
                 .ToListAsync(cancellationToken);
 
-            leaveDays = sprintLeaves.Sum(leave => leave.WorkingDaysWithin(sprint.StartDate, sprint.EndDate));
+            leaveDays = sprintLeaves.Sum(leave => leave.WorkingDaysWithin(
+                sprint.StartDate,
+                sprint.EndDate,
+                holidays.DaysOffAt(leave.TeamMember?.Location ?? leave.Location)));
         }
 
         var techTalks = await dbContext.TechTalkLogs.AsNoTracking().CountAsync(cancellationToken);
@@ -253,6 +261,7 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
     /// </summary>
     private async Task<double> CalculateNetCapacityHoursAsync(
         IReadOnlyList<TeamLeave> approvedLeaves,
+        IReadOnlySet<DateOnly> daysOff,
         CancellationToken cancellationToken)
     {
         var activeSprint = await dbContext.Sprints
@@ -268,10 +277,11 @@ public sealed class DeliveryMetricsRetriever(IAppDbContext dbContext) : IDeliver
 
         var workingDays = WorkingHoursCalculator.CountWorkingDays(
             activeSprint.StartDate,
-            activeSprint.EndDate);
+            activeSprint.EndDate,
+            daysOff);
 
         var leaveDays = approvedLeaves.Sum(leave =>
-            leave.WorkingDaysWithin(activeSprint.StartDate, activeSprint.EndDate));
+            leave.WorkingDaysWithin(activeSprint.StartDate, activeSprint.EndDate, daysOff));
 
         return Math.Max(0, (workingDays - leaveDays) * activeSprint.DailyWorkingHours);
     }

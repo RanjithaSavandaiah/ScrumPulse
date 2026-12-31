@@ -163,3 +163,9 @@
   background: rgba(99, 102, 241, 0.08);
   color: #0f172a;
 }
+
+.field-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}

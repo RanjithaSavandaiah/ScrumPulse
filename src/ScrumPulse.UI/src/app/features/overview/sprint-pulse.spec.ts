@@ -18,6 +18,15 @@ describe('Sprint pulse', () => {
     expect(daysLeft).toBe(7);
   });
 
+  it('has no beat on a holiday of the whole squad, and does not plan with it', () => {
+    const daysOff = new Set(['2026-03-04', '2026-03-16']);
+    const { days, daysLeft } = pulseOf(sprint, [], at(3), daysOff);
+    expect([days.length, days.some(({ date }) => date === '2026-03-04'), daysLeft]).toEqual([9, false, 7]);
+
+    // On a holiday nothing is expected, so the sprint is not silent.
+    expect(pulseOf(sprint, [done(4, 2)], at(5), daysOff).days.find(({ points }) => points > 0)?.date).toBe('2026-03-03');
+  });
+
   it('counts every step forward and the points that were finished', () => {
     const items = [
       done(3, 5, { pickedUpAtUtc: on(2), prCreatedAtUtc: on(3), prApprovedAtUtc: on(3) }),

@@ -1,8 +1,9 @@
 import { Component, computed, input } from '@angular/core';
 
 import { IconComponent } from '../../../../core/components/icon/icon.component';
-import { Sprint, WorkItem, TeamLeave, TeamMember, Blocker } from '../../../../core/models/scrum.models';
-import { calculateWorkingDays } from '../../../../core/utils/date-utils';
+import { Sprint, WorkItem, TeamLeave, TeamMember, Blocker, PublicHoliday } from '../../../../core/models/scrum.models';
+import { toDay } from '../../../../core/utils/date-utils';
+import { daysOffForAll, squadTimeOf } from '../../../../core/utils/holiday-calendar';
 import { cleanName, isDeliveryRole } from '../../../../core/utils/format-utils';
 import { DEFAULT_DAILY_WORKING_HOURS, HOURS_PER_STORY_POINT_BENCHMARK } from '../../../../core/constants/scrum.constants';
 
@@ -25,8 +26,6 @@ const MINUTES_PER_HOUR = 60;
 const SECONDS_PER_MINUTE = 60;
 const MILLISECONDS_PER_SECOND = 1000;
 const TWO_WEEKS_IN_MS = TWO_WEEKS_IN_DAYS * HOURS_PER_DAY * MINUTES_PER_HOUR * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND;
-const HALF_DAY_LEAVE_PORTION = 0.5;
-const FULL_DAY_LEAVE_PORTION = 1.0;
 const ONE_DECIMAL_PLACE_ROUNDING_FACTOR = 10;
 const TWO_DECIMAL_PLACES_ROUNDING_FACTOR = 100;
 const PACE_VARIANCE_TOLERANCE_POINTS = 3;
@@ -41,6 +40,7 @@ export class SprintBurndownChartComponent {
   readonly sprint = input.required<Sprint>();
   readonly workItems = input<WorkItem[]>([]);
   readonly leaves = input<TeamLeave[]>([]);
+  readonly holidays = input<PublicHoliday[]>([]);
   readonly members = input<TeamMember[]>([]);
   readonly blockers = input<Blocker[]>([]);
 
@@ -59,42 +59,24 @@ export class SprintBurndownChartComponent {
     const targetDevs = devMembers.length > 0 ? devMembers : deliveryMembers;
     const memberCount = targetDevs.length;
 
-    const start = new Date(sprint.startDate || Date.now());
-    const end = new Date(sprint.endDate || (Date.now() + TWO_WEEKS_IN_MS));
-    const workingDays = calculateWorkingDays(start, end);
+    const start = sprint.startDate || new Date().toISOString();
+    const end = sprint.endDate || new Date(Date.now() + TWO_WEEKS_IN_MS).toISOString();
+    const time = squadTimeOf(targetDevs, leavesList, this.holidays(), start, end);
+    const workingDays = Math.max(1, time.workingDays);
     const hoursPerDay: number = sprint.dailyWorkingHours && sprint.dailyWorkingHours > 0
       ? sprint.dailyWorkingHours
       : DEFAULT_DAILY_WORKING_HOURS;
 
-    const relevantLeaves = leavesList.filter(leave => {
-      if (!leave.isApproved) return false;
-      const lStart = new Date(leave.startDate);
-      const lEnd = new Date(leave.endDate);
-      return lStart <= end && lEnd >= start;
-    });
+    const totalLeaveDays = time.leaveDays;
+    const leaveBreakdown = time.leaves.map(({ leave, person, days }) => ({
+      memberName: cleanName(leave.teamMemberName || person.name),
+      leaveDays: days,
+      leaveHours: Math.round(days * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR,
+      leaveType: leave.leaveType || 'Planned Leave',
+      slot: leave.leaveSlot === 'FirstHalf' ? '1st Half' : (leave.leaveSlot === 'SecondHalf' ? '2nd Half' : 'Full Day')
+    }));
 
-    const leaveBreakdown: { memberName: string; leaveDays: number; leaveHours: number; leaveType: string; slot: string }[] = [];
-    let totalLeaveDays = 0;
-
-    for (const member of targetDevs) {
-      const memberLeaves = relevantLeaves.filter(leave => leave.teamMemberId === member.id);
-      let memberDays = 0;
-      for (const memberLeave of memberLeaves) {
-        const leavePortion = memberLeave.totalDays || (memberLeave.leaveSlot && memberLeave.leaveSlot !== 'FullDay' ? HALF_DAY_LEAVE_PORTION : FULL_DAY_LEAVE_PORTION);
-        memberDays += leavePortion;
-        const leaveHours = Math.round(leavePortion * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
-        leaveBreakdown.push({
-          memberName: cleanName(memberLeave.teamMemberName || member.name),
-          leaveDays: leavePortion,
-          leaveHours,
-          leaveType: memberLeave.leaveType || 'Planned Leave',
-          slot: memberLeave.leaveSlot === 'FirstHalf' ? '1st Half' : (memberLeave.leaveSlot === 'SecondHalf' ? '2nd Half' : 'Full Day')
-        });
-      }
-      totalLeaveDays += memberDays;
-    }
-
-    const grossHours = Math.round(workingDays * memberCount * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
+    const grossHours = Math.round(time.personDays * hoursPerDay * ONE_DECIMAL_PLACE_ROUNDING_FACTOR) / ONE_DECIMAL_PLACE_ROUNDING_FACTOR;
     const leaveHoursDeducted = Math.round(totalLeaveDays * hoursPerDay * TWO_DECIMAL_PLACES_ROUNDING_FACTOR) / TWO_DECIMAL_PLACES_ROUNDING_FACTOR;
 
     const relevantBlockers = blockersList.filter(blocker => blocker.sprintId === sprint.id || (!blocker.sprintId && sprint.isActive));
@@ -114,6 +96,7 @@ export class SprintBurndownChartComponent {
 
     return {
       workingDays,
+      daysOff: daysOffForAll(this.holidays(), targetDevs),
       memberCount,
       grossHours,
       totalLeaveDays,
@@ -161,7 +144,7 @@ export class SprintBurndownChartComponent {
     const endDay = new Date(end);
     endDay.setHours(23, 59, 59, 999);
     while (current <= endDay && businessDates.length < workingDays) {
-      if (current.getDay() !== 0 && current.getDay() !== 6) { // Skip Sat (6) and Sun (0)
+      if (current.getDay() !== 0 && current.getDay() !== 6 && !analysis.daysOff.has(toDay(current))) { // Skip Sat (6) and Sun (0)
         businessDates.push(new Date(current));
       }
       current.setDate(current.getDate() + 1);

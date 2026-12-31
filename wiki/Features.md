@@ -59,9 +59,17 @@ Leave can be a full or half day. For each person:
 available hours = (working days − leave days) × daily working hours × role factor
 ```
 
+Working days are the days from Monday to Friday without the public holidays of that person.
+
 The role factor is 0.75 for Scrum Masters, 0.5 for CDLs and 1 for developers and QA. Product owners, stakeholders and agile coaches aren't counted. Hours lost to blockers are then subtracted, and the total is divided by 6.5 hours per story point to give the recommended commitment.
 
-Weekends are excluded. Public holidays aren't, so record them as leave.
+### Public holidays
+
+A Scrum Master enters them on the same screen under **Public holidays**: choose who has the day off, everyone or one location, and paste the list, one day on each line, such as `26 Jan 2027 Republic Day`. A preview shows how each line is understood. The location of a person is on the team roster.
+
+A public holiday isn't a working day for the people it is for. That changes capacity, the days a leave costs, the burndown, the sprint forecast and the expected standups. The burndown and the forecast skip a day only when everybody in the squad has it off.
+
+The times between two stages of a work item, such as review time, still include public holidays, because work can pass between people at different locations.
 
 ## Sprint health score
 
@@ -128,4 +136,4 @@ Analyses a sprint, or trends across sprints, and answers questions about the squ
 - **Retrospectives** with four columns, anonymous cards, votes and tracked actions
 - **Kudos** with badges and reactions
 - **Tech hub** for technical debt and tech talks
-- **Reports** to Excel, PDF, CSV and JSON. A standup is expected from each developer and tester on every working day without leave
+- **Reports** to Excel, PDF, CSV and JSON. A standup is expected from each developer and tester on every working day without leave or a public holiday

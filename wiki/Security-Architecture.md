@@ -9,6 +9,7 @@ A session starts when someone enters a squad's join code. The server issues a si
 | Join code | Membership of one squad, with the Developer role |
 | Scrum Master PIN | The Scrum Master role, for a session that already exists |
 | Personal sign-in code | Access to your own 1:1 records. Doesn't change your role |
+| Company account | All of this for one person, when [company sign-in](Company-Sign-In) is set up. Off by default |
 
 The PIN is set per deployment, not per squad, and compared in constant time. Personal codes are random, stored as a SHA-256 hash and checked against the database on every use, so replacing one takes effect immediately.
 
@@ -16,7 +17,7 @@ If a join code leaks, select **Change join code** on the Team Roster. People alr
 
 ## Roles
 
-The roles below can manage sprints, the roster, 1:1 records and board connections: Scrum Master, CDL and Agile Coach. All other roles have the same access as a developer. The role menu changes what the UI shows, but only the PIN changes what the server allows. At present, the PIN always grants the Scrum Master role.
+The roles below can manage sprints, the roster, 1:1 records and board connections: Scrum Master, CDL and Agile Coach. All other roles have the same access as a developer. The role menu changes what the UI shows, but only the PIN, or a role given by the company, changes what the server allows. At present, the PIN always grants the Scrum Master role.
 
 ## Squad data
 

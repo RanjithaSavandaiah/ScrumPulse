@@ -1,12 +1,14 @@
 namespace ScrumPulse.Api.Controllers;
 
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using ScrumPulse.Api.Filters;
 using ScrumPulse.Api.Security;
+using ScrumPulse.Api.Startup;
 using ScrumPulse.Application.Common.Interfaces;
 using ScrumPulse.Application.Common.Security;
 using ScrumPulse.Domain.Enums;
@@ -30,32 +32,35 @@ public record MemberSignInRequest(
     [StringLength(40, ErrorMessage = "That is too long to be a sign-in code.")]
     string? Code);
 
-/// <param name="MemberName">Set only when the caller has signed in with a personal code.</param>
+/// <param name="MemberName">Set only when it is known which member the caller is.</param>
+/// <param name="IsCompanyAccount">The company said who it is and which role they have, so no PIN is needed.</param>
+/// <param name="CompanySignInName">Null when company accounts are not set up.</param>
 public record SessionStateResponse(
     bool IsAuthenticated,
     Guid? TeamId,
     string? TeamName,
     string Role,
     string? DisplayName,
-    string? MemberName = null)
+    string? MemberName = null,
+    bool IsCompanyAccount = false,
+    string? CompanySignInName = null)
 {
     public bool Success => IsAuthenticated;
 }
 
 /// <summary>
 /// Sign-in. The join code gives access to a squad, the PIN raises that to Scrum Master, and a personal code
-/// tells which member it is.
+/// tells which member it is. An account of the company does all three.
 /// </summary>
 [EnableRateLimiting("auth")]
 public sealed class AuthController(
     IAppDbContext dbContext,
     ISessionTokenIssuer tokenIssuer,
     ScrumMasterPin scrumMasterPin,
+    CompanySignIn companySignIn,
     DemoContext demoContext,
     ILogger<AuthController> logger) : BaseApiController
 {
-    private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(12);
-
     /// <summary>Exchanges a join code for a session.</summary>
     [AllowAnonymous]
     [HttpPost("join")]
@@ -96,6 +101,32 @@ public sealed class AuthController(
         logger.LogInformation("Squad session issued for team {TeamId} with role {Role}", team.Id, session.Role);
 
         return Ok(new SessionStateResponse(true, team.Id, team.Name, session.Role.ToString(), session.DisplayName));
+    }
+
+    /// <summary>Sends the browser to the sign-in page of the company.</summary>
+    /// <param name="team">The squad that was open last, for people in several squads.</param>
+    [AllowAnonymous]
+    [HttpGet("sso")]
+    [EnableRateLimiting("global")]
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SignInWithCompanyAccount([FromQuery] Guid? team = null, CancellationToken cancellationToken = default)
+    {
+        if (!companySignIn.IsEnabled || demoContext.IsActive) return NotFound();
+
+        try
+        {
+            await HttpContext.ChallengeAsync(
+                CompanySignIn.Scheme,
+                new AuthenticationProperties { Items = { [CompanySignInSetup.PreferredTeam] = team?.ToString() } })
+                .WaitAsync(cancellationToken);
+            return new EmptyResult();
+        }
+        catch (Exception failure) when (failure is InvalidOperationException or HttpRequestException or IOException)
+        {
+            logger.LogError(failure, "The sign-in server of the company cannot be reached");
+            return Redirect(CompanySignInResult.Failed);
+        }
     }
 
     /// <summary>Needs a session: the PIN is not a second way into a squad.</summary>
@@ -198,7 +229,7 @@ public sealed class AuthController(
         if (team is null) return NotFound();
 
         // The personal sign-in belongs to a member of the old squad.
-        var session = User.GetTeamSession()!.Value with { TeamId = team.Id, SignInCodeId = null };
+        var session = User.GetTeamSession()!.Value with { TeamId = team.Id, SignInCodeId = null, MemberId = null };
         IssueSessionCookie(session);
 
         return Ok(new SessionStateResponse(true, team.Id, team.Name, session.Role.ToString(), session.DisplayName));
@@ -230,7 +261,7 @@ public sealed class AuthController(
             .Select(code => (Guid?)code.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
-        var memberSession = currentSession with { SignInCodeId = codeId };
+        var memberSession = currentSession with { SignInCodeId = codeId, MemberId = null };
         var member = await dbContext.FindSignedInMemberAsync(memberSession, cancellationToken);
 
         if (member is null)
@@ -261,9 +292,9 @@ public sealed class AuthController(
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public IActionResult SignOutMember()
     {
-        if (User.GetTeamSession() is { SignInCodeId: not null } session)
+        if (User.GetTeamSession() is { IsPersonal: true } session)
         {
-            IssueSessionCookie(session with { SignInCodeId = null });
+            IssueSessionCookie(session with { SignInCodeId = null, MemberId = null });
         }
 
         return NoContent();
@@ -278,7 +309,9 @@ public sealed class AuthController(
         var session = User.GetTeamSession();
         if (session is null)
         {
-            return Ok(new SessionStateResponse(false, null, null, RoleType.Developer.ToString(), null));
+            return Ok(new SessionStateResponse(
+                false, null, null, RoleType.Developer.ToString(), null,
+                CompanySignInName: companySignIn.IsEnabled && !demoContext.IsActive ? companySignIn.Name : null));
         }
 
         var teamName = await dbContext.Teams
@@ -293,7 +326,8 @@ public sealed class AuthController(
             teamName,
             session.Value.Role.ToString(),
             session.Value.DisplayName,
-            (await dbContext.FindSignedInMemberAsync(session.Value, cancellationToken))?.Name));
+            (await dbContext.FindSignedInMemberAsync(session.Value, cancellationToken))?.Name,
+            session.Value.MemberId is not null));
     }
 
     /// <summary>Anonymous, so signing out also works after the session has expired.</summary>
@@ -320,12 +354,6 @@ public sealed class AuthController(
             return;
         }
 
-        var token = tokenIssuer.IssueToken(session, SessionLifetime);
-        var expiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime);
-
-        Response.Cookies.Append(
-            SessionCookie.ResolveName(Request.IsHttps),
-            token,
-            SessionCookie.BuildOptions(Request.IsHttps, expiresAt));
+        SessionCookie.Issue(HttpContext, tokenIssuer, session);
     }
 }

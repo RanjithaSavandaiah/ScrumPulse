@@ -36,6 +36,8 @@ export class SuccessMessagesEffects {
         this.confirm(LeaveActions.submitLeaveSuccess, ({ leave }) => ['Leave Booked', `${leave.leaveType} for ${this.nameOf(leave.teamMemberId)} was added.`, 'palmtree']),
         this.confirm(LeaveActions.updateLeaveSuccess, ({ leave }) => ['Leave Updated', `${leave.leaveType} for ${this.nameOf(leave.teamMemberId)} was updated.`, 'palmtree']),
         this.confirm(LeaveActions.deleteLeaveSuccess, () => ['Leave Cancelled', 'Leave booking removed.', 'trash-2']),
+        this.confirm(LeaveActions.addHolidaysSuccess, ({ holidays }) => ['Public Holidays Saved', `${holidays.length} ${holidays.length === 1 ? 'day was' : 'days were'} saved.`, 'calendar']),
+        this.confirm(LeaveActions.deleteHolidaySuccess, () => ['Public Holiday Removed', 'It is a normal working day again.', 'trash-2']),
 
         this.confirm(KudosActions.giveKudosSuccess, ({ kudos }) => ['Kudos Awarded', `Kudos for ${this.nameOf(kudos.receiverId)} was added.`, 'gift']),
 
@@ -59,6 +61,7 @@ export class SuccessMessagesEffects {
         this.confirm(StandupActions.deleteStandupSuccess, () => ['Standup Deleted', 'The standup update has been removed.', 'trash-2']),
 
         this.confirm(TeamMemberActions.createTeamMemberSuccess, ({ member }) => ['Team Member Added', `"${member.name}" was added.`, 'users']),
+        this.confirm(TeamMemberActions.updateTeamMemberSuccess, ({ member }) => ['Team Member Updated', `"${member.name}" was updated.`, 'users']),
         this.confirm(TeamMemberActions.deleteTeamMemberSuccess, () => ['Team Member Removed', 'Removed from the team roster.', 'trash-2']),
 
         this.confirm(TechHubActions.createTechDebtSuccess, ({ item }) => ['Tech Debt Logged', `Tech debt "${item.title}" was added.`, 'wrench']),

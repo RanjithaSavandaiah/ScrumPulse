@@ -38,13 +38,15 @@
         @for (memberCap of state.capacity()?.memberBreakdown; track memberCap.memberName) {
           <div class="glass-panel member-cap-card">
             <div class="member-cap-name">{{ memberCap.memberName | cleanName }}</div>
-            <div class="member-cap-stats">Leaves: <strong class="leave-highlight">{{ memberCap.leaveDays }}d</strong> | Available: <strong>{{ memberCap.availableHours }}h</strong></div>
+            <div class="member-cap-stats">Leaves: <strong class="leave-highlight">{{ memberCap.leaveDays }}d</strong> | @if (memberCap.holidayDays) {Holidays: <strong>{{ memberCap.holidayDays }}d</strong> | }Available: <strong>{{ memberCap.availableHours }}h</strong></div>
             <div class="member-cap-points">Capacity: <strong>{{ memberCap.suggestedPoints }} Story Points</strong></div>
           </div>
         }
       </div>
     </div>
   }
+
+  <app-public-holidays />
 
   <div class="glass-panel leaves-schedule-panel">
     <div class="schedule-header">

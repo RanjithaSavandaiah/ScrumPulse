@@ -31,7 +31,13 @@ services:
       - key: SESSION_SIGNING_KEY
         generateValue: true
 
-      # Optional
+      # Optional. The three of company sign-in belong together, see wiki/Company-Sign-In.md
+      - key: Sso__Authority
+        sync: false
+      - key: Sso__ClientId
+        sync: false
+      - key: Sso__ClientSecret
+        sync: false
       - key: GROQ_API_KEY
         sync: false
       - key: GEMINI_API_KEY

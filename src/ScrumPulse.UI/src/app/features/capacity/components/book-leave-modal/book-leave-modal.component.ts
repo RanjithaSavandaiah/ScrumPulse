@@ -1,19 +1,22 @@
 import { Component, OnInit, inject, signal, input, output } from '@angular/core';
 
+import { DatePipe } from '@angular/common';
 import { FormField, form, disabled, required } from '@angular/forms/signals';
 import { IconComponent, IconName } from '../../../../core/components/icon/icon.component';
 import { firstError, notBefore, text } from '../../../../core/forms/rules';
 import { LeaveRequest } from '../../../../core/models/requests';
-import { LeaveSlot, TeamLeave, TeamMember } from '../../../../core/models/scrum.models';
+import { LeaveSlot, PublicHoliday, TeamLeave, TeamMember } from '../../../../core/models/scrum.models';
 import { injectSaving } from '../../../../core/services/dialog-saves.service';
 import { ScrumStateService } from '../../../../core/services/scrum-state.service';
 
 import { CORE_PIPES } from '../../../../core/pipes';
 import { DEFAULT_DAILY_WORKING_HOURS } from '../../../../core/constants/scrum.constants';
+import { calculateWorkingDays, countWorkingDays, toDay } from '../../../../core/utils/date-utils';
+import { DaysOff, daysOffAt } from '../../../../core/utils/holiday-calendar';
 
 @Component({
   selector: 'app-book-leave-modal',
-  imports: [FormField, IconComponent, ...CORE_PIPES],
+  imports: [FormField, IconComponent, DatePipe, ...CORE_PIPES],
   templateUrl: './book-leave-modal.component.html',
   styleUrl: './book-leave-modal.component.css'
 })
@@ -56,13 +59,22 @@ export class BookLeaveModalComponent implements OnInit {
     return this.leave().endDate < this.leave().startDate;
   }
 
+  /** What the leave costs, without weekends and public holidays. */
   get selectedDurationDays(): number {
-    if (this.leave().leaveSlot !== 'FullDay') return 0.5;
-    if (!this.leave().startDate || !this.leave().endDate) return 1;
-    const start = new Date(this.leave().startDate);
-    const end = new Date(this.leave().endDate);
-    if (end < start) return 0;
-    return Math.max(1, Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) + 1);
+    const { startDate, endDate, leaveSlot } = this.leave();
+    const isFullDay = leaveSlot === 'FullDay';
+    if (!startDate || !endDate) return isFullDay ? 1 : 0.5;
+    const days = calculateWorkingDays(startDate, isFullDay ? endDate : startDate, this.daysOff);
+    return isFullDay ? days : Math.min(0.5, days);
+  }
+
+  private get daysOff(): DaysOff {
+    return daysOffAt(this.state.holidays(), this.teamMembers.find(({ id }) => id === this.leave().teamMemberId)?.location);
+  }
+
+  get holidaysInside(): PublicHoliday[] {
+    const { startDate, endDate } = this.leave();
+    return this.state.holidays().filter(({ date }) => date >= startDate && date <= endDate && this.daysOff.has(date) && countWorkingDays(date, date) > 0);
   }
 
   Math = Math;
@@ -78,7 +90,7 @@ export class BookLeaveModalComponent implements OnInit {
     { value: 'Privilege Leave', label: 'Privilege Leave', icon: 'palmtree', description: 'Vacation and personal days' },
     { value: 'Sick Leave', label: 'Sick Leave', icon: 'shield-alert', description: 'Illness or a medical appointment' },
     { value: 'Comp Off', label: 'Comp Off', icon: 'gift', description: 'For weekend work' },
-    { value: 'Offshore Public Holiday', label: 'Offshore Public Holiday', icon: 'calendar', description: 'Holiday at the offshore location' }
+    { value: 'Offshore Public Holiday', label: 'Offshore Public Holiday', icon: 'calendar', description: 'Only for one person. Enter days for a whole location under Public holidays' }
   ];
 
   slotOptions: { value: LeaveSlot; label: string; description: string; duration: string }[] = [
@@ -138,10 +150,11 @@ export class BookLeaveModalComponent implements OnInit {
 
   applyDuration(days: number): void {
     this.fields.leaveSlot().value.set('FullDay');
-    const start = new Date(this.leave().startDate || new Date());
+    const start = this.leave().startDate || toDay(new Date());
     const end = new Date(start);
-    end.setDate(start.getDate() + (days - 1));
-    this.fields.endDate().value.set(end.toISOString().split('T')[0]);
+    const endDate = () => end.toISOString().slice(0, 10);
+    while (calculateWorkingDays(start, endDate(), this.daysOff) < days) end.setUTCDate(end.getUTCDate() + 1);
+    this.fields.endDate().value.set(endDate());
   }
 
   setReason(preset: string): void {

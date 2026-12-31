@@ -12,6 +12,7 @@ import { ConfigureGatesModalComponent } from '../work-items/components/configure
 import { TeamMember } from '../../core/models/scrum.models';
 import { CORE_PIPES } from '../../core/pipes';
 import { isLeadershipRole } from '../../core/utils/format-utils';
+import { locationsOf } from '../../core/utils/holiday-calendar';
 import { AddMemberModalComponent, NewMember } from './components/add-member-modal/add-member-modal.component';
 
 export const DEFAULT_ACTIVE_WIP_LIMIT = 3;
@@ -30,6 +31,8 @@ export class TeamRosterComponent {
   notification = inject(NotificationService);
 
   readonly showAddModal = signal(false);
+  readonly memberToEdit = signal<TeamMember | null>(null);
+  readonly locations = computed(() => locationsOf(this.state.squadMembers()));
   readonly showConfigureGatesModal = signal(false);
   readonly showChangeJoinCode = signal(false);
   readonly memberToDelete = signal<TeamMember | null>(null);
@@ -112,16 +115,25 @@ export class TeamRosterComponent {
     });
   }
 
-  onSaveMember({ name, role }: NewMember): void {
-    const parts = name.split(/\s+/);
+  onSaveMember(entry: NewMember): void {
+    const parts = entry.name.split(/\s+/);
+    const details = {
+      ...entry,
+      // The server needs an address.
+      email: entry.email || `${parts.join('.').toLowerCase()}@scrumpulse.io`,
+      avatar: parts.map(part => part[0]).join('').toUpperCase().slice(0, MAX_AVATAR_INITIALS_LENGTH)
+    };
+
+    const person = this.memberToEdit();
+    if (person) {
+      this.saves.closeWhenSaved(TeamMemberActions.updateTeamMemberSuccess, () => this.state.updateTeamMember({ ...person, ...details }), () => this.memberToEdit.set(null));
+      return;
+    }
+
     const member = {
-      name,
-      role,
-      email: `${parts.join('.').toLowerCase()}@scrumpulse.io`,
-      location: 'Offshore',
+      ...details,
       timeZone: 'Asia/Kolkata (IST)',
       activeWipLimit: DEFAULT_ACTIVE_WIP_LIMIT,
-      avatar: parts.map(part => part[0]).join('').toUpperCase().slice(0, MAX_AVATAR_INITIALS_LENGTH),
       teamId: this.state.currentTeam()?.id
     };
 

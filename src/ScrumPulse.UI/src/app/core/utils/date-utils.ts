@@ -209,25 +209,36 @@ export function getSprintDateRange(startDate?: string | Date | null, endDate?: s
   };
 }
 
-/** Weekdays from start to end, both included. */
-export function calculateWorkingDays(startDate?: string | Date | null, endDate?: string | Date | null): number {
-  if (!startDate || !endDate) return 10;
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  start.setHours(0, 0, 0, 0);
-  end.setHours(0, 0, 0, 0);
-  if (end < start) return 0;
+/** Such as 2027-01-26, in the time zone of the browser. */
+export function toDay(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
 
+/** Midnight of the day that is written there, in every time zone. */
+function midnightOf(date: string | Date): Date {
+  const midnight = typeof date === 'string' && /^\d{4}-\d{2}-\d{2}/.test(date) ? new Date(`${date.slice(0, 10)}T00:00:00`) : new Date(date);
+  midnight.setHours(0, 0, 0, 0);
+  return midnight;
+}
+
+/**
+ * Weekdays from start to end, both included.
+ * @param daysOff Public holidays, which do not count.
+ */
+export function countWorkingDays(startDate: string | Date, endDate: string | Date, daysOff: ReadonlySet<string> = new Set()): number {
+  const end = midnightOf(endDate);
   let workingDays = 0;
-  const current = new Date(start);
-  while (current <= end) {
-    const dayOfWeek = current.getDay();
-    if (dayOfWeek !== 0 && dayOfWeek !== 6) { // 0 = Sunday, 6 = Saturday
-      workingDays++;
-    }
-    current.setDate(current.getDate() + 1);
+  for (const day = midnightOf(startDate); day <= end; day.setDate(day.getDate() + 1)) {
+    if (day.getDay() % 6 !== 0 && !daysOff.has(toDay(day))) workingDays++;
   }
-  return Math.max(1, workingDays);
+  return workingDays;
+}
+
+/** Like countWorkingDays, but dates that are only a weekend count as one day, because somebody chose them on purpose. */
+export function calculateWorkingDays(startDate?: string | Date | null, endDate?: string | Date | null, daysOff: ReadonlySet<string> = new Set()): number {
+  if (!startDate || !endDate) return 10;
+  if (midnightOf(endDate) < midnightOf(startDate)) return 0;
+  return countWorkingDays(startDate, endDate) === 0 ? 1 : countWorkingDays(startDate, endDate, daysOff);
 }
 
 /** Hours without evenings, nights and weekends. */

@@ -67,7 +67,7 @@ export class OverviewComponent {
   /** Always of the whole squad, because a sprint belongs to all of them. */
   readonly pulse = computed(() => {
     const sprint = this.state.activeSprint();
-    return sprint ? pulseOf(sprint, this.state.workItems()) : null;
+    return sprint ? pulseOf(sprint, this.state.workItems(), new Date(), this.state.squadDaysOff()) : null;
   });
 
   readonly stages = computed(() => stagesOf(this.shown(), this.state.blockers()));
