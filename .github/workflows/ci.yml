@@ -44,7 +44,7 @@ jobs:
 
       - name: Check line coverage
         run: |
-          rate=$(find coverage -name coverage.cobertura.xml -exec grep -om1 '<coverage line-rate="[0-9.]*"' {} + | head -1 | grep -o '[0-9.]*')
+          rate=$(find coverage -name coverage.cobertura.xml -exec grep -hom1 '<coverage line-rate="[0-9.]*"' {} + | head -1 | grep -o '[0-9.]*')
           echo "Line coverage: $rate"
           awk -v rate="$rate" 'BEGIN { exit !(rate >= 0.99) }'
 
