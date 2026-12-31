@@ -36,7 +36,7 @@
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.4",
     "@playwright/test": "^1.66.1",
-    "@types/jasmine": "~5.1.0",
+    "@types/jasmine": "~7.0.0",
     "angular-eslint": "^22.9.0",
     "eslint": "^10.17.0",
     "istanbul-lib-instrument": "^6.0.3",
