@@ -13,7 +13,7 @@ public sealed partial class RequestLoggingMiddleware(RequestDelegate next, ILogg
 
     public async Task InvokeAsync(HttpContext httpContext)
     {
-        var correlationId = ChooseCorrelationId(httpContext.Request.Headers[CorrelationIdHeader]);
+        var correlationId = ChooseCorrelationId(httpContext.Request.Headers[CorrelationIdHeader]).ReplaceLineEndings(string.Empty);
         httpContext.Items["CorrelationId"] = correlationId;
         httpContext.Response.Headers[CorrelationIdHeader] = correlationId;
 
